@@ -1,0 +1,195 @@
+---
+# ── etcd for APISIX config store ──
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: etcd
+  namespace: radius-system
+spec:
+  serviceName: etcd
+  replicas: 1
+  selector:
+    matchLabels:
+      app: etcd
+  template:
+    metadata:
+      labels:
+        app: etcd
+    spec:
+      containers:
+        - name: etcd
+          image: bitnami/etcd:3.5
+          env:
+            - name: ALLOW_NONE_AUTHENTICATION
+              value: "yes"
+            - name: ETCD_ADVERTISE_CLIENT_URLS
+              value: "http://etcd.radius-system.svc.cluster.local:2379"
+            - name: ETCD_LISTEN_CLIENT_URLS
+              value: "http://[::]:2379"
+          ports:
+            - containerPort: 2379
+          resources:
+            requests:
+              cpu: "200m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: etcd
+  namespace: radius-system
+spec:
+  type: ClusterIP
+  ipFamilyPolicy: PreferDualStack
+  ipFamilies:
+    - IPv6
+    - IPv4
+  selector:
+    app: etcd
+  ports:
+    - port: 2379
+      targetPort: 2379
+
+---
+# ── APISIX Gateway Deployment ──
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: apisix
+  namespace: radius-system
+  labels:
+    app: apisix
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: apisix
+  template:
+    metadata:
+      labels:
+        app: apisix
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9091"
+        prometheus.io/path: "/apisix/prometheus/metrics"
+    spec:
+      serviceAccountName: apisix-scaler
+      containers:
+        - name: apisix
+          image: apache/apisix:3.9.1-debian
+          ports:
+            - name: radius-udp
+              containerPort: 1813
+              protocol: UDP
+            - name: admin
+              containerPort: 9180
+              protocol: TCP
+            - name: metrics
+              containerPort: 9091
+              protocol: TCP
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+          volumeMounts:
+            - name: apisix-config
+              mountPath: /usr/local/apisix/conf/config.yaml
+              subPath: config.yaml
+            - name: custom-plugins-stream
+              mountPath: /custom-plugins/apisix/stream/plugins/radius-traffic-metrics.lua
+              subPath: radius-traffic-metrics.lua
+            - name: custom-plugins-http
+              mountPath: /custom-plugins/apisix/plugins/radius-metrics-endpoint.lua
+              subPath: radius-metrics-endpoint.lua
+            # ── Cluster registry (lists all clusters) ──
+            - name: cluster-registry
+              mountPath: /cluster-registry
+              readOnly: true
+            # ── Kubeconfigs for each remote cluster ──
+            # Cluster 2 kubeconfig (add more as needed)
+            - name: kubeconfig-cluster-2
+              mountPath: /kubeconfigs/cluster-2
+              readOnly: true
+            # ── To add cluster-3, uncomment: ──
+            # - name: kubeconfig-cluster-3
+            #   mountPath: /kubeconfigs/cluster-3
+            #   readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /apisix/prometheus/metrics
+              port: 9091
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /apisix/prometheus/metrics
+              port: 9091
+            initialDelaySeconds: 15
+            periodSeconds: 10
+      volumes:
+        - name: apisix-config
+          configMap:
+            name: apisix-config
+        - name: custom-plugins-stream
+          configMap:
+            name: apisix-custom-plugins
+            items:
+              - key: radius-traffic-metrics.lua
+                path: radius-traffic-metrics.lua
+        - name: custom-plugins-http
+          configMap:
+            name: apisix-custom-plugins
+            items:
+              - key: radius-metrics-endpoint.lua
+                path: radius-metrics-endpoint.lua
+        # ── Cluster registry ──
+        - name: cluster-registry
+          configMap:
+            name: cluster-registry
+        # ── Kubeconfig secrets (one per remote cluster) ──
+        - name: kubeconfig-cluster-2
+          secret:
+            secretName: kubeconfig-cluster-2
+            optional: true
+        # ── To add cluster-3, uncomment: ──
+        # - name: kubeconfig-cluster-3
+        #   secret:
+        #     secretName: kubeconfig-cluster-3
+        #     optional: true
+
+---
+# ── APISIX Service (External entry point) ──
+apiVersion: v1
+kind: Service
+metadata:
+  name: apisix-gateway
+  namespace: radius-system
+  labels:
+    app: apisix
+spec:
+  type: LoadBalancer     # Use NodePort if no cloud LB available
+  ipFamilyPolicy: PreferDualStack
+  ipFamilies:
+    - IPv6
+    - IPv4
+  selector:
+    app: apisix
+  ports:
+    - name: radius-udp
+      port: 1813
+      targetPort: 1813
+      protocol: UDP
+    - name: admin
+      port: 9180
+      targetPort: 9180
+      protocol: TCP
+    - name: metrics
+      port: 9091
+      targetPort: 9091
+      protocol: TCP

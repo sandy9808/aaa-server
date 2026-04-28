@@ -1,0 +1,104 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: freeradius-config
+  namespace: radius-system
+data:
+  # ── radiusd.conf (tuned for 500 TPS) ──
+  radiusd.conf: |
+    prefix = /usr
+    exec_prefix = /usr
+    sysconfdir = /etc
+    localstatedir = /var
+    sbindir = ${exec_prefix}/sbin
+    logdir = /var/log/freeradius
+    raddbdir = /etc/freeradius/3.0
+    radacctdir = ${logdir}/radacct
+    name = radiusd
+    confdir = ${raddbdir}
+    modconfdir = ${confdir}/mods-config
+    run_dir = ${localstatedir}/run/${name}
+    libdir = /usr/lib/freeradius
+
+    # ── Threading tuned for ~170 TPS per pod ──
+    thread pool {
+      start_servers = 10
+      max_servers = 32
+      min_spare_servers = 5
+      max_spare_servers = 15
+      max_requests_per_server = 0
+    }
+
+    # ── Logging ──
+    log {
+      destination = stdout
+      colourise = no
+      file = ${logdir}/radius.log
+      syslog_facility = daemon
+      stripped_names = no
+      auth = no
+    }
+
+    # ── Security ──
+    security {
+      max_attributes = 200
+      reject_delay = 0
+      status_server = yes
+    }
+
+    # ── Listen on all interfaces for Accounting (IPv6) ──
+    listen {
+      type = acct
+      ipv6addr = ::
+      port = 1813
+    }
+
+    # ── Status server for health checks (IPv6 loopback) ──
+    listen {
+      type = status
+      ipv6addr = ::1
+      port = 18121
+    }
+
+    # ── Clients ──
+    $INCLUDE clients.conf
+
+    # ── Instantiate modules ──
+    instantiate {
+    }
+
+    # ── Policy ──
+    policy {
+      # Accept all accounting packets for proxy/relay
+    }
+
+    # ── Server blocks ──
+    server default {
+      listen {
+        type = acct
+        ipv6addr = ::
+        port = 0
+      }
+
+      preacct {
+        acct_unique
+        suffix
+      }
+
+      accounting {
+        ok
+      }
+    }
+
+  # ── clients.conf ──
+  clients.conf: |
+    client apisix {
+      ipv6addr = ::/0
+      secret = testing123
+      shortname = apisix-lb
+      nastype = other
+      require_message_authenticator = no
+    }
+
+  # ── Prometheus exporter via status-server ──
+  # FreeRADIUS exposes stats on the status server

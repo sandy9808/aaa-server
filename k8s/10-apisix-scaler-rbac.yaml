@@ -1,0 +1,40 @@
+---
+# ══════════════════════════════════════════════════════════════
+# RBAC for APISIX Lua plugin → K8s API scaling
+# ══════════════════════════════════════════════════════════════
+# Allows the APISIX pods to scale the FreeRADIUS deployment
+# directly via K8s API when enable_k8s_scaling=true in the
+# radius-traffic-metrics plugin config.
+# ══════════════════════════════════════════════════════════════
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: apisix-scaler
+  namespace: radius-system
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: apisix-deployment-scaler
+  namespace: radius-system
+rules:
+  # Permission to read and patch deployment scale
+  - apiGroups: ["apps"]
+    resources: ["deployments", "deployments/scale"]
+    verbs: ["get", "patch", "update"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: apisix-deployment-scaler
+  namespace: radius-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: apisix-deployment-scaler
+subjects:
+  - kind: ServiceAccount
+    name: apisix-scaler
+    namespace: radius-system
