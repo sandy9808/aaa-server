@@ -1,8 +1,5 @@
 # ══════════════════════════════════════════════════════════════
-# TRex RADIUS Load Generator - Namespace
-# ══════════════════════════════════════════════════════════════
-# Can be deployed in the same namespace as radius-system or
-# in its own namespace. Using radius-system for simplicity.
+# TRex RADIUS Load Generator — OpenShift Project / Namespace
 # ══════════════════════════════════════════════════════════════
 apiVersion: v1
 kind: Namespace
@@ -11,3 +8,6 @@ metadata:
   labels:
     app.kubernetes.io/part-of: radius-500tps
     app.kubernetes.io/component: load-generator
+  annotations:
+    openshift.io/description: "TRex RADIUS traffic generator for load testing"
+    openshift.io/display-name: "TRex System"

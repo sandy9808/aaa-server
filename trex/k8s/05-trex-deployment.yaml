@@ -1,30 +1,50 @@
 ---
 # ══════════════════════════════════════════════════════════════
-# TRex RADIUS Load Test - One-Shot Job
+# TRex RADIUS Load Generator — Deployment (OpenShift)
 # ══════════════════════════════════════════════════════════════
-# Use this instead of the Deployment when you want a single
-# load test run that completes and reports results.
+# Key OpenShift differences vs vanilla K8s:
+#   - serviceAccountName: trex-sa (bound to privileged SCC)
+#   - securityContext.runAsUser: 0 (TRex must run as root)
+#   - No hugepages emptyDir (optional, enable at MachineConfig level)
+#   - nodeSelector uses kubernetes.io/arch: amd64
+#
+# Image: trexcisco/trex (amd64 only — Docker Hub)
+# Ref: https://trex-tgn.cisco.com/trex/doc/trex_vm_manual.html
 # ══════════════════════════════════════════════════════════════
-apiVersion: batch/v1
-kind: Job
+apiVersion: apps/v1
+kind: Deployment
 metadata:
-  name: trex-radius-test
+  name: trex-radius-generator
   namespace: trex-system
   labels:
     app: trex
     app.kubernetes.io/part-of: radius-500tps
+    app.kubernetes.io/component: load-generator
+  annotations:
+    openshift.io/description: "TRex RADIUS traffic generator at 500 TPS"
 spec:
-  backoffLimit: 2
-  ttlSecondsAfterFinished: 3600
+  replicas: 1
+  selector:
+    matchLabels:
+      app: trex
   template:
     metadata:
       labels:
         app: trex
-        job-name: trex-radius-test
+        app.kubernetes.io/part-of: radius-500tps
     spec:
-      restartPolicy: Never
+      # ServiceAccount with privileged SCC binding
+      serviceAccountName: trex-sa
+      hostNetwork: false
+      dnsPolicy: ClusterFirst
+      terminationGracePeriodSeconds: 10
+      # TRex image is amd64 only
       nodeSelector:
         kubernetes.io/arch: amd64
+      # Pod-level security — run as root (TRex requirement)
+      securityContext:
+        runAsUser: 0
+        fsGroup: 0
       containers:
         - name: trex
           image: trexcisco/trex:latest
@@ -32,6 +52,8 @@ spec:
           command: ["/bin/bash", "/opt/trex/scripts/start-trex.sh"]
           securityContext:
             privileged: true
+            runAsUser: 0
+            allowPrivilegeEscalation: true
             capabilities:
               add: ["ALL"]
           env:
@@ -71,8 +93,6 @@ spec:
               mountPath: /opt/trex/scripts/start-trex.sh
               subPath: start-trex.sh
               readOnly: true
-            - name: hugepages
-              mountPath: /dev/hugepages
       volumes:
         - name: trex-config
           configMap:
@@ -85,7 +105,30 @@ spec:
           configMap:
             name: trex-entrypoint
             defaultMode: 0755
-        - name: hugepages
-          emptyDir:
-            medium: HugePages
-            sizeLimit: 512Mi
+
+---
+# Service for TRex management ports (ZMQ API)
+apiVersion: v1
+kind: Service
+metadata:
+  name: trex-mgmt
+  namespace: trex-system
+  labels:
+    app: trex
+spec:
+  type: ClusterIP
+  selector:
+    app: trex
+  ports:
+    - name: zmq-publisher
+      port: 4500
+      targetPort: 4500
+      protocol: TCP
+    - name: rpc-server
+      port: 4501
+      targetPort: 4501
+      protocol: TCP
+    - name: async
+      port: 4507
+      targetPort: 4507
+      protocol: TCP

@@ -1,3 +1,6 @@
+# ══════════════════════════════════════════════════════════════
+# TRex Entrypoint Script (ConfigMap)
+# ══════════════════════════════════════════════════════════════
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -9,8 +12,9 @@ data:
   start-trex.sh: |
     #!/bin/bash
     set -e
-    echo "=== TRex RADIUS Load Generator ==="
+    echo "=== TRex RADIUS Load Generator (OpenShift) ==="
     echo "Mode: ${TREX_MODE:-server}"
+    echo "Arch: $(uname -m)"
 
     # Copy config to expected location
     cp /etc/trex/trex_cfg.yaml /etc/trex_cfg.yaml
@@ -23,7 +27,6 @@ data:
       TREX_PID=$!
       echo "[*] TRex server PID: ${TREX_PID}"
 
-      # Wait for server to be ready
       echo "[*] Waiting for TRex server to initialize..."
       sleep 10
 
@@ -42,6 +45,6 @@ data:
       echo "[+] Test complete. Keeping container alive for log inspection..."
       wait ${TREX_PID}
     else
-      echo "[*] Running in interactive mode. Attach with: kubectl exec -it ..."
+      echo "[*] Running in interactive mode. Attach with: oc exec -it ..."
       ./t-rex-64 -i --cfg /etc/trex_cfg.yaml --no-scapy-server
     fi

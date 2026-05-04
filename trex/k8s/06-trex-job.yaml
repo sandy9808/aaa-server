@@ -1,41 +1,31 @@
 ---
 # ══════════════════════════════════════════════════════════════
-# TRex RADIUS Load Generator Deployment
+# TRex RADIUS Load Test — One-Shot Job (OpenShift)
 # ══════════════════════════════════════════════════════════════
-# Uses trexcisco/trex Docker image (amd64 only).
-# On arm64 nodes, this will fail to schedule — deploy on amd64
-# production clusters instead.
-#
-# Reference: https://trex-tgn.cisco.com/trex/doc/trex_vm_manual.html
-# Docker Hub: https://hub.docker.com/u/trexcisco/
-# ══════════════════════════════════════════════════════════════
-apiVersion: apps/v1
-kind: Deployment
+apiVersion: batch/v1
+kind: Job
 metadata:
-  name: trex-radius-generator
+  name: trex-radius-test
   namespace: trex-system
   labels:
     app: trex
     app.kubernetes.io/part-of: radius-500tps
-    app.kubernetes.io/component: load-generator
 spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: trex
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 3600
   template:
     metadata:
       labels:
         app: trex
-        app.kubernetes.io/part-of: radius-500tps
+        job-name: trex-radius-test
     spec:
-      # TRex requires privileged mode for DPDK/veth access
-      hostNetwork: false
-      dnsPolicy: ClusterFirst
-      terminationGracePeriodSeconds: 10
-      # Prefer amd64 nodes (TRex image is amd64 only)
+      serviceAccountName: trex-sa
+      restartPolicy: Never
       nodeSelector:
         kubernetes.io/arch: amd64
+      securityContext:
+        runAsUser: 0
+        fsGroup: 0
       containers:
         - name: trex
           image: trexcisco/trex:latest
@@ -43,13 +33,13 @@ spec:
           command: ["/bin/bash", "/opt/trex/scripts/start-trex.sh"]
           securityContext:
             privileged: true
+            runAsUser: 0
+            allowPrivilegeEscalation: true
             capabilities:
               add: ["ALL"]
           env:
             - name: TREX_MODE
               value: "server"
-            # Target the FreeRADIUS service ClusterIP
-            # Update this to match your cluster's service IP
             - name: TARGET_IP
               value: "10.104.149.76"
             - name: SRC_IP
@@ -84,9 +74,6 @@ spec:
               mountPath: /opt/trex/scripts/start-trex.sh
               subPath: start-trex.sh
               readOnly: true
-            # TRex needs hugepages mount (optional in low_end mode)
-            - name: hugepages
-              mountPath: /dev/hugepages
       volumes:
         - name: trex-config
           configMap:
@@ -99,33 +86,3 @@ spec:
           configMap:
             name: trex-entrypoint
             defaultMode: 0755
-        - name: hugepages
-          emptyDir:
-            medium: HugePages
-            sizeLimit: 512Mi
----
-# Service for TRex management ports (optional, for GUI/API access)
-apiVersion: v1
-kind: Service
-metadata:
-  name: trex-mgmt
-  namespace: trex-system
-  labels:
-    app: trex
-spec:
-  type: ClusterIP
-  selector:
-    app: trex
-  ports:
-    - name: zmq-publisher
-      port: 4500
-      targetPort: 4500
-      protocol: TCP
-    - name: rpc-server
-      port: 4501
-      targetPort: 4501
-      protocol: TCP
-    - name: async
-      port: 4507
-      targetPort: 4507
-      protocol: TCP

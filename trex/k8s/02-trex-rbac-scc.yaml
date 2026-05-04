@@ -1,0 +1,41 @@
+# ══════════════════════════════════════════════════════════════
+# TRex ServiceAccount + RBAC + SCC binding for OpenShift
+# ══════════════════════════════════════════════════════════════
+# TRex needs privileged access (DPDK/veth, CAP_ALL).
+# On OpenShift this requires binding the ServiceAccount to
+# the built-in "privileged" SecurityContextConstraint.
+#
+# Apply this BEFORE deploying the TRex pods.
+# Requires cluster-admin to create the ClusterRoleBinding.
+# ══════════════════════════════════════════════════════════════
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: trex-sa
+  namespace: trex-system
+  labels:
+    app: trex
+    app.kubernetes.io/part-of: radius-500tps
+
+---
+# Grant the trex-sa ServiceAccount access to the "privileged" SCC.
+# This is the OpenShift equivalent of setting privileged: true
+# in the pod securityContext on vanilla Kubernetes.
+#
+# On vanilla K8s (non-OCP) this resource is a no-op / will error
+# harmlessly — the Deployment itself has securityContext.privileged.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: trex-privileged-scc
+  labels:
+    app: trex
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:openshift:scc:privileged
+subjects:
+  - kind: ServiceAccount
+    name: trex-sa
+    namespace: trex-system

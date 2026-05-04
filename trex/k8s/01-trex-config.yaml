@@ -1,3 +1,10 @@
+# ══════════════════════════════════════════════════════════════
+# TRex Server Configuration (trex_cfg.yaml)
+# ══════════════════════════════════════════════════════════════
+# Mounted at /etc/trex_cfg.yaml inside the TRex container.
+# Uses virtual interfaces (veth0/veth1) for Docker/K8s/OCP mode.
+# Ref: https://trex-tgn.cisco.com/trex/doc/trex_vm_manual.html
+# ══════════════════════════════════════════════════════════════
 apiVersion: v1
 kind: ConfigMap
 metadata:
