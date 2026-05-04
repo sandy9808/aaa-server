@@ -1,0 +1,171 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trex-radius-scripts
+  namespace: trex-system
+  labels:
+    app: trex
+    app.kubernetes.io/part-of: radius-500tps
+data:
+  trex_radius_runner.py: |
+    #!/usr/bin/env python3
+    """
+    TRex RADIUS 500 TPS Load Test Runner (Standalone, In-Container)
+    Connects to local TRex server, builds RADIUS profile in-memory,
+    runs the test at target PPS, monitors performance in real-time.
+    """
+    import argparse, time, sys, struct, os
+
+    sys.path.insert(0, '/opt/trex/automation/trex_control_plane/interactive')
+    from trex.stl.api import *
+    from scapy.all import Dot1Q
+
+    def build_attr(attr_type, value):
+        if isinstance(value, str): value = value.encode()
+        return struct.pack("BB", attr_type, 2 + len(value)) + value
+
+    def build_vsa(vendor_id, vsa_type, vsa_value):
+        if isinstance(vsa_value, str): vsa_value = vsa_value.encode()
+        vsa_sub = struct.pack("BB", vsa_type, 2 + len(vsa_value)) + vsa_value
+        return struct.pack("BB", 26, 2 + 4 + len(vsa_sub)) + struct.pack("!I", vendor_id) + vsa_sub
+
+    def build_radius_accounting_request(
+        user_name=b"915753082327790@OLA.Electric",
+        nas_id=b"PGW", called_station=b"OLA.Electric",
+        calling_station=b"915753082327790",
+        acct_status_type=1,
+        session_id=b"240502000310EEEE001033310000000C01"
+    ):
+        attrs = bytearray()
+        attrs += build_attr(1, user_name)
+        attrs += build_attr(95, bytes.fromhex("240502000310eeee0010197600000c01"))
+        attrs += build_attr(32, nas_id)
+        attrs += build_attr(6, struct.pack("!I", 2))
+        attrs += build_attr(7, struct.pack("!I", 7))
+        attrs += build_attr(97, bytes.fromhex("0040fd000000000000000a65f8fc0000"))
+        attrs += build_attr(30, called_station)
+        attrs += build_attr(31, calling_station)
+        attrs += build_attr(40, struct.pack("!I", acct_status_type))
+        if acct_status_type == 2:
+            attrs += build_attr(42, struct.pack("!I", 0x00003511))
+            attrs += build_attr(43, struct.pack("!I", 0x0000431b))
+        attrs += build_attr(44, session_id)
+        attrs += build_attr(45, struct.pack("!I", 2))
+        if acct_status_type == 2:
+            attrs += build_attr(46, struct.pack("!I", 67))
+            attrs += build_attr(49, struct.pack("!I", 1))
+        attrs += build_attr(61, struct.pack("!I", 18))
+        attrs += build_attr(52, struct.pack("!I", 0))
+        attrs += build_attr(53, struct.pack("!I", 0))
+        attrs += build_attr(55, struct.pack("!I", 0x62b45fc5))
+        vendor_id = 0x000028af
+        attrs += build_vsa(vendor_id, 1, b"405874706009970")
+        attrs += build_vsa(vendor_id, 2, struct.pack("!I", 0x003f47ca))
+        attrs += build_vsa(vendor_id, 3, struct.pack("!I", 0))
+        attrs += build_vsa(vendor_id, 5, b"08-009000CCC_VF_GPRS_PRE")
+        attrs += build_vsa(vendor_id, 8, b"405874")
+        attrs += build_vsa(vendor_id, 9, b"405873")
+        attrs += build_vsa(vendor_id, 10, b"5")
+        attrs += build_vsa(vendor_id, 12, b"0")
+        attrs += build_vsa(vendor_id, 13, b"0000")
+        attrs += build_vsa(vendor_id, 15, bytes.fromhex("240502000310eeee001033310000"))
+        attrs += build_vsa(vendor_id, 16, bytes.fromhex("240502000350eeee001033310000"))
+        attrs += build_vsa(vendor_id, 18, b"405874")
+        attrs += build_vsa(vendor_id, 21, struct.pack("!B", 6))
+        attrs += build_vsa(vendor_id, 22, bytes.fromhex("82044578002a0445780011ab23"))
+        attrs += build_vsa(vendor_id, 23, struct.pack("!H", 0x2200))
+        code, identifier = 4, 0x42
+        authenticator = os.urandom(16)
+        header = struct.pack("!BBH", code, identifier, 20 + len(attrs))
+        return header + authenticator + bytes(attrs)
+
+    def get_radius_streams(target_ip, src_ip, src_mac, dst_mac, vlan_id, pps_total):
+        payloads = {
+            "ola_start":   build_radius_accounting_request(acct_status_type=1, called_station=b"OLA.Electric",
+                             session_id=b"240502000310EEEE001033310000000C0107E8053C"),
+            "ola_stop":    build_radius_accounting_request(acct_status_type=2, called_station=b"OLA.Electric",
+                             session_id=b"240502000350EEEE0010333100000001003F47CA"),
+            "ather_start": build_radius_accounting_request(acct_status_type=1, called_station=b"Ather.Motors",
+                             session_id=b"240502000310EEEE001033310000000C0107E8053D"),
+            "ather_stop":  build_radius_accounting_request(acct_status_type=2, called_station=b"Ather.Motors",
+                             session_id=b"240502000350EEEE0010333100000001003F47CB"),
+        }
+        base_pkt = (Ether(src=src_mac, dst=dst_mac) /
+                    Dot1Q(vlan=vlan_id) /
+                    IPv6(src=src_ip, dst=target_ip) /
+                    UDP(sport=1813, dport=1813))
+        vm_instructions = [
+            STLVmFlowVar(name="src_ip6_suffix", min_value=1, max_value=500, size=4, op="inc"),
+            STLVmWrFlowVar(fv_name="src_ip6_suffix", pkt_offset="IPv6.src", offset_fixup=12),
+            STLVmFlowVar(name="src_port", min_value=1025, max_value=65000, size=2, op="random"),
+            STLVmWrFlowVar(fv_name="src_port", pkt_offset="UDP.sport"),
+            STLVmFlowVar(name="radius_id", min_value=0, max_value=255, size=1, op="random"),
+            STLVmWrFlowVar(fv_name="radius_id", pkt_offset="UDP", offset_fixup=9),
+            STLVmFixChecksumHw(l3_offset="IPv6", l4_offset="UDP",
+                               l4_type=CTRexVmInsFixHwCs.L4_TYPE_UDP),
+        ]
+        pps_per = pps_total / 4.0
+        streams = []
+        for idx, (name, payload) in enumerate(payloads.items(), 1):
+            pkt = base_pkt / Raw(load=payload)
+            streams.append(STLStream(
+                name=name,
+                packet=STLPktBuilder(pkt=pkt, vm=STLScVmRaw(vm_instructions)),
+                mode=STLTXCont(pps=pps_per),
+                flow_stats=STLFlowStats(pg_id=idx)
+            ))
+        return streams
+
+    def run_radius_load_test(args):
+        client = STLClient(server=args.server)
+        try:
+            print(f"[*] Connecting to TRex server at {args.server}...")
+            client.connect()
+            print(f"[+] Connected")
+            client.reset(ports=[args.port])
+            streams = get_radius_streams(args.target, args.src_ip,
+                                         args.src_mac, args.dst_mac,
+                                         args.vlan, args.pps)
+            client.remove_all_streams(ports=[args.port])
+            client.add_streams(streams, ports=[args.port])
+            print(f"[+] {len(streams)} streams loaded, starting at {args.pps} PPS for {args.duration}s")
+            client.start(ports=[args.port], mult=f"{args.pps}pps",
+                         duration=args.duration, force=True)
+            start_time = time.time()
+            while client.is_traffic_active():
+                time.sleep(2)
+                stats = client.get_stats()
+                ps = stats.get(args.port, {})
+                elapsed = time.time() - start_time
+                tx_pps, rx_pps = ps.get('tx_pps', 0), ps.get('rx_pps', 0)
+                tx, rx = ps.get('opackets', 0), ps.get('ipackets', 0)
+                drop = ((tx - rx) / tx * 100) if tx > 0 else 0
+                print(f"{elapsed:6.0f}s | TX:{tx_pps:8.0f} RX:{rx_pps:8.0f} | "
+                      f"Total TX:{tx:10,d} RX:{rx:10,d} | Drop:{drop:5.1f}%")
+            final = client.get_stats().get(args.port, {})
+            total_tx, total_rx = final.get('opackets',0), final.get('ipackets',0)
+            dur = time.time() - start_time
+            print(f"\n=== FINAL: {total_tx:,d} TX / {total_rx:,d} RX in {dur:.1f}s "
+                  f"({total_tx/dur:.0f} avg PPS) ===")
+            return 0
+        except STLError as e:
+            print(f"[!] TRex Error: {e}"); return 1
+        except KeyboardInterrupt:
+            client.stop(ports=[args.port]); return 2
+        finally:
+            client.disconnect()
+
+    if __name__ == "__main__":
+        p = argparse.ArgumentParser(description="RADIUS 500 TPS via TRex")
+        p.add_argument("--server", "-s", default="127.0.0.1")
+        p.add_argument("--target", "-t", default="2405:200:5f02:b392:a02::156")
+        p.add_argument("--src-ip", default="2001:db8:1::1")
+        p.add_argument("--src-mac", default="00:00:dd:dd:00:01")
+        p.add_argument("--dst-mac", default="36:ab:41:24:f5:9f")
+        p.add_argument("--vlan", type=int, default=392)
+        p.add_argument("--pps", "-r", type=int, default=500)
+        p.add_argument("--duration", "-d", type=int, default=300)
+        p.add_argument("--port", "-p", type=int, default=0)
+        args = p.parse_args()
+        print(f"RADIUS TRex: target=[{args.target}]:1813 rate={args.pps}pps dur={args.duration}s")
+        sys.exit(run_radius_load_test(args))
