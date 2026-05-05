@@ -178,12 +178,14 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac, vlan_id, pps_total):
         session_id=b"240502000350EEEE0010333100000001003F47CB"
     )
 
-    # ── Base Packet Setup (Ethernet / Dot1Q / IPv6 / UDP) ──
+    # ── Base Packet Setup (Ethernet / IPv6 / UDP) ──
+    # NOTE: Do NOT add Dot1Q here — trex_cfg.yaml already has vlan: 392
+    # which makes ConnectX-6 insert the VLAN tag at the hardware level.
+    # Adding Dot1Q here would cause double-tagging → corrupted RADIUS payload.
     base_pkt = (
         Ether(src=src_mac, dst=dst_mac) /
-        Dot1Q(vlan=vlan_id) /
         IPv6(src=src_ip, dst=target_ip) /
-        UDP(sport=1813, dport=1813)
+        UDP(sport=1025, dport=1813)  # sport randomized by Field Engine; dport=1813 (RADIUS Acct)
     )
 
     pkt_start_ola = base_pkt / Raw(load=radius_start_ola)
@@ -191,18 +193,18 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac, vlan_id, pps_total):
     pkt_start_ather = base_pkt / Raw(load=radius_start_ather)
     pkt_stop_ather = base_pkt / Raw(load=radius_stop_ather)
 
-    # ── Byte offset calculation for Ether/Dot1Q/IPv6/UDP/RADIUS ──
+    # ── Byte offset calculation for Ether/IPv6/UDP/RADIUS ──
+    # (No Dot1Q — VLAN is inserted by hardware via trex_cfg.yaml)
     # Ether:  14 bytes  (offset 0)
-    # Dot1Q:   4 bytes  (offset 14)
-    # IPv6:   40 bytes  (offset 18)  — src at +8, so abs offset 26 (16 bytes)
-    # UDP:     8 bytes  (offset 58)  — sport at +0, so abs offset 58
-    # RADIUS:           (offset 66)  — identifier at +1, so abs offset 67
+    # IPv6:   40 bytes  (offset 14)  — src at +8 = offset 22 (16 bytes)
+    # UDP:     8 bytes  (offset 54)  — sport at +0 = offset 54
+    # RADIUS:           (offset 62)  — identifier at +1 = offset 63
 
-    OFFSET_IPV6_SRC  = 18 + 8     # 26 — start of IPv6 src (16 bytes)
-    OFFSET_UDP_SPORT = 18 + 40    # 58 — start of UDP sport (2 bytes)
-    OFFSET_RAD_ID    = 18 + 40 + 8 + 1  # 67 — RADIUS identifier (1 byte)
-    OFFSET_IPV6      = 18         # IPv6 header start (for checksum)
-    OFFSET_UDP       = 58         # UDP header start (for checksum)
+    OFFSET_IPV6_SRC  = 14 + 8      # 22 — start of IPv6 src (16 bytes)
+    OFFSET_UDP_SPORT = 14 + 40     # 54 — start of UDP sport (2 bytes)
+    OFFSET_RAD_ID    = 14 + 40 + 8 + 1  # 63 — RADIUS identifier (1 byte)
+    OFFSET_IPV6      = 14          # IPv6 header start (for checksum)
+    OFFSET_UDP       = 54          # UDP header start (for checksum)
 
     # Common Virtual Machine (Field Engine) for all streams
     vm_instructions = [
