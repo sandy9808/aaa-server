@@ -10,8 +10,8 @@ All profile packet data (VLAN, MACs, IPs) is self-contained.
 
 Usage:
   python3 trex_radius_runner.py \
-    --server <TREX_SERVER_IP> \
-    --target 2405:200:5f02:b392:a02::156 \
+    --server 127.0.0.1 \
+    --target 2405:200:5f02:a392:cafe::7 \
     --pps 500 \
     --duration 300
 ══════════════════════════════════════════════════════════════════
@@ -347,10 +347,10 @@ def main():
         description="RADIUS 500 TPS Load Test via TRex (Standalone)"
     )
     parser.add_argument("--server", "-s", default="127.0.0.1", help="TRex server IP address (default: 127.0.0.1)")
-    parser.add_argument("--target", "-t", default="2405:200:5f02:b392:a02::156", help="Target APISIX LB IPv6 address")
+    parser.add_argument("--target", "-t", default="2405:200:5f02:a392:cafe::7", help="FreeRADIUS SR-IOV IPv6 address")
     parser.add_argument("--src-ip", default="2001:db8:1::1", help="Source IPv6 Base Address")
-    parser.add_argument("--src-mac", default="00:00:dd:dd:00:01", help="Source MAC Address")
-    parser.add_argument("--dst-mac", default="36:ab:41:24:f5:9f", help="Destination MAC Address")
+    parser.add_argument("--src-mac", default="88:e9:a4:59:8b:e4", help="TRex Port 0 MAC (ConnectX-6 ens4f0np0)")
+    parser.add_argument("--dst-mac", default="a2:82:1a:de:93:0e", help="FreeRADIUS SR-IOV fixed MAC")
     parser.add_argument("--vlan", type=int, default=392, help="802.1Q VLAN ID")
     parser.add_argument("--pps", "-r", type=int, default=500, help="Packets per second (default: 500)")
     parser.add_argument("--duration", "-d", type=int, default=300, help="Test duration in seconds (default: 300)")

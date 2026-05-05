@@ -1,40 +1,35 @@
 # ══════════════════════════════════════════════════════════════
-# TRex Server Configuration for RADIUS Load Testing
+# TRex Server Configuration — RADIUS 500 TPS Load Test
 # ══════════════════════════════════════════════════════════════
-# Location: /etc/trex_cfg.yaml on the TRex server
+# Server: indrahost (baremetal)
+# NICs:   ConnectX-6 Dx (Mellanox) — PCI a2:00.0 / a2:00.1
+# VLAN:   392
 #
-# INSTRUCTIONS:
-# 1. Run: sudo ./dpdk_setup_ports.py -s  (to find PCI IDs)
-# 2. Replace interface PCI IDs below with your actual values
-# 3. Set IP addresses to match your network topology:
-#    - Port 0 (src): TRex generator side
-#    - Port 1 (dst): Towards APISIX LB
+# Usage:
+#   /opt/trex/v3.06/t-rex-64 -i -c 4 --cfg /etc/trex_cfg_radius.yaml
+#
+# Copy this file to the TRex server:
+#   scp trex_cfg.yaml root@indrahost:/etc/trex_cfg_radius.yaml
 # ══════════════════════════════════════════════════════════════
 
 - version: 2
-  # ── Replace with your actual PCI Bus IDs ──
-  # Find them with: sudo ./dpdk_setup_ports.py -s
-  # or: lspci | grep Ethernet
-  interfaces: ["00:03.0", "00:04.0"]
+  interfaces: ['a2:00.0', 'a2:00.1']
 
   port_info:
-    # Port 0: Traffic source (TRex → APISIX)
-    - ip: fd00::1
-      default_gw: fd00::2      # APISIX LB IPv6
+      # Port 0: TRex → FreeRADIUS (traffic source)
+      - ip: 10.59.52.227
+        default_gw: 10.59.52.231
+        vlan: 392
 
-    # Port 1: Return path (APISIX → TRex)
-    - ip: fd00::2
-      default_gw: fd00::1
+      # Port 1: Return path (loopback / responses)
+      - ip: 10.59.52.228
+        default_gw: 10.59.52.231
+        vlan: 392
 
-  port_limit: 2
-
-  # ── Platform settings (adjust for your hardware) ──
+  set_cpu_affinity: true
   platform:
-    # Master thread core
-    master_thread_id: 0
-    # Latency thread core
-    latency_thread_id: 1
-    # Dual interface cores (1 core pair for 500 TPS is sufficient)
-    dual_if:
-      - socket: 0
-        threads: [2, 3]
+      master_thread_id: 0
+      latency_thread_id: 1
+      dual_if:
+        - socket: 1
+          threads: [32, 33, 34, 35]
