@@ -191,22 +191,35 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac, vlan_id, pps_total):
     pkt_start_ather = base_pkt / Raw(load=radius_start_ather)
     pkt_stop_ather = base_pkt / Raw(load=radius_stop_ather)
 
+    # ── Byte offset calculation for Ether/Dot1Q/IPv6/UDP/RADIUS ──
+    # Ether:  14 bytes  (offset 0)
+    # Dot1Q:   4 bytes  (offset 14)
+    # IPv6:   40 bytes  (offset 18)  — src at +8, so abs offset 26 (16 bytes)
+    # UDP:     8 bytes  (offset 58)  — sport at +0, so abs offset 58
+    # RADIUS:           (offset 66)  — identifier at +1, so abs offset 67
+
+    OFFSET_IPV6_SRC  = 18 + 8     # 26 — start of IPv6 src (16 bytes)
+    OFFSET_UDP_SPORT = 18 + 40    # 58 — start of UDP sport (2 bytes)
+    OFFSET_RAD_ID    = 18 + 40 + 8 + 1  # 67 — RADIUS identifier (1 byte)
+    OFFSET_IPV6      = 18         # IPv6 header start (for checksum)
+    OFFSET_UDP       = 58         # UDP header start (for checksum)
+
     # Common Virtual Machine (Field Engine) for all streams
     vm_instructions = [
-        # Simulate 500 unique clients incrementing source IPv6 suffix
+        # Simulate 500 unique clients — increment last 4 bytes of IPv6 src
         STLVmFlowVar(name="src_ip6_suffix", min_value=1, max_value=500, size=4, op="inc"),
-        STLVmWrFlowVar(fv_name="src_ip6_suffix", pkt_offset="IPv6.src", offset_fixup=12),
-        
+        STLVmWrFlowVar(fv_name="src_ip6_suffix", pkt_offset=OFFSET_IPV6_SRC + 12),
+
         # Randomize source UDP port
         STLVmFlowVar(name="src_port", min_value=1025, max_value=65000, size=2, op="random"),
-        STLVmWrFlowVar(fv_name="src_port", pkt_offset="UDP.sport"),
-        
-        # Randomize RADIUS Identifier
+        STLVmWrFlowVar(fv_name="src_port", pkt_offset=OFFSET_UDP_SPORT),
+
+        # Randomize RADIUS Identifier byte
         STLVmFlowVar(name="radius_id", min_value=0, max_value=255, size=1, op="random"),
-        STLVmWrFlowVar(fv_name="radius_id", pkt_offset="UDP", offset_fixup=9),
-        
+        STLVmWrFlowVar(fv_name="radius_id", pkt_offset=OFFSET_RAD_ID),
+
         # Fix UDP checksum (mandatory for IPv6)
-        STLVmFixChecksumHw(l3_offset="IPv6", l4_offset="UDP", l4_type=CTRexVmInsFixHwCs.L4_TYPE_UDP),
+        STLVmFixChecksumHw(l3_offset=OFFSET_IPV6, l4_offset=OFFSET_UDP, l4_type=CTRexVmInsFixHwCs.L4_TYPE_UDP),
     ]
 
     pps_per_stream = pps_total / 4.0
