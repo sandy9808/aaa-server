@@ -3,7 +3,9 @@
 # ══════════════════════════════════════════════════════════════
 # Server: indrahost (baremetal)
 # NICs:   ConnectX-6 Dx (Mellanox) — PCI a2:00.0 / a2:00.1
-# VLAN:   392
+#
+# VLAN 392 is handled INSIDE the STL script (Dot1Q layer in scapy).
+# Do NOT set vlan here — it would cause double-tagging.
 #
 # Usage:
 #   /opt/trex/v3.06/t-rex-64 -i -c 4 --cfg /etc/trex_cfg_radius.yaml
@@ -19,12 +21,10 @@
       # Port 0: TRex → FreeRADIUS (traffic source)
       - ip: 10.59.52.227
         default_gw: 10.59.52.231
-        vlan: 392
 
       # Port 1: Return path (loopback / responses)
       - ip: 10.59.52.228
         default_gw: 10.59.52.231
-        vlan: 392
 
   set_cpu_affinity: true
   platform:
