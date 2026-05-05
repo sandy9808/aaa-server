@@ -24,8 +24,22 @@ import json
 import struct
 import os
 
-# TRex client library
-sys.path.insert(0, '/opt/trex/automation/trex_control_plane/interactive')
+# TRex client library — auto-detect install path
+_trex_paths = [
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), 'automation', 'trex_control_plane', 'interactive'),
+    '/opt/trex/v3.06/automation/trex_control_plane/interactive',
+    '/opt/trex/automation/trex_control_plane/interactive',
+]
+for _p in _trex_paths:
+    if os.path.isdir(_p):
+        sys.path.insert(0, _p)
+        break
+else:
+    print(f"[!] TRex client library not found. Searched:\n    " + "\n    ".join(_trex_paths))
+    print(f"[!] Run this script from the TRex directory, e.g.:")
+    print(f"    cd /opt/trex/v3.06 && python3 trex_radius_runner.py")
+    sys.exit(1)
+
 from trex.stl.api import *
 from scapy.all import Dot1Q
 
