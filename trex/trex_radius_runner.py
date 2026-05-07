@@ -23,6 +23,7 @@ import sys
 import json
 import struct
 import os
+import hashlib
 
 # TRex client library — auto-detect install path
 _trex_paths = [
@@ -73,7 +74,8 @@ def build_radius_accounting_request(
     called_station=b"OLA.Electric",
     calling_station=b"915753082327790",
     acct_status_type=1,  # 1=Start, 2=Stop
-    session_id=b"240502000310EEEE001033310000000C01"
+    session_id=b"240502000310EEEE001033310000000C01",
+    shared_secret=b"testing123"
 ):
     """
     Build a raw RADIUS Accounting-Request (Code=4) payload
@@ -140,12 +142,19 @@ def build_radius_accounting_request(
     attrs += build_vsa(vendor_id, 22, bytes.fromhex("82044578002a0445780011ab23"))
     attrs += build_vsa(vendor_id, 23, struct.pack("!H", 0x2200))
 
-    # ── Build RADIUS header ──
+    # ── Build RADIUS header with proper Authenticator ──
+    # RFC 2866: Accounting-Request Authenticator =
+    #   MD5(Code + ID + Length + 16_zero_bytes + Attributes + SharedSecret)
     code = 4  # Accounting-Request
     identifier = 0x42
-    authenticator = os.urandom(16)
     radius_length = 20 + len(attrs)
+    # Step 1: Build header with zero authenticator
+    zero_auth = b'\x00' * 16
     header = struct.pack("!BBH", code, identifier, radius_length)
+    # Step 2: Compute real authenticator
+    authenticator = hashlib.md5(
+        header + zero_auth + bytes(attrs) + shared_secret
+    ).digest()
     return header + authenticator + bytes(attrs)
 
 
