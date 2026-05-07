@@ -163,127 +163,146 @@ def build_radius_accounting_request(
 # ══════════════════════════════════════════════════════════════════
 
 def get_radius_streams(target_ip, src_ip, src_mac, dst_mac, vlan_id, pps_total):
-    """Generate the TRex Start/Stop streams with provided network configs."""
-    
-    radius_start_ola = build_radius_accounting_request(
-        acct_status_type=1,
-        called_station=b"OLA.Electric",
-        session_id=b"240502000310EEEE001033310000000C0107E8053C"
-    )
-    radius_stop_ola = build_radius_accounting_request(
-        acct_status_type=2,
-        called_station=b"OLA.Electric",
-        session_id=b"240502000350EEEE0010333100000001003F47CA"
-    )
+    # ─────────────────────────────────────────────────────
+    # Base Packet
+    # VLAN is handled by /etc/trex_cfg.yaml
+    # DO NOT add Dot1Q here
+    # ─────────────────────────────────────────────────────
 
-    radius_start_ather = build_radius_accounting_request(
-        acct_status_type=1,
-        called_station=b"Ather.Motors",
-        session_id=b"240502000310EEEE001033310000000C0107E8053D"
-    )
-    radius_stop_ather = build_radius_accounting_request(
-        acct_status_type=2,
-        called_station=b"Ather.Motors",
-        session_id=b"240502000350EEEE0010333100000001003F47CB"
-    )
-
-    # ── Base Packet Setup (Ethernet / Dot1Q / IPv6 / UDP) ──
-    # VLAN tagging is done HERE in the packet (not in trex_cfg.yaml)
-    # to ensure exactly one VLAN tag and no double-tagging.
     base_pkt = (
         Ether(src=src_mac, dst=dst_mac) /
-        Dot1Q(vlan=vlan_id) /
         IPv6(src=src_ip, dst=target_ip) /
-        UDP(sport=1025, dport=1813)  # sport randomized by Field Engine; dport=1813 (RADIUS Acct)
+        UDP(sport=1025, dport=1813)
     )
 
-    pkt_start_ola = base_pkt / Raw(load=radius_start_ola)
-    pkt_stop_ola = base_pkt / Raw(load=radius_stop_ola)
+    pkt_start_ola   = base_pkt / Raw(load=radius_start_ola)
+    pkt_stop_ola    = base_pkt / Raw(load=radius_stop_ola)
     pkt_start_ather = base_pkt / Raw(load=radius_start_ather)
-    pkt_stop_ather = base_pkt / Raw(load=radius_stop_ather)
-
-# ── Byte offsets ─────────────────────────────────────
-# Ethernet: 14 bytes
-# IPv6:     40 bytes
-# UDP:       8 bytes
-#
-# IPv6 starts at offset 14
-# UDP starts at offset 54
-
-OFFSET_IPV6      = 14
-OFFSET_IPV6_SRC  = 14 + 8      # IPv6 src field
-OFFSET_UDP       = 14 + 40
-OFFSET_UDP_SPORT = OFFSET_UDP  # UDP source port
+    pkt_stop_ather  = base_pkt / Raw(load=radius_stop_ather)
 
 
-# ── TRex Field Engine VM ─────────────────────────────
-vm_instructions = [
+    # ─────────────────────────────────────────────────────
+    # Packet Offsets
+    # Ethernet = 14
+    # IPv6     = 40
+    # UDP      = 8
+    #
+    # Ethernet Header starts at 0
+    # IPv6 Header starts at 14
+    # UDP Header starts at 54
+    # ─────────────────────────────────────────────────────
 
-    # Simulate multiple IPv6 clients
-    STLVmFlowVar(
-        name="src_ip6_suffix",
-        min_value=1,
-        max_value=500,
-        size=4,
-        op="inc"
-    ),
+    OFFSET_IPV6       = 14
+    OFFSET_IPV6_SRC   = 14 + 8
+    OFFSET_UDP        = 14 + 40
+    OFFSET_UDP_SPORT  = OFFSET_UDP
 
-    # Write only last 4 bytes of IPv6 src
-    STLVmWrFlowVar(
-        fv_name="src_ip6_suffix",
-        pkt_offset=OFFSET_IPV6_SRC + 12
-    ),
 
-    # Random UDP source ports
-    STLVmFlowVar(
-        name="src_port",
-        min_value=1025,
-        max_value=65000,
-        size=2,
-        op="random"
-    ),
+    # ─────────────────────────────────────────────────────
+    # TRex Field Engine
+    #
+    # IMPORTANT:
+    # DO NOT modify:
+    #   - RADIUS Identifier
+    #   - Authenticator
+    #   - Attributes
+    #
+    # because that breaks the MD5 authenticator.
+    # ─────────────────────────────────────────────────────
 
-    STLVmWrFlowVar(
-        fv_name="src_port",
-        pkt_offset=OFFSET_UDP_SPORT
-    ),
+    vm_instructions = [
 
-    # Recalculate UDP checksum for IPv6
-    STLVmFixChecksumHw(
-        l3_offset=OFFSET_IPV6,
-        l4_offset=OFFSET_UDP,
-        l4_type=CTRexVmInsFixHwCs.L4_TYPE_UDP
-    ),
-]
+        # Simulate 500 unique IPv6 clients
+        STLVmFlowVar(
+            name="src_ip6_suffix",
+            min_value=1,
+            max_value=500,
+            size=4,
+            op="inc"
+        ),
+
+        # Write last 4 bytes of IPv6 source address
+        STLVmWrFlowVar(
+            fv_name="src_ip6_suffix",
+            pkt_offset=OFFSET_IPV6_SRC + 12
+        ),
+
+        # Random UDP source port
+        STLVmFlowVar(
+            name="src_port",
+            min_value=1025,
+            max_value=65000,
+            size=2,
+            op="random"
+        ),
+
+        STLVmWrFlowVar(
+            fv_name="src_port",
+            pkt_offset=OFFSET_UDP_SPORT
+        ),
+
+        # Fix UDP checksum for IPv6
+        STLVmFixChecksumHw(
+            l3_offset=OFFSET_IPV6,
+            l4_offset=OFFSET_UDP,
+            l4_type=CTRexVmInsFixHwCs.L4_TYPE_UDP
+        ),
+    ]
+
+
+    # ─────────────────────────────────────────────────────
+    # Streams
+    # ─────────────────────────────────────────────────────
 
     pps_per_stream = pps_total / 4.0
 
     stream_start_ola = STLStream(
         name="ola_start",
-        packet=STLPktBuilder(pkt=pkt_start_ola, vm=STLScVmRaw(vm_instructions)),
+        packet=STLPktBuilder(
+            pkt=pkt_start_ola,
+            vm=STLScVmRaw(vm_instructions)
+        ),
         mode=STLTXCont(pps=pps_per_stream),
         flow_stats=STLFlowStats(pg_id=1)
     )
+
     stream_stop_ola = STLStream(
         name="ola_stop",
-        packet=STLPktBuilder(pkt=pkt_stop_ola, vm=STLScVmRaw(vm_instructions)),
+        packet=STLPktBuilder(
+            pkt=pkt_stop_ola,
+            vm=STLScVmRaw(vm_instructions)
+        ),
         mode=STLTXCont(pps=pps_per_stream),
         flow_stats=STLFlowStats(pg_id=2)
     )
+
     stream_start_ather = STLStream(
         name="ather_start",
-        packet=STLPktBuilder(pkt=pkt_start_ather, vm=STLScVmRaw(vm_instructions)),
+        packet=STLPktBuilder(
+            pkt=pkt_start_ather,
+            vm=STLScVmRaw(vm_instructions)
+        ),
         mode=STLTXCont(pps=pps_per_stream),
         flow_stats=STLFlowStats(pg_id=3)
     )
+
     stream_stop_ather = STLStream(
         name="ather_stop",
-        packet=STLPktBuilder(pkt=pkt_stop_ather, vm=STLScVmRaw(vm_instructions)),
+        packet=STLPktBuilder(
+            pkt=pkt_stop_ather,
+            vm=STLScVmRaw(vm_instructions)
+        ),
         mode=STLTXCont(pps=pps_per_stream),
         flow_stats=STLFlowStats(pg_id=4)
     )
 
-    return [stream_start_ola, stream_stop_ola, stream_start_ather, stream_stop_ather]
+    return [
+        stream_start_ola,
+        stream_stop_ola,
+        stream_start_ather,
+        stream_stop_ather
+    ]
+
 
 
 # ══════════════════════════════════════════════════════════════════
