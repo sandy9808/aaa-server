@@ -162,29 +162,33 @@ def build_radius_accounting_request(
 # TRex Stream Generation
 # ══════════════════════════════════════════════════════════════════
 
-def get_radius_streams(target_ip, src_ip, src_mac, dst_mac, vlan_id, pps_total):
+def get_radius_streams(target_ip, src_ip, src_mac, dst_mac, vlan_id, pps_total, shared_secret=b"testing123"):
     """Generate the TRex Start/Stop streams with provided network configs."""
     
     radius_start_ola = build_radius_accounting_request(
         acct_status_type=1,
         called_station=b"OLA.Electric",
-        session_id=b"240502000310EEEE001033310000000C0107E8053C"
+        session_id=b"240502000310EEEE001033310000000C0107E8053C",
+        shared_secret=shared_secret
     )
     radius_stop_ola = build_radius_accounting_request(
         acct_status_type=2,
         called_station=b"OLA.Electric",
-        session_id=b"240502000350EEEE0010333100000001003F47CA"
+        session_id=b"240502000350EEEE0010333100000001003F47CA",
+        shared_secret=shared_secret
     )
 
     radius_start_ather = build_radius_accounting_request(
         acct_status_type=1,
         called_station=b"Ather.Motors",
-        session_id=b"240502000310EEEE001033310000000C0107E8053D"
+        session_id=b"240502000310EEEE001033310000000C0107E8053D",
+        shared_secret=shared_secret
     )
     radius_stop_ather = build_radius_accounting_request(
         acct_status_type=2,
         called_station=b"Ather.Motors",
-        session_id=b"240502000350EEEE0010333100000001003F47CB"
+        session_id=b"240502000350EEEE0010333100000001003F47CB",
+        shared_secret=shared_secret
     )
 
     # ── Base Packet Setup (Ethernet / Dot1Q / IPv6 / UDP) ──
@@ -216,6 +220,10 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac, vlan_id, pps_total):
     OFFSET_UDP       = 58          # UDP header start (for checksum)
 
     # Common Virtual Machine (Field Engine) for all streams
+    # NOTE: Do NOT randomize the RADIUS Identifier byte — the Authenticator
+    # is an MD5 hash that includes the Identifier. Changing it at runtime
+    # invalidates the hash and FreeRADIUS rejects with "invalid Authenticator".
+    # Traffic uniqueness is achieved via randomized src IPv6 + src UDP port.
     vm_instructions = [
         # Simulate 500 unique clients — increment last 4 bytes of IPv6 src
         STLVmFlowVar(name="src_ip6_suffix", min_value=1, max_value=500, size=4, op="inc"),
@@ -224,10 +232,6 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac, vlan_id, pps_total):
         # Randomize source UDP port
         STLVmFlowVar(name="src_port", min_value=1025, max_value=65000, size=2, op="random"),
         STLVmWrFlowVar(fv_name="src_port", pkt_offset=OFFSET_UDP_SPORT),
-
-        # Randomize RADIUS Identifier byte
-        STLVmFlowVar(name="radius_id", min_value=0, max_value=255, size=1, op="random"),
-        STLVmWrFlowVar(fv_name="radius_id", pkt_offset=OFFSET_RAD_ID),
 
         # Fix UDP checksum (mandatory for IPv6)
         STLVmFixChecksumHw(l3_offset=OFFSET_IPV6, l4_offset=OFFSET_UDP, l4_type=CTRexVmInsFixHwCs.L4_TYPE_UDP),
@@ -286,7 +290,8 @@ def run_radius_load_test(args):
             src_mac=args.src_mac,
             dst_mac=args.dst_mac,
             vlan_id=args.vlan,
-            pps_total=args.pps
+            pps_total=args.pps,
+            shared_secret=args.secret.encode()
         )
         
         client.remove_all_streams(ports=[args.port])
@@ -390,6 +395,7 @@ def main():
     parser.add_argument("--src-mac", default="88:e9:a4:59:8b:e4", help="TRex Port 0 MAC (ConnectX-6 ens4f0np0)")
     parser.add_argument("--dst-mac", default="00:22:bd:f8:19:ff", help="Gateway/Router MAC (next-hop to FreeRADIUS)")
     parser.add_argument("--vlan", type=int, default=392, help="802.1Q VLAN ID")
+    parser.add_argument("--secret", default="testing123", help="RADIUS shared secret (from clients.conf)")
     parser.add_argument("--pps", "-r", type=int, default=500, help="Packets per second (default: 500)")
     parser.add_argument("--duration", "-d", type=int, default=300, help="Test duration in seconds (default: 300)")
     parser.add_argument("--port", "-p", type=int, default=0, help="TRex port index (default: 0)")
@@ -401,9 +407,11 @@ def main():
     print("╚══════════════════════════════════════════════════╝")
     print(f"  Server:   {args.server}")
     print(f"  Target:   [{args.target}]:1813")
-    print(f"  VLAN ID:  {args.vlan}")
+    print(f"  Src IP:   {args.src_ip}")
     print(f"  Src MAC:  {args.src_mac}")
-    print(f"  Dst MAC:  {args.dst_mac}")
+    print(f"  Dst MAC:  {args.dst_mac}  (gateway/next-hop)")
+    print(f"  VLAN ID:  {args.vlan}")
+    print(f"  Secret:   {'*' * len(args.secret)}")
     print(f"  Rate:     {args.pps} PPS")
     print(f"  Duration: {args.duration}s")
     print()
