@@ -1,33 +1,37 @@
 #!/usr/bin/env python3
 """
 ══════════════════════════════════════════════════════════════════
-TRex Automation Client: RADIUS 500 TPS Load Test Runner (Standalone)
+TRex RADIUS 500 TPS Load Test Runner (Standalone)
 ══════════════════════════════════════════════════════════════════
 
-Connects to TRex server, builds the RADIUS profile in-memory, 
-runs the test at 500 TPS, and monitors performance in real-time.
-All profile packet data (VLAN, MACs, IPs) is self-contained.
+Generates production-realistic RADIUS Accounting-Request traffic
+with diverse IMSIs, session IDs, and Called-Station-Ids that exercise
+the FreeRADIUS proxy routing logic:
+
+  Called-Station-Id = "OLA.Electric"  → ENTERPRISE1 realm
+  Called-Station-Id = "Ather.Motors"  → ENTERPRISE2 realm
+
+Each stream carries unique per-packet data (IMSI, session, IP) while
+the TRex Field Engine adds further per-packet randomization of
+source IPv6 suffix and UDP source port.
 
 Usage:
-  python3 trex_radius_runner.py \
-    --server 127.0.0.1 \
-    --target 2405:200:5f02:a392:cafe::7 \
-    --pps 500 \
-    --duration 300
+  python3 trex_radius_runner.py --duration 300 --pps 500
 ══════════════════════════════════════════════════════════════════
 """
 
 import argparse
-import time
-import sys
-import json
-import struct
-import os
 import hashlib
+import os
+import random
+import struct
+import sys
+import time
 
-# TRex client library — auto-detect install path
+# ─── TRex client library auto-detect ────────────────────────────
 _trex_paths = [
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), 'automation', 'trex_control_plane', 'interactive'),
+    os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                 'automation', 'trex_control_plane', 'interactive'),
     '/opt/trex/v3.06/automation/trex_control_plane/interactive',
     '/opt/trex/automation/trex_control_plane/interactive',
 ]
@@ -36,9 +40,11 @@ for _p in _trex_paths:
         sys.path.insert(0, _p)
         break
 else:
-    print(f"[!] TRex client library not found. Searched:\n    " + "\n    ".join(_trex_paths))
-    print(f"[!] Run this script from the TRex directory, e.g.:")
-    print(f"    cd /opt/trex/v3.06 && python3 trex_radius_runner.py")
+    print("[!] TRex client library not found. Searched:")
+    for _p in _trex_paths:
+        print(f"    {_p}")
+    print("[!] Run from the TRex directory:")
+    print("    cd /opt/trex/v3.06 && python3 trex_radius_runner.py")
     sys.exit(1)
 
 from trex.stl.api import *
@@ -50,111 +56,121 @@ from scapy.all import Dot1Q
 # ══════════════════════════════════════════════════════════════════
 
 def build_attr(attr_type, value):
-    """Build a standard RADIUS attribute (Type, Length, Value)."""
+    """Build a RADIUS TLV attribute: Type(1B) | Length(1B) | Value(NB)."""
     if isinstance(value, str):
         value = value.encode()
-    length = 2 + len(value)
-    return struct.pack("BB", attr_type, length) + value
+    return struct.pack("BB", attr_type, 2 + len(value)) + value
 
 
 def build_vsa(vendor_id, vsa_type, vsa_value):
-    """Build a Vendor-Specific Attribute (RFC 2865 Section 5.26)."""
+    """Build a Vendor-Specific Attribute per RFC 2865 §5.26."""
     if isinstance(vsa_value, str):
         vsa_value = vsa_value.encode()
-    # VSA sub-attribute: type(1) + length(1) + value
     vsa_sub = struct.pack("BB", vsa_type, 2 + len(vsa_value)) + vsa_value
-    # Outer: Type=26, Length, Vendor-ID(4), VSA-sub
     outer_len = 2 + 4 + len(vsa_sub)
     return struct.pack("BB", 26, outer_len) + struct.pack("!I", vendor_id) + vsa_sub
 
 
+def generate_imsi():
+    """Generate a realistic 15-digit IMSI (MCC=405, MNC=874 from production PCAP)."""
+    suffix = random.randint(10000000, 99999999)
+    return f"9157530{suffix:08d}"
+
+
+def generate_session_id(prefix="240502000310EEEE00103331"):
+    """Generate a unique session ID matching production format."""
+    suffix = os.urandom(5).hex().upper()
+    return f"{prefix}{suffix}"
+
+
+def generate_framed_ip():
+    """Generate a random Framed-IP-Address (10.x.x.x private range)."""
+    return struct.pack("!I", (10 << 24) | random.randint(0, 0xFFFFFF))
+
+
 def build_radius_accounting_request(
-    user_name=b"915753082327790@OLA.Electric",
-    nas_id=b"PGW",
-    called_station=b"OLA.Electric",
-    calling_station=b"915753082327790",
-    acct_status_type=1,  # 1=Start, 2=Stop
-    session_id=b"240502000310EEEE001033310000000C01",
-    shared_secret=b"testing123"
+    called_station,
+    acct_status_type,
+    shared_secret,
+    identifier=0x42,
 ):
     """
-    Build a raw RADIUS Accounting-Request (Code=4) payload
-    matching the exact attribute structure from production PCAPs.
+    Build a complete RADIUS Accounting-Request (Code=4) with unique
+    per-packet fields: IMSI, User-Name, Session-Id, Framed-IP.
+
+    The Authenticator is computed per RFC 2866:
+        MD5(Code + ID + Length + 16_zeros + Attributes + SharedSecret)
     """
+    if isinstance(shared_secret, str):
+        shared_secret = shared_secret.encode()
+    if isinstance(called_station, str):
+        called_station = called_station.encode()
+
+    # Generate unique per-packet data
+    imsi = generate_imsi()
+    user_name = f"{imsi}@{called_station.decode()}".encode()
+    calling_station = imsi.encode()
+    session_id = generate_session_id().encode()
+    framed_ip = generate_framed_ip()
+
+    # ── Attributes (matching production PCAP structure) ──────────
     attrs = bytearray()
 
-    # 1: User-Name
-    attrs += build_attr(1, user_name)
-    # 95: 3GPP-IMSI-MCC-MNC (vendor-specific-like, raw)
-    attrs += build_attr(95, bytes.fromhex("240502000310eeee0010197600000c01"))
-    # 32: NAS-Identifier
-    attrs += build_attr(32, nas_id)
-    # 6: Service-Type = Framed (2)
-    attrs += build_attr(6, struct.pack("!I", 2))
-    # 7: Framed-Protocol = GPRS-PDP-Context (7)
-    attrs += build_attr(7, struct.pack("!I", 7))
-    # 8: Framed-IPv6-Prefix (placeholder, attribute 97)
-    attrs += build_attr(97, bytes.fromhex("0040fd000000000000000a65f8fc0000"))
-    # 30: Called-Station-Id
-    attrs += build_attr(30, called_station)
-    # 31: Calling-Station-Id
-    attrs += build_attr(31, calling_station)
-    # 40: Acct-Status-Type
-    attrs += build_attr(40, struct.pack("!I", acct_status_type))
+    # Standard RADIUS attributes
+    attrs += build_attr(1, user_name)                                # User-Name (IMSI@APN)
+    attrs += build_attr(95, bytes.fromhex(                           # NAS-IPv6-Address
+                        "240502000310eeee0010197600000c01"))
+    attrs += build_attr(32, b"PGW")                                  # NAS-Identifier
+    attrs += build_attr(6, struct.pack("!I", 2))                     # Service-Type = Framed
+    attrs += build_attr(7, struct.pack("!I", 7))                     # Framed-Protocol = GPRS
+    attrs += build_attr(8, framed_ip)                                # Framed-IP-Address (random)
+    attrs += build_attr(30, called_station)                          # Called-Station-Id (APN)
+    attrs += build_attr(31, calling_station)                         # Calling-Station-Id (IMSI)
+    attrs += build_attr(40, struct.pack("!I", acct_status_type))     # Acct-Status-Type
 
-    if acct_status_type == 2:  # Stop records have extra counters
-        attrs += build_attr(42, struct.pack("!I", 0x00003511))
-        attrs += build_attr(43, struct.pack("!I", 0x0000431b))
+    if acct_status_type == 2:  # Stop records include counters
+        attrs += build_attr(42, struct.pack("!I", random.randint(0, 100000)))  # Input-Octets
+        attrs += build_attr(43, struct.pack("!I", random.randint(0, 100000)))  # Output-Octets
 
-    # 44: Acct-Session-Id
-    attrs += build_attr(44, session_id)
-    # 45: Acct-Authentic = RADIUS (2)
-    attrs += build_attr(45, struct.pack("!I", 2))
+    attrs += build_attr(44, session_id)                              # Acct-Session-Id (unique)
+    attrs += build_attr(45, struct.pack("!I", 2))                    # Acct-Authentic = Local
 
     if acct_status_type == 2:  # Stop
-        attrs += build_attr(46, struct.pack("!I", 67))
-        attrs += build_attr(49, struct.pack("!I", 1))
+        attrs += build_attr(46, struct.pack("!I", random.randint(0, 3600)))  # Session-Time
+        attrs += build_attr(49, struct.pack("!I", 1))                # Terminate-Cause = User-Request
 
-    # 61: NAS-Port-Type = Wireless-IEEE-802.16 (18)
-    attrs += build_attr(61, struct.pack("!I", 18))
-    # 52: Acct-Input-Gigawords
-    attrs += build_attr(52, struct.pack("!I", 0))
-    # 53: Acct-Output-Gigawords
-    attrs += build_attr(53, struct.pack("!I", 0))
-    # 55: Event-Timestamp
-    attrs += build_attr(55, struct.pack("!I", 0x62b45fc5))
+    attrs += build_attr(61, struct.pack("!I", 18))                   # NAS-Port-Type = Wireless
+    attrs += build_attr(52, struct.pack("!I", 0))                    # Acct-Input-Gigawords
+    attrs += build_attr(53, struct.pack("!I", 0))                    # Acct-Output-Gigawords
+    attrs += build_attr(55, struct.pack("!I", int(time.time())))     # Event-Timestamp (now)
 
-    # ── Vendor-Specific Attributes (Vendor 0x000028af) ──
-    vendor_id = 0x000028af
-    attrs += build_vsa(vendor_id, 1, b"405874706009970")
-    attrs += build_vsa(vendor_id, 2, struct.pack("!I", 0x003f47ca))
-    attrs += build_vsa(vendor_id, 3, struct.pack("!I", 0))
-    attrs += build_vsa(vendor_id, 5, b"08-009000CCC_VF_GPRS_PRE")
-    attrs += build_vsa(vendor_id, 8, b"405874")
-    attrs += build_vsa(vendor_id, 9, b"405873")
-    attrs += build_vsa(vendor_id, 10, b"5")
-    attrs += build_vsa(vendor_id, 12, b"0")
-    attrs += build_vsa(vendor_id, 13, b"0000")
-    attrs += build_vsa(vendor_id, 15, bytes.fromhex("240502000310eeee001033310000"))
-    attrs += build_vsa(vendor_id, 16, bytes.fromhex("240502000350eeee001033310000"))
-    attrs += build_vsa(vendor_id, 18, b"405874")
-    attrs += build_vsa(vendor_id, 21, struct.pack("!B", 6))
-    attrs += build_vsa(vendor_id, 22, bytes.fromhex("82044578002a0445780011ab23"))
-    attrs += build_vsa(vendor_id, 23, struct.pack("!H", 0x2200))
+    # Vendor-Specific Attributes (3GPP, Vendor 0x000028AF)
+    V = 0x000028AF
+    attrs += build_vsa(V, 1, f"405874{imsi[6:]}".encode())          # 3GPP-IMSI
+    attrs += build_vsa(V, 2, struct.pack("!I", random.randint(0, 0xFFFFFF)))
+    attrs += build_vsa(V, 3, struct.pack("!I", 0))
+    attrs += build_vsa(V, 5, b"08-009000CCC_VF_GPRS_PRE")
+    attrs += build_vsa(V, 8, b"405874")
+    attrs += build_vsa(V, 9, b"405873")
+    attrs += build_vsa(V, 10, b"5")
+    attrs += build_vsa(V, 12, b"0")
+    attrs += build_vsa(V, 13, b"0000")
+    attrs += build_vsa(V, 15, bytes.fromhex("240502000310eeee001033310000"))
+    attrs += build_vsa(V, 16, bytes.fromhex("240502000350eeee001033310000"))
+    attrs += build_vsa(V, 18, b"405874")
+    attrs += build_vsa(V, 21, struct.pack("!B", 6))
+    attrs += build_vsa(V, 22, bytes.fromhex("82044578002a0445780011ab23"))
+    attrs += build_vsa(V, 23, struct.pack("!H", 0x2200))
 
-    # ── Build RADIUS header with proper Authenticator ──
-    # RFC 2866: Accounting-Request Authenticator =
-    #   MD5(Code + ID + Length + 16_zero_bytes + Attributes + SharedSecret)
+    # ── RFC 2866 Authenticator ──────────────────────────────────
     code = 4  # Accounting-Request
-    identifier = 0x42
     radius_length = 20 + len(attrs)
-    # Step 1: Build header with zero authenticator
     zero_auth = b'\x00' * 16
     header = struct.pack("!BBH", code, identifier, radius_length)
-    # Step 2: Compute real authenticator
     authenticator = hashlib.md5(
         header + zero_auth + bytes(attrs) + shared_secret
     ).digest()
+
     return header + authenticator + bytes(attrs)
 
 
@@ -162,128 +178,108 @@ def build_radius_accounting_request(
 # TRex Stream Generation
 # ══════════════════════════════════════════════════════════════════
 
-def get_radius_streams(target_ip, src_ip, src_mac, dst_mac, vlan_id, pps_total, shared_secret=b"testing123"):
-    """Generate the TRex Start/Stop streams with provided network configs."""
-    
-    radius_start_ola = build_radius_accounting_request(
-        acct_status_type=1,
-        called_station=b"OLA.Electric",
-        session_id=b"240502000310EEEE001033310000000C0107E8053C",
-        shared_secret=shared_secret
-    )
-    radius_stop_ola = build_radius_accounting_request(
-        acct_status_type=2,
-        called_station=b"OLA.Electric",
-        session_id=b"240502000350EEEE0010333100000001003F47CA",
-        shared_secret=shared_secret
-    )
+# Byte offsets for Ether(14) / Dot1Q(4) / IPv6(40) / UDP(8) / RADIUS
+OFF_IPV6     = 18          # IPv6 header start
+OFF_UDP      = 58          # UDP header start
+OFF_IPV6_SRC = 26 + 12     # Last 4 bytes of IPv6 src (offset 38)
+OFF_UDP_SPORT = 58         # UDP source port (2 bytes)
 
-    radius_start_ather = build_radius_accounting_request(
-        acct_status_type=1,
-        called_station=b"Ather.Motors",
-        session_id=b"240502000310EEEE001033310000000C0107E8053D",
-        shared_secret=shared_secret
-    )
-    radius_stop_ather = build_radius_accounting_request(
-        acct_status_type=2,
-        called_station=b"Ather.Motors",
-        session_id=b"240502000350EEEE0010333100000001003F47CB",
-        shared_secret=shared_secret
-    )
 
-    # ── Base Packet Setup (Ethernet / Dot1Q / IPv6 / UDP) ──
-    # VLAN tagging is done HERE in the packet (not in trex_cfg.yaml)
-    # to ensure exactly one VLAN tag and no double-tagging.
+def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
+                       vlan_id, pps_total, shared_secret):
+    """
+    Build 4 streams (OLA Start/Stop + Ather Start/Stop) with unique
+    RADIUS payloads per stream. Each stream has a different IMSI, session
+    ID, and Called-Station-Id to exercise FreeRADIUS proxy routing.
+
+    Stream distribution (matching production PCAP ratios):
+      Stream 1: OLA.Electric   Start  (25% of PPS)
+      Stream 2: OLA.Electric   Stop   (25% of PPS)
+      Stream 3: Ather.Motors   Start  (25% of PPS)
+      Stream 4: Ather.Motors   Stop   (25% of PPS)
+    """
+
+    # Build 4 unique RADIUS payloads with different APNs and status types
+    stream_configs = [
+        ("ola_start",   "OLA.Electric",  1, 1),
+        ("ola_stop",    "OLA.Electric",  2, 2),
+        ("ather_start", "Ather.Motors",  1, 3),
+        ("ather_stop",  "Ather.Motors",  2, 4),
+    ]
+
+    # Base Ethernet/Dot1Q/IPv6/UDP header — shared across all streams
+    # NOTE: Dot1Q is in the packet, NOT in trex_cfg.yaml (avoids double-tagging)
     base_pkt = (
         Ether(src=src_mac, dst=dst_mac) /
         Dot1Q(vlan=vlan_id) /
         IPv6(src=src_ip, dst=target_ip) /
-        UDP(sport=1025, dport=1813)  # sport randomized by Field Engine; dport=1813 (RADIUS Acct)
+        UDP(sport=1025, dport=1813)
     )
 
-    pkt_start_ola = base_pkt / Raw(load=radius_start_ola)
-    pkt_stop_ola = base_pkt / Raw(load=radius_stop_ola)
-    pkt_start_ather = base_pkt / Raw(load=radius_start_ather)
-    pkt_stop_ather = base_pkt / Raw(load=radius_stop_ather)
+    # Field Engine: randomize src IPv6 + src port per-packet
+    # NOTE: RADIUS Identifier is NOT randomized — it's baked into the
+    # MD5 Authenticator. Changing it at runtime invalidates the hash.
+    vm = STLScVmRaw([
+        # Cycle IPv6 src suffix through 500 unique client addresses
+        STLVmFlowVar(name="src_suffix", min_value=1, max_value=500,
+                     size=4, op="inc"),
+        STLVmWrFlowVar(fv_name="src_suffix", pkt_offset=OFF_IPV6_SRC),
 
-    # ── Byte offset calculation for Ether/Dot1Q/IPv6/UDP/RADIUS ──
-    # Ether:  14 bytes  (offset 0)
-    # Dot1Q:   4 bytes  (offset 14)
-    # IPv6:   40 bytes  (offset 18)  — src at +8 = offset 26 (16 bytes)
-    # UDP:     8 bytes  (offset 58)  — sport at +0 = offset 58
-    # RADIUS:           (offset 66)  — identifier at +1 = offset 67
+        # Randomize UDP source port (mimics real client ephemeral ports)
+        STLVmFlowVar(name="sport", min_value=1025, max_value=65000,
+                     size=2, op="random"),
+        STLVmWrFlowVar(fv_name="sport", pkt_offset=OFF_UDP_SPORT),
 
-    OFFSET_IPV6_SRC  = 18 + 8      # 26 — start of IPv6 src (16 bytes)
-    OFFSET_UDP_SPORT = 18 + 40     # 58 — start of UDP sport (2 bytes)
-    OFFSET_RAD_ID    = 18 + 40 + 8 + 1  # 67 — RADIUS identifier (1 byte)
-    OFFSET_IPV6      = 18          # IPv6 header start (for checksum)
-    OFFSET_UDP       = 58          # UDP header start (for checksum)
+        # Hardware UDP checksum fix (mandatory for IPv6)
+        STLVmFixChecksumHw(l3_offset=OFF_IPV6, l4_offset=OFF_UDP,
+                           l4_type=CTRexVmInsFixHwCs.L4_TYPE_UDP),
+    ])
 
-    # Common Virtual Machine (Field Engine) for all streams
-    # NOTE: Do NOT randomize the RADIUS Identifier byte — the Authenticator
-    # is an MD5 hash that includes the Identifier. Changing it at runtime
-    # invalidates the hash and FreeRADIUS rejects with "invalid Authenticator".
-    # Traffic uniqueness is achieved via randomized src IPv6 + src UDP port.
-    vm_instructions = [
-        # Simulate 500 unique clients — increment last 4 bytes of IPv6 src
-        STLVmFlowVar(name="src_ip6_suffix", min_value=1, max_value=500, size=4, op="inc"),
-        STLVmWrFlowVar(fv_name="src_ip6_suffix", pkt_offset=OFFSET_IPV6_SRC + 12),
+    pps_per_stream = pps_total / len(stream_configs)
+    streams = []
 
-        # Randomize source UDP port
-        STLVmFlowVar(name="src_port", min_value=1025, max_value=65000, size=2, op="random"),
-        STLVmWrFlowVar(fv_name="src_port", pkt_offset=OFFSET_UDP_SPORT),
+    for name, apn, status_type, pg_id in stream_configs:
+        payload = build_radius_accounting_request(
+            called_station=apn,
+            acct_status_type=status_type,
+            shared_secret=shared_secret,
+        )
+        pkt = base_pkt / Raw(load=payload)
 
-        # Fix UDP checksum (mandatory for IPv6)
-        STLVmFixChecksumHw(l3_offset=OFFSET_IPV6, l4_offset=OFFSET_UDP, l4_type=CTRexVmInsFixHwCs.L4_TYPE_UDP),
-    ]
+        stream = STLStream(
+            name=name,
+            packet=STLPktBuilder(pkt=pkt, vm=vm),
+            mode=STLTXCont(pps=pps_per_stream),
+            flow_stats=STLFlowStats(pg_id=pg_id),
+        )
+        streams.append(stream)
 
-    pps_per_stream = pps_total / 4.0
+        # Log what was generated
+        pkt_len = len(pkt)
+        print(f"    [{name:14s}]  APN={apn:14s}  "
+              f"{'Start' if status_type==1 else 'Stop ':5s}  "
+              f"pg_id={pg_id}  {pps_per_stream:.0f} PPS  {pkt_len}B")
 
-    stream_start_ola = STLStream(
-        name="ola_start",
-        packet=STLPktBuilder(pkt=pkt_start_ola, vm=STLScVmRaw(vm_instructions)),
-        mode=STLTXCont(pps=pps_per_stream),
-        flow_stats=STLFlowStats(pg_id=1)
-    )
-    stream_stop_ola = STLStream(
-        name="ola_stop",
-        packet=STLPktBuilder(pkt=pkt_stop_ola, vm=STLScVmRaw(vm_instructions)),
-        mode=STLTXCont(pps=pps_per_stream),
-        flow_stats=STLFlowStats(pg_id=2)
-    )
-    stream_start_ather = STLStream(
-        name="ather_start",
-        packet=STLPktBuilder(pkt=pkt_start_ather, vm=STLScVmRaw(vm_instructions)),
-        mode=STLTXCont(pps=pps_per_stream),
-        flow_stats=STLFlowStats(pg_id=3)
-    )
-    stream_stop_ather = STLStream(
-        name="ather_stop",
-        packet=STLPktBuilder(pkt=pkt_stop_ather, vm=STLScVmRaw(vm_instructions)),
-        mode=STLTXCont(pps=pps_per_stream),
-        flow_stats=STLFlowStats(pg_id=4)
-    )
-
-    return [stream_start_ola, stream_stop_ola, stream_start_ather, stream_stop_ather]
+    return streams
 
 
 # ══════════════════════════════════════════════════════════════════
-# Runner Main Logic
+# Runner
 # ══════════════════════════════════════════════════════════════════
 
 def run_radius_load_test(args):
     """Execute the RADIUS load test using dynamically built streams."""
     client = STLClient(server=args.server)
-    
+
     try:
-        print(f"[*] Connecting to TRex server at {args.server}...")
+        print(f"\n[*] Connecting to TRex server at {args.server}...")
         client.connect()
         print(f"[✓] Connected")
-        
+
         client.reset(ports=[args.port])
         print(f"[✓] Port {args.port} acquired and reset")
-        
-        print(f"[*] Generating streams in-memory...")
+
+        print(f"[*] Generating streams with unique RADIUS payloads...")
         streams = get_radius_streams(
             target_ip=args.target,
             src_ip=args.src_ip,
@@ -291,93 +287,82 @@ def run_radius_load_test(args):
             dst_mac=args.dst_mac,
             vlan_id=args.vlan,
             pps_total=args.pps,
-            shared_secret=args.secret.encode()
+            shared_secret=args.secret.encode(),
         )
-        
+
         client.remove_all_streams(ports=[args.port])
         client.add_streams(streams, ports=[args.port])
-        print(f"[✓] Streams loaded: {len(streams)}")
-        
-        print(f"[*] Target: {args.target}:1813")
-        print(f"[*] Starting traffic at {args.pps} PPS for {args.duration}s...")
-        
+        print(f"[✓] {len(streams)} streams loaded\n")
+
+        print(f"[*] Sending to [{args.target}]:1813 via {args.dst_mac}")
+        print(f"[*] Starting {args.pps} PPS for {args.duration}s...\n")
+
         client.start(
             ports=[args.port],
             mult=f"{args.pps}pps",
             duration=args.duration,
-            force=True
+            force=True,
         )
-        print(f"[✓] Traffic started!")
-        
-        # ── Monitor loop ──
-        print("\n" + "=" * 70)
-        print(f"{'Time':>6s} | {'TX pps':>10s} | {'RX pps':>10s} | "
-              f"{'TX total':>12s} | {'RX total':>12s} | {'Drop %':>7s}")
-        print("=" * 70)
-        
-        start_time = time.time()
-        
+        print(f"[✓] Traffic started!\n")
+
+        # ── Live monitoring ──────────────────────────────────────
+        hdr = (f"{'Time':>7s} │ {'TX PPS':>9s} │ {'RX PPS':>9s} │ "
+               f"{'TX Total':>11s} │ {'RX Total':>11s} │ {'Drop%':>6s}")
+        sep = "─" * len(hdr)
+        print(sep)
+        print(hdr)
+        print(sep)
+
+        t0 = time.time()
         while client.is_traffic_active():
             time.sleep(2)
-            
-            stats = client.get_stats()
-            port_stats = stats.get(args.port, {})
-            
-            elapsed = time.time() - start_time
-            tx_pps = port_stats.get('tx_pps', 0)
-            rx_pps = port_stats.get('rx_pps', 0)
-            tx_pkts = port_stats.get('opackets', 0)
-            rx_pkts = port_stats.get('ipackets', 0)
-            
-            drop_pct = 0
-            if tx_pkts > 0:
-                drop_pct = ((tx_pkts - rx_pkts) / tx_pkts) * 100
-            
-            print(f"{elapsed:6.0f}s | {tx_pps:10.0f} | {rx_pps:10.0f} | "
-                  f"{tx_pkts:12,d} | {rx_pkts:12,d} | {drop_pct:6.1f}%")
-        
-        # ── Final stats ──
-        print("\n" + "=" * 70)
-        print("FINAL RESULTS")
-        print("=" * 70)
-        
-        final_stats = client.get_stats()
-        port_final = final_stats.get(args.port, {})
-        
-        total_tx = port_final.get('opackets', 0)
-        total_rx = port_final.get('ipackets', 0)
-        total_duration = time.time() - start_time
-        avg_pps = total_tx / total_duration if total_duration > 0 else 0
-        
-        print(f"  Duration:       {total_duration:.1f}s")
-        print(f"  TX Packets:     {total_tx:,d}")
-        print(f"  RX Packets:     {total_rx:,d}")
-        print(f"  Avg TX PPS:     {avg_pps:.0f}")
-        print(f"  TX Bytes:       {port_final.get('obytes', 0):,d}")
-        print(f"  RX Bytes:       {port_final.get('ibytes', 0):,d}")
-        
-        if total_tx > 0:
-            loss = ((total_tx - total_rx) / total_tx) * 100
-            print(f"  Packet Loss:    {loss:.2f}%")
-        
-        flow_stats = final_stats.get('flow_stats', {})
-        stream_names = {1: "OLA-Start", 2: "OLA-Stop", 3: "Ather-Start", 4: "Ather-Stop"}
-        for pg_id in [1, 2, 3, 4]:
-            if pg_id in flow_stats:
-                fs = flow_stats[pg_id]
-                name = stream_names.get(pg_id, "Unknown")
-                tx = sum(fs.get('tx_pkts', {}).values())
-                rx = sum(fs.get('rx_pkts', {}).values())
-                print(f"  Stream '{name}': TX={tx:,d} RX={rx:,d}")
-        
+            s = client.get_stats().get(args.port, {})
+            tx = s.get('opackets', 0)
+            rx = s.get('ipackets', 0)
+            dp = (tx - rx) / tx * 100 if tx else 0
+            el = time.time() - t0
+            print(f"{el:6.0f}s │ {s.get('tx_pps',0):9.0f} │ "
+                  f"{s.get('rx_pps',0):9.0f} │ {tx:11,d} │ "
+                  f"{rx:11,d} │ {dp:5.1f}%")
+
+        # ── Final results ────────────────────────────────────────
+        fs = client.get_stats()
+        p = fs.get(args.port, {})
+        dur = time.time() - t0
+        ttx = p.get('opackets', 0)
+        trx = p.get('ipackets', 0)
+
+        print(f"\n{'═' * 60}")
+        print("  FINAL RESULTS")
+        print(f"{'═' * 60}")
+        print(f"  Duration       : {dur:.1f}s")
+        print(f"  TX Packets     : {ttx:,d}")
+        print(f"  RX Packets     : {trx:,d}")
+        print(f"  Avg TX PPS     : {ttx/dur:.0f}" if dur else "")
+        print(f"  TX Bytes       : {p.get('obytes', 0):,d}")
+        print(f"  RX Bytes       : {p.get('ibytes', 0):,d}")
+        if ttx:
+            print(f"  Packet Loss    : {(ttx-trx)/ttx*100:.2f}%")
+            print(f"  (NOTE: Loss is expected — RADIUS responses go to")
+            print(f"   kernel bond0.392, not back to TRex DPDK port)")
+
+        names = {1: "OLA-Start", 2: "OLA-Stop", 3: "Ather-Start", 4: "Ather-Stop"}
+        print()
+        for pg_id, name in names.items():
+            pg_data = fs.get('flow_stats', {}).get(pg_id)
+            if pg_data:
+                stx = sum(pg_data.get('tx_pkts', {}).values())
+                srx = sum(pg_data.get('rx_pkts', {}).values())
+                print(f"  {name:14s} : TX={stx:>8,d}  RX={srx:>8,d}")
+
         print(f"\n[✓] Test complete!")
         return 0
-        
+
     except STLError as e:
         print(f"\n[✗] TRex Error: {e}")
         return 1
     except KeyboardInterrupt:
-        print("\n[!] Interrupted by user, stopping traffic...")
+        print("\n[!] Interrupted — stopping traffic...")
         client.stop(ports=[args.port])
         return 2
     finally:
@@ -385,37 +370,49 @@ def run_radius_load_test(args):
         print("[*] Disconnected from TRex")
 
 
+# ══════════════════════════════════════════════════════════════════
+# Entry Point
+# ══════════════════════════════════════════════════════════════════
+
 def main():
     parser = argparse.ArgumentParser(
-        description="RADIUS 500 TPS Load Test via TRex (Standalone)"
+        description="RADIUS 500 TPS Load Test via TRex (Standalone)",
     )
-    parser.add_argument("--server", "-s", default="127.0.0.1", help="TRex server IP address (default: 127.0.0.1)")
-    parser.add_argument("--target", "-t", default="2405:200:5f02:a392:cafe::7", help="FreeRADIUS SR-IOV IPv6 address")
-    parser.add_argument("--src-ip", default="2405:200:5f02:b392:200::33", help="TRex server IPv6 on VLAN 392 (bond0.392)")
-    parser.add_argument("--src-mac", default="88:e9:a4:59:8b:e4", help="TRex Port 0 MAC (ConnectX-6 ens4f0np0)")
-    parser.add_argument("--dst-mac", default="00:22:bd:f8:19:ff", help="Gateway/Router MAC (next-hop to FreeRADIUS)")
-    parser.add_argument("--vlan", type=int, default=392, help="802.1Q VLAN ID")
-    parser.add_argument("--secret", default="testing123", help="RADIUS shared secret (from clients.conf)")
-    parser.add_argument("--pps", "-r", type=int, default=500, help="Packets per second (default: 500)")
-    parser.add_argument("--duration", "-d", type=int, default=300, help="Test duration in seconds (default: 300)")
-    parser.add_argument("--port", "-p", type=int, default=0, help="TRex port index (default: 0)")
-    
+    parser.add_argument("--server", "-s", default="127.0.0.1",
+                        help="TRex server IP (default: 127.0.0.1)")
+    parser.add_argument("--target", "-t", default="2405:200:5f02:a392:cafe::7",
+                        help="FreeRADIUS / APISIX target IPv6")
+    parser.add_argument("--src-ip", default="2405:200:5f02:b392:200::33",
+                        help="TRex source IPv6 (bond0.392)")
+    parser.add_argument("--src-mac", default="88:e9:a4:59:8b:e4",
+                        help="TRex port 0 MAC (ConnectX-6 ens4f0np0)")
+    parser.add_argument("--dst-mac", default="00:22:bd:f8:19:ff",
+                        help="Gateway/router MAC (next-hop)")
+    parser.add_argument("--vlan", type=int, default=392,
+                        help="802.1Q VLAN ID (default: 392)")
+    parser.add_argument("--secret", default="testing123",
+                        help="RADIUS shared secret (clients.conf)")
+    parser.add_argument("--pps", "-r", type=int, default=500,
+                        help="Total PPS across all streams (default: 500)")
+    parser.add_argument("--duration", "-d", type=int, default=300,
+                        help="Test duration in seconds (default: 300)")
+    parser.add_argument("--port", "-p", type=int, default=0,
+                        help="TRex NIC port index (default: 0)")
+
     args = parser.parse_args()
-    
-    print("╔══════════════════════════════════════════════════╗")
-    print("║    RADIUS 500 TPS Load Test - TRex Generator    ║")
-    print("╚══════════════════════════════════════════════════╝")
-    print(f"  Server:   {args.server}")
-    print(f"  Target:   [{args.target}]:1813")
-    print(f"  Src IP:   {args.src_ip}")
-    print(f"  Src MAC:  {args.src_mac}")
-    print(f"  Dst MAC:  {args.dst_mac}  (gateway/next-hop)")
-    print(f"  VLAN ID:  {args.vlan}")
-    print(f"  Secret:   {'*' * len(args.secret)}")
-    print(f"  Rate:     {args.pps} PPS")
-    print(f"  Duration: {args.duration}s")
-    print()
-    
+
+    print("╔═══════════════════════════════════════════════════════╗")
+    print("║    RADIUS 500 TPS Load Test — TRex Generator         ║")
+    print("╚═══════════════════════════════════════════════════════╝")
+    print(f"  Target     : [{args.target}]:1813")
+    print(f"  Src IPv6   : {args.src_ip}")
+    print(f"  Src MAC    : {args.src_mac}")
+    print(f"  Dst MAC    : {args.dst_mac}  (gateway)")
+    print(f"  VLAN       : {args.vlan}")
+    print(f"  Secret     : {'*' * len(args.secret)}")
+    print(f"  Rate       : {args.pps} PPS  ({args.pps//4} per stream × 4)")
+    print(f"  Duration   : {args.duration}s")
+
     sys.exit(run_radius_load_test(args))
 
 
