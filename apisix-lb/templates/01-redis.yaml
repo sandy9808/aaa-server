@@ -1,0 +1,71 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: radius-lb
+  labels:
+    app: radius-lb
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: radius-lb-sa
+  namespace: radius-lb
+---
+# Redis for backend IP registry + client sticky sessions
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: radius-lb
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+        - name: redis
+          image: devopsartifact.jio.com/docker-virtual-all/redis:7-alpine
+          ports:
+            - containerPort: 6379
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          command:
+            - redis-server
+            - --bind
+            - "::"
+            - --protected-mode
+            - "no"
+            - --maxmemory
+            - 200mb
+            - --maxmemory-policy
+            - allkeys-lru
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: radius-lb
+spec:
+  selector:
+    app: redis
+  ports:
+    - port: 6379
+      targetPort: 6379
+      protocol: TCP
+  type: ClusterIP
+  ipFamilyPolicy: PreferDualStack
+  ipFamilies:
+    - IPv6
+    - IPv4

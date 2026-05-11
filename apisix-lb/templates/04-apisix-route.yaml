@@ -1,0 +1,22 @@
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: apisix-route
+  namespace: radius-lb
+data:
+  apisix.yaml: |
+    stream_routes:
+        -
+          id: 1
+          upstream_id: 1
+          plugins:
+           radius-lb:
+    upstreams:
+        -
+          id: 1
+          nodes:
+              # Placeholder — real backends are resolved by the radius-lb plugin
+              # via Redis ip_list at runtime. This is just a fallback node.
+              "[::1]:1813": 1
+          type: roundrobin
+    #END

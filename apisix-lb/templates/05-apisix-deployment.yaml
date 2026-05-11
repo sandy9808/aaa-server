@@ -1,0 +1,64 @@
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: apisix-radius-lb
+  namespace: radius-lb
+  labels:
+    app: apisix-radius-lb
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: apisix-radius-lb
+  template:
+    metadata:
+      labels:
+        app: apisix-radius-lb
+    spec:
+      restartPolicy: Always
+      serviceAccountName: radius-lb-sa
+      hostNetwork: true
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: apisix
+          # Same APISIX image used by iperf
+          image: devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/iperf_edge/apisix:3.11
+          env:
+            - name: REDIS_HOST
+              value: "redis.radius-lb.svc.cluster.local"
+            - name: REDIS_PORT
+              value: "6379"
+          ports:
+            - containerPort: 1813
+              protocol: UDP
+          resources:
+            requests:
+              cpu: "2"
+              memory: "4Gi"
+            limits:
+              cpu: "2"
+              memory: "4Gi"
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - name: apisix-config
+              mountPath: /usr/local/apisix/conf/config.yaml
+              subPath: config.yaml
+            - name: apisix-route
+              mountPath: /usr/local/apisix/conf/apisix.yaml
+              subPath: apisix.yaml
+            - name: radius-lb-plugin
+              mountPath: /usr/local/apisix/apisix/stream/plugins/radius-lb.lua
+              subPath: radius-lb.lua
+          imagePullPolicy: Always
+      volumes:
+        - name: apisix-config
+          configMap:
+            name: apisix-config
+        - name: apisix-route
+          configMap:
+            name: apisix-route
+        - name: radius-lb-plugin
+          configMap:
+            name: radius-lb-plugin
+      dnsPolicy: ClusterFirst

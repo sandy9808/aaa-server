@@ -502,10 +502,90 @@ radius-500tps-system/
 │   ├── 10-apisix-scaler-rbac.yaml          # Auto-scaler RBAC
 │   └── 11-cluster-registry.yaml            # Multi-cluster registry
 │
+├── apisix-lb/                             # ★ APISIX RADIUS UDP Load Balancer
+│   ├── deploy.sh                          # One-click deploy/delete/status
+│   ├── README.md                          # LB architecture documentation
+│   ├── templates/
+│   │   ├── 01-redis.yaml                  # Redis for backend IP registry
+│   │   ├── 02-apisix-config.yaml          # APISIX stream proxy (UDP:1813)
+│   │   ├── 03-radius-lb-plugin.yaml       # Lua plugin (Redis sticky routing)
+│   │   ├── 04-apisix-route.yaml           # Stream route definition
+│   │   ├── 05-apisix-deployment.yaml      # APISIX deployment (hostNetwork)
+│   │   ├── 06-apisix-service.yaml         # MetalLB LoadBalancer service
+│   │   ├── 07-freeradius-backend.yaml     # FreeRADIUS backend pods
+│   │   └── 08-metallb-pool.yaml           # MetalLB IP allocation
+│   └── scripts/
+│       ├── register-backends.sh           # Push pod IPs to Redis
+│       ├── prewarm-lb.sh                  # Gradual ramp-up (10→500 PPS)
+│       └── collect-logs.sh               # Manager-ready log report
+│
 └── apisix-plugins/
     ├── radius-metrics-endpoint.lua         # Prometheus metrics endpoint
     └── radius-traffic-metrics.lua          # Traffic metrics collector
 ```
+
+---
+
+## 13. APISIX RADIUS Load Balancer (New)
+
+The `apisix-lb/` directory provides a single-IP UDP load balancer using the same architecture as the iperf load testing setup from the `indradhanus/iperf` repo.
+
+### Architecture
+
+```
+TRex (500 TPS)
+     │ UDP:1813
+     ▼
+┌────────────────────────────────────────────────┐
+│  APISIX (hostNetwork, MetalLB VIP)             │
+│  Image: iperf_edge/apisix:3.11                 │
+│  Plugin: radius-lb.lua                         │
+│    → Redis lookup: client_ip:port → backend    │
+│    → Sticky routing with 600s TTL              │
+└──────┬──────────────┬──────────────┬───────────┘
+       │              │              │
+       ▼              ▼              ▼
+  FreeRADIUS-1   FreeRADIUS-2   FreeRADIUS-3
+  (2 CPU, 1Gi)   (2 CPU, 1Gi)   (2 CPU, 1Gi)
+```
+
+### Quick Deploy
+
+```bash
+cd apisix-lb/
+
+# Deploy everything (Redis → APISIX → FreeRADIUS)
+./deploy.sh apply
+
+# Register backend IPs in Redis
+./scripts/register-backends.sh
+
+# Prewarm the LB (gradual ramp: 10→50→100→250→500 PPS)
+./scripts/prewarm-lb.sh
+
+# Get the LB IP
+kubectl -n radius-lb get svc apisix-radius-lb
+
+# Run full test from TRex
+python3 /opt/trex/v3.06/trex_radius_runner.py \
+  --target <LB_IP> \
+  --dst-mac 00:22:bd:f8:19:ff \
+  --pps 500 --duration 300
+
+# Collect logs for manager review
+./scripts/collect-logs.sh
+```
+
+### Crash Protection Measures
+
+| Protection | How |
+|---|---|
+| Generous resources | 2 CPU, 1Gi RAM per FreeRADIUS pod (vs 1 CPU, 512Mi before) |
+| Liveness tolerance | `failureThreshold: 5` — allows 5 probe failures before restart |
+| PDB | `minAvailable: 2` — at least 2 pods always running |
+| Pod anti-affinity | Spread across different nodes |
+| Prewarming | Gradual ramp prevents cold-start overload |
+| Sticky routing | Same client always hits same backend (prevents thundering herd) |
 
 ---
 
