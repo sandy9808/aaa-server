@@ -1,0 +1,21 @@
+Thank you for installing {{ .Chart.Name }}.
+
+Release: {{ .Release.Name }}  Namespace: {{ .Release.Namespace }}
+
+1) After pods are ready, register FreeRADIUS pod IPs into Redis (required for radius-lb):
+
+   export NAMESPACE={{ .Release.Namespace }}
+   kubectl -n $NAMESPACE get pods -l app=freeradius-backend -o wide
+   # then run apisix-lb/scripts/register-backends.sh with NAMESPACE={{ .Release.Namespace }}
+   # or: helm upgrade with --set backendRegistry.sync.enabled=true
+
+2) Scalability:
+   - HPA: --set freeradiusBackend.autoscaling.enabled=true
+   - With HPA, enable: --set backendRegistry.sync.enabled=true  (CronJob refreshes Redis ip_list)
+   - Tune freeradiusBackend.radiusdThreadPool.* and resources for higher TPS per pod
+
+3) APISIX VIP / LB:
+
+   kubectl -n {{ .Release.Namespace }} get svc apisix-radius-lb
+
+4) Prewarm before full rate (see apisix-lb/scripts/prewarm-lb.sh).

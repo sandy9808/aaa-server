@@ -1,0 +1,64 @@
+{{- if .Values.apisix.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: apisix-radius-lb
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: apisix-radius-lb
+    app.kubernetes.io/name: {{ include "radius-apisix.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  replicas: {{ .Values.apisix.replicas }}
+  selector:
+    matchLabels:
+      app: apisix-radius-lb
+  template:
+    metadata:
+      labels:
+        app: apisix-radius-lb
+    spec:
+{{- include "radius-apisix.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ .Values.apisix.serviceAccount.name }}
+      hostNetwork: {{ .Values.apisix.hostNetwork }}
+      dnsPolicy: {{ include "radius-apisix.apisixDnsPolicy" . }}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: apisix
+          image: "{{ .Values.apisix.image.repository }}:{{ .Values.apisix.image.tag }}"
+          imagePullPolicy: {{ .Values.apisix.image.pullPolicy }}
+          env:
+            - name: REDIS_HOST
+              value: {{ include "radius-apisix.redisHost" . | quote }}
+            - name: REDIS_PORT
+              value: "6379"
+          ports:
+            - containerPort: 1813
+              protocol: UDP
+          resources:
+            {{- toYaml .Values.apisix.resources | nindent 12 }}
+          {{- if .Values.apisix.privileged }}
+          securityContext:
+            privileged: true
+          {{- end }}
+          volumeMounts:
+            - name: apisix-config
+              mountPath: /usr/local/apisix/conf/config.yaml
+              subPath: config.yaml
+            - name: apisix-route
+              mountPath: /usr/local/apisix/conf/apisix.yaml
+              subPath: apisix.yaml
+            - name: radius-lb-plugin
+              mountPath: /usr/local/apisix/apisix/stream/plugins/radius-lb.lua
+              subPath: radius-lb.lua
+      volumes:
+        - name: apisix-config
+          configMap:
+            name: apisix-config
+        - name: apisix-route
+          configMap:
+            name: apisix-route
+        - name: radius-lb-plugin
+          configMap:
+            name: radius-lb-plugin
+{{- end }}

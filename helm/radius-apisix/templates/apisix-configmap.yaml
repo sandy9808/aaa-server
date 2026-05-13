@@ -1,0 +1,45 @@
+{{- if .Values.apisix.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: apisix-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ include "radius-apisix.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+data:
+  config.yaml: |
+    apisix:
+      enable_ipv6: true
+      proxy_mode: "stream"
+      enable_reuseport: true
+      stream_proxy:
+        udp:
+          - "[::]:1813"
+    deployment:
+      role: data_plane
+      role_data_plane:
+        config_provider: yaml
+    nginx_config:
+      event:
+        worker_connections: 65535
+      stream:
+        proxy_responses: 1
+        proxy_timeout: 30s
+        enable_access_log: true
+        access_log: /dev/stdout
+        access_log_format: |
+          [$time_local] | Client: $remote_addr:$remote_port | Upstream: $upstream_addr | Status: $status | Session: $session_time sec
+        access_log_format_escape: default
+        lua_shared_dict:
+          etcd-cluster-health-check-stream: 10m
+          lrucache-lock-stream: 10m
+          plugin-limit-conn-stream: 10m
+          worker-events-stream: 10m
+          tars-stream: 1m
+          stream_shm: 512m
+      error_log_level: warn
+      error_log: /dev/stderr
+    stream_plugins:
+      - radius-lb
+{{- end }}

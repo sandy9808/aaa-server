@@ -1,0 +1,151 @@
+{{- if .Values.apisix.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: radius-lb-plugin
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ include "radius-apisix.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+data:
+  radius-lb.lua: |
+    --
+    -- APISIX Stream Plugin: radius-lb
+    -- UDP load balancer for RADIUS Accounting traffic
+    --
+    local core = require("apisix.core")
+    local redis = require("resty.redis")
+    local ngx = require("ngx")
+    local ipairs = ipairs
+    local pairs = pairs
+    local table_insert = table.insert
+
+    local plugin_name = "radius-lb"
+
+    local _M = {
+        version = 0.1,
+        priority = 10,
+        name = plugin_name,
+        schema = {
+            type = "object",
+            properties = {}
+        }
+    }
+
+    local redis_host = os.getenv("REDIS_HOST") or "redis.default.svc.cluster.local"
+    local redis_port = tonumber(os.getenv("REDIS_PORT")) or 6379
+
+    local options = {
+        pool_size = 64,
+    }
+
+    local function connect_to_redis()
+        local red = redis:new()
+        red:set_timeouts(2000, 2000, 2000)
+        local ok, err = red:connect(redis_host, redis_port, options)
+        if not ok then
+            core.log.error("[radius-lb] Failed to connect to Redis: " .. err)
+            return nil, err
+        end
+        return red
+    end
+
+    local function parse_domain_for_node(node)
+        local host = node.domain or node.host
+        local ipmatcher = require("resty.ipmatcher")
+        if not ipmatcher.parse_ipv4(host) and not ipmatcher.parse_ipv6(host) then
+            node.domain = host
+            local ip, err = core.resolver.parse_domain(host)
+            if ip then
+                node.host = ip
+            else
+                core.log.error("[radius-lb] DNS resolve failed: " .. host .. " err: " .. err)
+            end
+        end
+    end
+
+    local function get_backend_for_udp(client_ip, client_port)
+        local key = client_ip .. ":" .. client_port
+        local red, err = connect_to_redis()
+        if not red then return nil end
+
+        local server_ip = red:get(key)
+
+        if server_ip == ngx.null then
+            server_ip = red:lpop("ip_list")
+
+            if not server_ip or server_ip == ngx.null then
+                core.log.error("[radius-lb] No available backends in Redis ip_list")
+                red:set_keepalive(10000, 200)
+                return nil
+            end
+
+            red:rpush("ip_list", server_ip)
+            red:setex(key, 600, server_ip)
+
+            core.log.warn("[radius-lb] New mapping: " .. client_ip .. ":" .. client_port
+                          .. " → " .. tostring(server_ip))
+        end
+
+        red:set_keepalive(10000, 200)
+        return server_ip
+    end
+
+    local function parse_and_set_upstream(api_ctx, nodes)
+        local new_nodes = {}
+        if core.table.isarray(nodes) then
+            for _, node in ipairs(nodes) do
+                parse_domain_for_node(node)
+                table_insert(new_nodes, node)
+            end
+        else
+            for addr, weight in pairs(nodes) do
+                local host, port = core.utils.parse_addr(addr)
+                local node = {
+                    host = host,
+                    port = port,
+                    weight = weight
+                }
+                parse_domain_for_node(node)
+                table_insert(new_nodes, node)
+            end
+        end
+
+        api_ctx.upstream_conf = {
+            nodes = new_nodes,
+            type = "roundrobin",
+            retries = 2,
+            timeout = {
+                connect = 5000,
+                send = 5000,
+                read = 5000,
+            },
+        }
+    end
+
+    function _M.preread(conf, ctx)
+        local api_ctx = ngx.ctx.api_ctx
+        local client_ip = ctx.var.remote_addr
+        local client_port = ctx.var.remote_port
+
+        if not client_ip then
+            core.log.error("[radius-lb] Failed to obtain client IP")
+            return core.response.exit(400)
+        end
+
+        local server_ip = get_backend_for_udp(client_ip, client_port)
+
+        if not server_ip then
+            core.log.error("[radius-lb] No backend assigned for " .. client_ip)
+            return core.response.exit(503)
+        end
+
+        local nodes = {
+            ["[" .. server_ip .. "]:1813"] = 1,
+        }
+
+        parse_and_set_upstream(api_ctx, nodes)
+    end
+
+    return _M
+{{- end }}

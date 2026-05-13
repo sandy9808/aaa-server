@@ -1,0 +1,24 @@
+{{- if .Values.apisix.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: apisix-route
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ include "radius-apisix.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+data:
+  apisix.yaml: |
+    stream_routes:
+        -
+          id: 1
+          upstream_id: 1
+          plugins:
+           radius-lb:
+    upstreams:
+        -
+          id: 1
+          nodes:
+              "[::1]:1813": 1
+          type: roundrobin
+{{- end }}

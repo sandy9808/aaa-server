@@ -1,0 +1,29 @@
+{{- if and .Values.apisix.enabled .Values.service.apisixLb.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: apisix-radius-lb
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: apisix-radius-lb
+    app.kubernetes.io/name: {{ include "radius-apisix.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  {{- with .Values.service.apisixLb.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.apisixLb.type }}
+  {{- if .Values.service.apisixLb.externalTrafficPolicy }}
+  externalTrafficPolicy: {{ .Values.service.apisixLb.externalTrafficPolicy }}
+  {{- end }}
+  ipFamilies:
+    {{- toYaml .Values.service.apisixLb.ipFamilies | nindent 4 }}
+  selector:
+    app: apisix-radius-lb
+  ports:
+    - name: radius-acct
+      port: 1813
+      targetPort: 1813
+      protocol: UDP
+{{- end }}

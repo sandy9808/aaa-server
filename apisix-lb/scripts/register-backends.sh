@@ -12,7 +12,7 @@
 #
 set -euo pipefail
 
-NAMESPACE="radius-lb"
+NAMESPACE="${NAMESPACE:-radius-lb}"
 REDIS_SVC="redis.${NAMESPACE}.svc.cluster.local"
 REDIS_PORT=6379
 
