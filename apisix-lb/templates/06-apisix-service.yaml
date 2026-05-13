@@ -4,17 +4,17 @@ apiVersion: v1
 kind: Service
 metadata:
   name: apisix-radius-lb
-  namespace: radius-lb
+  namespace: freeradius
   annotations:
     # Request a specific IP from MetalLB (optional — remove to auto-assign)
-    # metallb.universe.tf/address-pool: radius-lb-pool
-    metallb.universe.tf/allow-shared-ip: "radius-lb"
+    metallb.universe.tf/address-pool: ip-addresspool-sample1
+    metallb.universe.tf/allow-shared-ip: "ip-addresspool-sample1"
   labels:
     app: apisix-radius-lb
 spec:
   type: LoadBalancer
   # externalTrafficPolicy: Local  # Preserves client IP (important for sticky routing)
-  ipFamilyPolicy: PreferDualStack
+  # ipFamilyPolicy: PreferDualStack
   ipFamilies:
     - IPv6
   selector:

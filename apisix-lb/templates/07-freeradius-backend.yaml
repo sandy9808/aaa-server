@@ -11,7 +11,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: freeradius-backend
-  namespace: radius-lb
+  namespace: freeradius
   labels:
     app: freeradius-backend
 spec:
@@ -98,7 +98,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: freeradius-backend-config
-  namespace: radius-lb
+  namespace: freeradius
 data:
   clients.conf: |
     # Accept from any source (APISIX LB uses hostNetwork, source IP varies)
@@ -112,7 +112,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: freeradius-backend
-  namespace: radius-lb
+  namespace: freeradius
   labels:
     app: freeradius-backend
 spec:
@@ -130,7 +130,7 @@ apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   name: freeradius-backend-pdb
-  namespace: radius-lb
+  namespace: freeradius
 spec:
   minAvailable: 2
   selector:

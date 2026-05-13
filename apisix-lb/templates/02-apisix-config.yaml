@@ -2,7 +2,7 @@ kind: ConfigMap
 apiVersion: v1
 metadata:
   name: apisix-config
-  namespace: radius-lb
+  namespace: freeradius
 data:
   config.yaml: |
     apisix:

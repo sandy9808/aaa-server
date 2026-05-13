@@ -2,7 +2,7 @@ kind: Deployment
 apiVersion: apps/v1
 metadata:
   name: apisix-radius-lb
-  namespace: radius-lb
+  namespace: freeradius
   labels:
     app: apisix-radius-lb
 spec:
@@ -16,7 +16,7 @@ spec:
         app: apisix-radius-lb
     spec:
       restartPolicy: Always
-      serviceAccountName: radius-lb-sa
+      serviceAccountName: freeradius-sa
       hostNetwork: true
       terminationGracePeriodSeconds: 30
       containers:
@@ -25,7 +25,7 @@ spec:
           image: devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/iperf_edge/apisix:3.11
           env:
             - name: REDIS_HOST
-              value: "redis.radius-lb.svc.cluster.local"
+              value: "redis.freeradius.svc.cluster.local"
             - name: REDIS_PORT
               value: "6379"
           ports:

@@ -2,7 +2,7 @@ kind: ConfigMap
 apiVersion: v1
 metadata:
   name: radius-lb-plugin
-  namespace: radius-lb
+  namespace: freeradius
 data:
   radius-lb.lua: |
     --
@@ -37,7 +37,7 @@ data:
     }
 
     -- Redis connection options
-    local redis_host = os.getenv("REDIS_HOST") or "redis.radius-lb.svc.cluster.local"
+    local redis_host = os.getenv("REDIS_HOST") or "redis.freeradius.svc.cluster.local"
     local redis_port = tonumber(os.getenv("REDIS_PORT")) or 6379
 
     local options = {

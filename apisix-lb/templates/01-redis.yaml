@@ -1,23 +1,23 @@
 ---
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: radius-lb
-  labels:
-    app: radius-lb
+# apiVersion: v1
+# kind: Namespace
+# metadata:
+#   name: radius-lb
+#   labels:
+#     app: radius-lb
 ---
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: radius-lb-sa
-  namespace: radius-lb
+# apiVersion: v1
+# kind: ServiceAccount
+# metadata:
+#   name: radius-lb-sa
+#   namespace: freeradius
 ---
 # Redis for backend IP registry + client sticky sessions
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: redis
-  namespace: radius-lb
+  namespace: freeradius
 spec:
   replicas: 1
   selector:
@@ -56,7 +56,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: redis
-  namespace: radius-lb
+  namespace: freeradius
 spec:
   selector:
     app: redis
@@ -65,7 +65,3 @@ spec:
       targetPort: 6379
       protocol: TCP
   type: ClusterIP
-  ipFamilyPolicy: PreferDualStack
-  ipFamilies:
-    - IPv6
-    - IPv4
