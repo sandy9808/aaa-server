@@ -64,6 +64,8 @@ spec:
               env:
                 - name: TARGET_NS
                   value: {{ .Release.Namespace | quote }}
+                - name: BACKEND_APP
+                  value: {{ .Values.backendRegistry.podLabelApp | default (ternary "radius-proxy" "freeradius-backend" .Values.freeradius.stack.enabled) | quote }}
               command:
                 - /bin/bash
                 - -ec
@@ -72,7 +74,7 @@ spec:
                   REDIS_POD=$(kubectl get pods -n "$TARGET_NS" -l app=redis -o jsonpath='{.items[0].metadata.name}')
                   if [ -z "$REDIS_POD" ]; then echo "no redis pod"; exit 1; fi
                   kubectl exec -n "$TARGET_NS" "$REDIS_POD" -- redis-cli DEL ip_list || true
-                  for POD in $(kubectl get pods -n "$TARGET_NS" -l app=freeradius-backend -o jsonpath='{range .items[?(@.status.phase=="Running")]}{.metadata.name}{"\n"}{end}'); do
+                  for POD in $(kubectl get pods -n "$TARGET_NS" -l app="${BACKEND_APP}" -o jsonpath='{range .items[?(@.status.phase=="Running")]}{.metadata.name}{"\n"}{end}'); do
                     IP=$(kubectl get pod -n "$TARGET_NS" "$POD" -o jsonpath='{.status.podIP}')
                     if [ -n "$IP" ]; then
                       kubectl exec -n "$TARGET_NS" "$REDIS_POD" -- redis-cli RPUSH ip_list "$IP"

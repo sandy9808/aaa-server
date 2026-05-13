@@ -1,4 +1,4 @@
-{{- if .Values.freeradiusBackend.enabled }}
+{{- if and .Values.freeradiusBackend.enabled (not .Values.freeradius.stack.enabled) }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -117,6 +117,7 @@ spec:
         prometheus.io/port: "9812"
     spec:
       {{- include "radius-apisix.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ .Values.serviceAccount.name }}
       terminationGracePeriodSeconds: 30
       affinity:
         podAntiAffinity:

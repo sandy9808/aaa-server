@@ -1,0 +1,66 @@
+server default {
+    listen {
+        type   = auth
+        port   = 1812
+        ipv6addr = ::
+    }
+    listen {
+        type   = acct
+        port   = 1813
+        ipv6addr = ::
+    }
+    preacct {
+        preprocess
+        acct_unique
+        suffix
+        files
+    }
+
+    accounting {
+        detail
+        unix
+        -sql
+        exec
+        attr_filter.accounting_response
+    }
+
+    # authorize {
+    #     preprocess
+    #     update control {
+    #         Auth-Type := Accept
+    #     }
+    # }
+
+    # authenticate {
+    #     Auth-Type PAP {
+    #         pap
+    #     }
+    # }
+
+    # post-auth {
+    #     Post-Auth-Type REJECT {
+    #         attr_filter.access_reject
+    #     }
+    # }
+  authorize {
+      preprocess
+
+      # Only FAILED traffic reaches here — always reject
+      update control {
+          Auth-Type := Reject
+      }
+  }
+
+  authenticate {
+      Auth-Type Reject {
+          reject
+      }
+  }
+
+  post-auth {
+      Post-Auth-Type REJECT {
+          attr_filter.access_reject
+      }
+  }
+  
+}

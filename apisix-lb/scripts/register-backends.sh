@@ -13,6 +13,7 @@
 set -euo pipefail
 
 NAMESPACE="${NAMESPACE:-radius-lb}"
+BACKEND_APP="${BACKEND_APP:-freeradius-backend}"
 REDIS_SVC="redis.${NAMESPACE}.svc.cluster.local"
 REDIS_PORT=6379
 
@@ -22,6 +23,7 @@ command -v oc &>/dev/null && CLI="oc"
 echo "═══════════════════════════════════════════════════════════"
 echo "  Registering FreeRADIUS Backends in Redis"
 echo "═══════════════════════════════════════════════════════════"
+echo "  Namespace: $NAMESPACE   BACKEND_APP: $BACKEND_APP"
 
 # Get Redis pod for exec
 REDIS_POD=$($CLI -n $NAMESPACE get pod -l app=redis -o jsonpath='{.items[0].metadata.name}')
@@ -48,13 +50,13 @@ else
     if [ -n "$ip" ]; then
       BACKEND_IPS+=("$ip")
     fi
-  done < <($CLI -n $NAMESPACE get pods -l app=freeradius-backend \
+  done < <($CLI -n $NAMESPACE get pods -l app="$BACKEND_APP" \
     -o jsonpath='{range .items[?(@.status.phase=="Running")]}{.status.podIP}{"\n"}{end}')
 fi
 
 if [ ${#BACKEND_IPS[@]} -eq 0 ]; then
   echo "[✗] No backend IPs found!"
-  echo "    Check: $CLI -n $NAMESPACE get pods -l app=freeradius-backend"
+  echo "    Check: $CLI -n $NAMESPACE get pods -l app=$BACKEND_APP"
   exit 1
 fi
 

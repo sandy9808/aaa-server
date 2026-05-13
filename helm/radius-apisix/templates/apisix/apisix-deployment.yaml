@@ -19,7 +19,7 @@ spec:
         app: apisix-radius-lb
     spec:
 {{- include "radius-apisix.imagePullSecrets" . | nindent 6 }}
-      serviceAccountName: {{ .Values.apisix.serviceAccount.name }}
+      serviceAccountName: {{ .Values.serviceAccount.name }}
       hostNetwork: {{ .Values.apisix.hostNetwork }}
       dnsPolicy: {{ include "radius-apisix.apisixDnsPolicy" . }}
       terminationGracePeriodSeconds: 30

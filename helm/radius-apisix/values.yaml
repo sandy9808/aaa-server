@@ -1,16 +1,31 @@
-# Install: helm upgrade --install radius . -n radius-lb --create-namespace
+# Prerequisites (manual):
+#   kubectl create namespace <ns>
+#   kubectl create serviceaccount <your-sa> -n <ns>
+#   # bind RBAC / SCC as required by your platform (e.g. OpenShift)
 #
-# Scalability checklist:
-# - Increase freeradiusBackend.replicas and/or enable freeradiusBackend.autoscaling
-# - Enable backendRegistry.sync when using HPA so Redis ip_list matches pod IPs
-# - Scale Redis memory if many APISIX workers / large sticky keyspace
-# - For multi-node UDP: set apisix.hostNetwork: false, apisix.replicas: 2+, service externalTrafficPolicy: Local
+# Install:
+#   helm upgrade --install radius . -n <ns> --set serviceAccount.name=<your-sa>
+#
+# Scalability:
+# - simpleAccountingBackend: lightweight pods for APISIX LB dev (mutually exclusive with freeradius.stack)
+# - freeradius.stack: full proxy + enterprise simulators from cluster export
+# - backendRegistry.sync + HPA: see comments on freeradiusBackend
 
 nameOverride: ""
 fullnameOverride: ""
 
+# Pre-create this ServiceAccount in the target namespace; Helm will not create it.
+serviceAccount:
+  name: freeradius-sa
+
 global:
   imagePullSecrets: []
+
+# Production-style FreeRADIUS (radius-proxy, ola-electric-data, ather-motors-data, TLS secrets, ConfigMaps).
+# Derived from freeradius-deployment-file.yaml in the repo root.
+freeradius:
+  stack:
+    enabled: true
 
 redis:
   enabled: true
@@ -45,12 +60,10 @@ apisix:
     limits:
       cpu: "4"
       memory: "4Gi"
-  serviceAccount:
-    create: true
-    name: freeradius-sa
 
+# Simple accounting-only backends for APISIX LB / TRex (no proxy chain). Disabled when using freeradius.stack.
 freeradiusBackend:
-  enabled: true
+  enabled: false
   replicas: 3
   image:
     repository: freeradius/freeradius-server
@@ -97,6 +110,8 @@ freeradiusBackend:
     scaleUpStabilizationSeconds: 30
 
 backendRegistry:
+  # Override app label for Redis ip_list sync (default: radius-proxy if stack enabled, else freeradius-backend)
+  podLabelApp: ""
   sync:
     enabled: false
     schedule: "*/2 * * * *"
