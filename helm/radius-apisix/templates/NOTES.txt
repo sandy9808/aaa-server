@@ -8,7 +8,7 @@ Prerequisites (not done by Helm):
   3) Bind RBAC / SCC / imagePullSecrets as required by your cluster.
 
 Helm layout:
-  templates/apisix/   — Redis, APISIX stream LB, MetalLB option, backend-registry CronJob
+  templates/apisix/   — Redis, APISIX stream LB Service, backend-registry CronJob
   templates/freeradius/ — Full stack from export (proxy + enterprises), optional simple backends
 
 1) Register backend pod IPs in Redis (required for APISIX radius-lb):

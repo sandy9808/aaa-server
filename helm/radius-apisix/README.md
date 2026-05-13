@@ -17,11 +17,16 @@ helm upgrade --install radius ./helm/radius-apisix -n freeradius \
   --set serviceAccount.name=freeradius-sa
 ```
 
+## Documentation
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — components and deployment modes.
+- [docs/TRAFFIC-FLOW.md](docs/TRAFFIC-FLOW.md) — TRex → Kubernetes → Redis → APISIX → FreeRADIUS path.
+
 ## Chart layout
 
 | Path | Contents |
 |------|----------|
-| `templates/apisix/` | Redis, APISIX stream proxy, LB Service, MetalLB option, HPA/CronJob helpers |
+| `templates/apisix/` | Redis, APISIX stream proxy, LB `Service` (type configurable), HPA/CronJob helpers |
 | `templates/freeradius/` | **Full stack** from [`freeradius-deployment-file.yaml`](../../../freeradius-deployment-file.yaml): `radius-proxy`, `ola-electric-data`, `ather-motors-data`, TLS Secrets, ConfigMaps (under `files/freeradius/…`) |
 | `files/freeradius/` | ConfigMap payloads extracted from that export (stunnel + FreeRADIUS site snippets) |
 

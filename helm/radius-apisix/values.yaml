@@ -30,7 +30,7 @@ freeradius:
 redis:
   enabled: true
   image:
-    repository: redis
+    repository: devopsartifact.jio.com/docker-virtual-all/redis
     tag: "7-alpine"
     pullPolicy: IfNotPresent
   resources:
@@ -46,7 +46,7 @@ redis:
 apisix:
   enabled: true
   image:
-    repository: apache/apisix
+    repository: devopsartifact.jio.com/docker-virtual-all/apache/apisix
     tag: "3.11.0-debian"
     pullPolicy: IfNotPresent
   hostNetwork: true
@@ -66,7 +66,7 @@ freeradiusBackend:
   enabled: false
   replicas: 3
   image:
-    repository: freeradius/freeradius-server
+    repository: devopsartifact.jio.com/docker-virtual-all/freeradius/freeradius-server
     tag: "3.2.3"
     pullPolicy: IfNotPresent
   resources:
@@ -91,7 +91,7 @@ freeradiusBackend:
   metrics:
     enabled: true
     image:
-      repository: bvantagelimited/freeradius_exporter
+      repository: devopsartifact.jio.com/docker-virtual-all/bvantagelimited/freeradius_exporter
       tag: latest
       pullPolicy: IfNotPresent
     resources:
@@ -116,7 +116,7 @@ backendRegistry:
     enabled: false
     schedule: "*/2 * * * *"
     image:
-      repository: bitnami/kubectl
+      repository: devopsartifact.jio.com/docker-virtual-all/bitnami/kubectl
       tag: latest
       pullPolicy: IfNotPresent
     resources:
@@ -130,17 +130,9 @@ backendRegistry:
 service:
   apisixLb:
     enabled: true
+    # ClusterIP | NodePort | LoadBalancer — platform assigns external IP for LoadBalancer (MetalLB/cloud outside this chart)
     type: LoadBalancer
     annotations: {}
     ipFamilies:
       - IPv6
     externalTrafficPolicy: Local
-
-metallb:
-  enabled: false
-  poolName: radius-lb-pool
-  l2AdvertisementName: radius-lb-l2
-  namespace: metallb-system
-  addresses:
-    - "2405:200:5f02:a392:cafe::100/128"
-  autoAssign: false
