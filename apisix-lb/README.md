@@ -23,7 +23,19 @@ TRex (500 TPS)
 └─────────────┘ └─────────────┘
 ```
 
-## Deployment Order
+## Helm (recommended)
+
+```bash
+helm upgrade --install radius ../helm/radius-apisix -n radius-lb --create-namespace
+# Scale backends + keep Redis ip_list in sync:
+helm upgrade --install radius ../helm/radius-apisix -n radius-lb \
+  --set freeradiusBackend.autoscaling.enabled=true \
+  --set backendRegistry.sync.enabled=true
+```
+
+See [../helm/radius-apisix/README.md](../helm/radius-apisix/README.md).
+
+## Deployment Order (raw YAML)
 
 ```bash
 # 1. Deploy Redis (backend IP registry)
