@@ -22,7 +22,7 @@
 #
 set -euo pipefail
 
-NAMESPACE="radius-lb"
+NAMESPACE="${NAMESPACE:-radius-lb}"
 TREX_DIR="${TREX_DIR:-/opt/trex/v3.06}"
 RUNNER="$TREX_DIR/trex_radius_runner.py"
 

@@ -13,7 +13,7 @@
 #
 set -euo pipefail
 
-NAMESPACE="radius-lb"
+NAMESPACE="${NAMESPACE:-radius-lb}"
 TAIL_LINES="${1:-100}"
 OUTPUT_DIR="${2:-.}"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
