@@ -7,9 +7,9 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   eap: |
-{{- .Files.Get "files/freeradius/disable-files/eap" | nindent 4 }}
+
   inner-tunnel: |
-{{- .Files.Get "files/freeradius/disable-files/inner-tunnel" | nindent 4 }}
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -18,13 +18,65 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   stunnel-et1.conf: |
-{{- tpl (.Files.Get "files/freeradius/proxy-stunnel-config/stunnel-et1.conf") . | nindent 4 }}
+
+    foreground = yes
+    debug = 7
+    pid = /tmp/stunnel-et1.pid
+
+    [radsec-et1]
+    client  = yes
+    accept  = :::21812
+    connect = radius-et1.{{ .Release.Namespace }}.svc.cluster.local:2083
+    cert    = /etc/stunnel/certs/proxy.pem
+    key     = /etc/stunnel/certs/proxy.key
+    CAfile  = /etc/stunnel/certs/ca.pem
+    verify  = 2
+
   stunnel-et2.conf: |
-{{- tpl (.Files.Get "files/freeradius/proxy-stunnel-config/stunnel-et2.conf") . | nindent 4 }}
+
+    foreground = yes
+    debug = 7
+    pid = /tmp/stunnel-et2.pid
+
+    [radsec-et2]
+    client  = yes
+    accept  = :::21813
+    connect = radius-et2.{{ .Release.Namespace }}.svc.cluster.local:2083
+    cert    = /etc/stunnel/certs/proxy.pem
+    key     = /etc/stunnel/certs/proxy.key
+    CAfile  = /etc/stunnel/certs/ca.pem
+    verify  = 2
+
   stunnel-et3.conf: |
-{{- tpl (.Files.Get "files/freeradius/proxy-stunnel-config/stunnel-et3.conf") . | nindent 4 }}
+
+    foreground = yes
+    debug = 7
+    pid = /tmp/stunnel-et3.pid
+
+    [radsec-et1]
+    client  = yes
+    accept  = :::21814
+    connect = radius-et1.{{ .Release.Namespace }}.svc.cluster.local:2084
+    cert    = /etc/stunnel/certs/proxy.pem
+    key     = /etc/stunnel/certs/proxy.key
+    CAfile  = /etc/stunnel/certs/ca.pem
+    verify  = 2
+
   stunnel-et4.conf: |
-{{- tpl (.Files.Get "files/freeradius/proxy-stunnel-config/stunnel-et4.conf") . | nindent 4 }}
+
+    foreground = yes
+    debug = 7
+    pid = /tmp/stunnel-et4.pid
+
+    [radsec-et2]
+    client  = yes
+    accept  = :::21815
+    connect = radius-et2.{{ .Release.Namespace }}.svc.cluster.local:2084
+    cert    = /etc/stunnel/certs/proxy.pem
+    key     = /etc/stunnel/certs/proxy.key
+    CAfile  = /etc/stunnel/certs/ca.pem
+    verify  = 2
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -33,11 +85,209 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   clients.conf: |
-{{- .Files.Get "files/freeradius/proxy-dummy/clients.conf" | nindent 4 }}
+
+    client all {
+        ipv6addr = ::/0
+        secret = testing123
+    }    
+
   default: |
-{{- .Files.Get "files/freeradius/proxy-dummy/default" | nindent 4 }}
+    server default {
+        listen {
+            type   = auth
+            port   = 0
+            ipv6addr = ::
+        }
+        listen {
+            type   = acct
+            port   = 0
+            ipv6addr = ::
+        }
+        preacct {
+          preprocess
+          acct_unique
+          suffix
+          files
+          detail
+
+
+          update request {
+              User-Name             := "xxx"
+              NAS-IPv6-Address      := "::0"
+              Framed-IP-Address     := "0.0.0.0"
+             
+          }
+          # Route based on Called-Station-Id
+          if (&Called-Station-Id == "OLA.Electric") {
+              update control {
+                  Proxy-To-Realm := "ENTERPRISE1"
+              }
+          }
+          elsif (&Called-Station-Id == "Ather.Motors") {
+              update control {
+                  Proxy-To-Realm := "ENTERPRISE2"
+              }
+          }
+          # else {
+          #     update control {
+          #         Proxy-To-Realm := "ENTERPRISE1"
+          #     }
+          # }
+        }
+
+        accounting {
+         
+          
+          attr_filter.accounting_response
+
+        }
+
+        # listen {
+        #     type   = acct
+        #     port   = 1813
+        #     ipv6addr = ::
+        # }
+
+        # authorize {
+        #     preprocess
+
+        #     # Read Class stamped by upstream and route
+        #     if ("%{Class}" == "SUCCESS") {
+        #         update control {
+        #             Proxy-To-Realm := "ENTERPRISE1"
+        #         }
+        #     }
+        #     elsif ("%{Class}" == "FAILED") {
+        #         update control {
+        #             Proxy-To-Realm := "ENTERPRISE2"
+        #         }
+        #     }
+        #     else {
+        #         # fallback
+        #         update control {
+        #             Proxy-To-Realm := "ENTERPRISE2"
+        #         }
+        #     }
+        # }
+
+        # authenticate {
+        # }
+
+        # post-auth {
+        #     Post-Auth-Type REJECT {
+        #         attr_filter.access_reject
+        #     }
+        # }
+      authorize {
+          preprocess
+          update request {
+              User-Name     := "xxx"
+              User-Password := "xxx"
+          }
+
+          if (&Class == "SUCCESS") {
+              update control {
+                  Proxy-To-Realm := "ENTERPRISE1"
+              }
+          }
+          elsif (&Class == "FAILED") {
+              update control {
+                  Proxy-To-Realm := "ENTERPRISE2"
+              }
+          }
+          else {
+              update control {
+                  Proxy-To-Realm := "ENTERPRISE2"
+              }
+          }
+
+
+          
+      }
+
+      authenticate {
+      }
+
+      post-auth {
+          Post-Auth-Type REJECT {
+              attr_filter.access_reject
+          }
+      }
+    }
+
   proxy.conf: |
-{{- .Files.Get "files/freeradius/proxy-dummy/proxy.conf" | nindent 4 }}
+
+    proxy server {
+        default_fallback = no
+    }
+
+    home_server enterprise1_auth_hs {
+        type            = auth
+        ipv6addr        = ::1
+        port            = 11812
+        secret          = testing123
+        response_window = 20
+    }
+
+    home_server enterprise1_acct_hs {
+        type            = acct
+        ipv6addr        = ::1
+        port            = 11814
+        secret          = testing123
+        response_window = 20
+    }
+
+    home_server enterprise2_auth_hs {
+        type            = auth
+        ipv6addr        = ::1
+        port            = 11813
+        secret          = testing123
+        response_window = 20
+    }
+
+    home_server enterprise2_acct_hs {
+        type            = acct
+        ipv6addr        = ::1
+        port            = 11815
+        secret          = testing123
+        response_window = 20
+    }
+
+    home_server_pool enterprise1_auth_pool {
+        type        = fail-over
+        home_server = enterprise1_auth_hs
+    }
+
+    home_server_pool enterprise1_acct_pool {
+        type        = fail-over
+        home_server = enterprise1_acct_hs
+    }
+
+    home_server_pool enterprise2_auth_pool {
+        type        = fail-over
+        home_server = enterprise2_auth_hs
+    }
+
+    home_server_pool enterprise2_acct_pool {
+        type        = fail-over
+        home_server = enterprise2_acct_hs
+    }
+
+    realm ENTERPRISE1 {
+        auth_pool = enterprise1_auth_pool
+        acct_pool = enterprise1_acct_pool
+        nostrip
+    }
+
+    realm ENTERPRISE2 {
+        auth_pool = enterprise2_auth_pool
+        acct_pool = enterprise2_acct_pool
+        nostrip
+    }
+
+    realm LOCAL {
+    }
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -46,9 +296,33 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   stunnel-acct.conf: |
-{{- .Files.Get "files/freeradius/et1-stunnel-config/stunnel-acct.conf" | nindent 4 }}
+    foreground = yes
+    debug = 7
+    pid = /tmp/stunnel.pid
+
+    [radsec]
+    client  = no
+    accept  = :::2084
+    connect = ::1:31813
+    cert    = /etc/stunnel/certs/server.pem
+    key     = /etc/stunnel/certs/server.key
+    CAfile  = /etc/stunnel/certs/ca.pem
+    verify  = 2    
+
   stunnel.conf: |
-{{- .Files.Get "files/freeradius/et1-stunnel-config/stunnel.conf" | nindent 4 }}
+    foreground = yes
+    debug = 7
+    pid = /tmp/stunnel.pid
+
+    [radsec]
+    client  = no
+    accept  = :::2083
+    connect = ::1:31812
+    cert    = /etc/stunnel/certs/server.pem
+    key     = /etc/stunnel/certs/server.key
+    CAfile  = /etc/stunnel/certs/ca.pem
+    verify  = 2    
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -57,9 +331,33 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   stunnel-acct.conf: |
-{{- .Files.Get "files/freeradius/et2-stunnel-config/stunnel-acct.conf" | nindent 4 }}
+    foreground = yes
+    debug = 7
+    pid = /tmp/stunnel.pid
+
+    [radsec]
+    client  = no
+    accept  = :::2084
+    connect = ::1:31813
+    cert    = /etc/stunnel/certs/server.pem
+    key     = /etc/stunnel/certs/server.key
+    CAfile  = /etc/stunnel/certs/ca.pem
+    verify  = 2    
+
   stunnel.conf: |
-{{- .Files.Get "files/freeradius/et2-stunnel-config/stunnel.conf" | nindent 4 }}
+    foreground = yes
+    debug = 7
+    pid = /tmp/stunnel.pid
+
+    [radsec]
+    client  = no
+    accept  = :::2083
+    connect = ::1:31812
+    cert    = /etc/stunnel/certs/server.pem
+    key     = /etc/stunnel/certs/server.key
+    CAfile  = /etc/stunnel/certs/ca.pem
+    verify  = 2    
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -68,11 +366,107 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   clients.conf: |
-{{- .Files.Get "files/freeradius/et-dummy/clients.conf" | nindent 4 }}
+    client proxy_radius {
+        ipv6addr  = ::/0
+        secret    = testing123
+        shortname = proxy
+    }    
+
   default: |
-{{- .Files.Get "files/freeradius/et-dummy/default" | nindent 4 }}
+    server default {
+        listen {
+            type   = auth
+            port   = 1812
+            ipv6addr = ::
+        }
+        listen {
+            type   = acct
+            port   = 1813
+            ipv6addr = ::
+           
+           
+        }
+        
+        preacct {
+            preprocess
+            acct_unique
+            suffix
+            files
+        }
+
+        accounting {
+            detail
+            unix
+            -sql
+            exec
+            attr_filter.accounting_response
+        }
+      
+
+        # authorize {
+        #     preprocess
+        #     update control {
+        #         Auth-Type := Accept
+        #     }
+        # }
+
+        # authenticate {
+        #     Auth-Type PAP {
+        #         pap
+        #     }
+        # }
+
+        # post-auth {
+        #     Post-Auth-Type REJECT {
+        #         attr_filter.access_reject
+        #     }
+        # }
+      authorize {
+          preprocess
+
+          # Class IS forwarded — control attributes are NOT
+          # So read Class here and set Auth-Type accordingly
+          if ("%{Class}" == "SUCCESS") {
+              update control {
+                  Auth-Type := Accept
+              }
+          }
+          else {
+              update control {
+                  Auth-Type := Reject
+              }
+          }
+      }
+
+      authenticate {
+          Auth-Type Accept {
+              ok
+          }
+          Auth-Type Reject {
+              reject
+          }
+      }
+
+      post-auth {
+          Post-Auth-Type REJECT {
+              attr_filter.access_reject
+          }
+      }
+     
+       
+    }
+
   proxy.conf: |
-{{- .Files.Get "files/freeradius/et-dummy/proxy.conf" | nindent 4 }}
+    proxy server {
+        default_fallback = no
+    }
+
+    realm LOCAL {
+    }
+
+    realm DEFAULT {
+    }    
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -81,9 +475,89 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   clients.conf: |
-{{- .Files.Get "files/freeradius/et-dummy-1/clients.conf" | nindent 4 }}
+    client proxy_radius {
+        ipv6addr  = ::/0
+        secret    = testing123
+        shortname = proxy
+    }    
+
   default: |
-{{- .Files.Get "files/freeradius/et-dummy-1/default" | nindent 4 }}
+    server default {
+        listen {
+            type   = auth
+            port   = 1812
+            ipv6addr = ::
+        }
+        listen {
+            type   = acct
+            port   = 1813
+            ipv6addr = ::
+        }
+        preacct {
+            preprocess
+            acct_unique
+            suffix
+            files
+        }
+
+        accounting {
+            detail
+            unix
+            -sql
+            exec
+            attr_filter.accounting_response
+        }
+
+        # authorize {
+        #     preprocess
+        #     update control {
+        #         Auth-Type := Accept
+        #     }
+        # }
+
+        # authenticate {
+        #     Auth-Type PAP {
+        #         pap
+        #     }
+        # }
+
+        # post-auth {
+        #     Post-Auth-Type REJECT {
+        #         attr_filter.access_reject
+        #     }
+        # }
+      authorize {
+          preprocess
+
+          # Only FAILED traffic reaches here — always reject
+          update control {
+              Auth-Type := Reject
+          }
+      }
+
+      authenticate {
+          Auth-Type Reject {
+              reject
+          }
+      }
+
+      post-auth {
+          Post-Auth-Type REJECT {
+              attr_filter.access_reject
+          }
+      }
+      
+    }
+
   proxy.conf: |
-{{- .Files.Get "files/freeradius/et-dummy-1/proxy.conf" | nindent 4 }}
+    proxy server {
+        default_fallback = no
+    }
+
+    realm LOCAL {
+    }
+
+    realm DEFAULT {
+    }    
+
 {{- end }}
