@@ -32,7 +32,13 @@ spec:
         image: devopsartifact.jio.com/docker-virtual-all/alpine/socat:latest
         imagePullPolicy: Always
         name: socat-1
-        resources: {}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
       - command:
@@ -112,7 +118,13 @@ spec:
           protocol: UDP
         - containerPort: 1813
           protocol: UDP
-        resources: {}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
         volumeMounts:
@@ -180,7 +192,13 @@ spec:
         image: devopsartifact.jio.com/docker-virtual-all/alpine/socat:latest
         imagePullPolicy: Always
         name: socat-1
-        resources: {}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
       - command:
@@ -260,7 +278,13 @@ spec:
           protocol: UDP
         - containerPort: 1813
           protocol: UDP
-        resources: {}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
         volumeMounts:
@@ -360,7 +384,13 @@ spec:
         image: devopsartifact.jio.com/docker-virtual-all/alpine/socat:latest
         imagePullPolicy: Always
         name: socat-et3
-        resources: {}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
       - command:
@@ -370,7 +400,13 @@ spec:
         image: devopsartifact.jio.com/docker-virtual-all/alpine/socat:latest
         imagePullPolicy: Always
         name: socat-et4
-        resources: {}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
       - command:
@@ -670,9 +706,6 @@ spec:
     app: radius-proxy
   sessionAffinity: None
   type: NodePort
-
-{{- end }}
----
 apiVersion: v1
 kind: Service
 metadata:
@@ -696,3 +729,4 @@ spec:
     targetPort: 1813
   selector:
     app: radius-proxy
+{{- end }}
