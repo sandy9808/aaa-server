@@ -12,18 +12,19 @@
 #
 set -euo pipefail
 
+CLI="kubectl"
+command -v oc &>/dev/null && CLI="oc"
+
 if [ -z "${NAMESPACE:-}" ]; then
-  NAMESPACE=$($CLI config view --minify -o jsonpath='{..namespace}')
+  NAMESPACE=$($CLI config view --minify -o jsonpath='{..namespace}' 2>/dev/null)
   if [ -z "$NAMESPACE" ]; then
     NAMESPACE="default"
   fi
 fi
-BACKEND_APP="${BACKEND_APP:-freeradius-backend}"
+
+BACKEND_APP="${BACKEND_APP:-radius-proxy}"
 REDIS_SVC="redis.${NAMESPACE}.svc.cluster.local"
 REDIS_PORT=6379
-
-CLI="kubectl"
-command -v oc &>/dev/null && CLI="oc"
 
 echo "═══════════════════════════════════════════════════════════"
 echo "  Registering FreeRADIUS Backends in Redis"
