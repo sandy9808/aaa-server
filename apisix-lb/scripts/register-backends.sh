@@ -35,7 +35,7 @@ echo "[✓] Redis pod: $REDIS_POD"
 
 # Flush old ip_list
 echo "[*] Flushing old ip_list..."
-$CLI -n $NAMESPACE exec "$REDIS_POD" -- redis-cli DEL ip_list
+$CLI -n $NAMESPACE exec "$REDIS_POD" -- redis-cli -h ::1 DEL ip_list
 
 if [ "${1:-}" = "manual" ]; then
   # Manual mode: user provides IPs
@@ -63,12 +63,12 @@ fi
 echo "[*] Registering ${#BACKEND_IPS[@]} backends:"
 for ip in "${BACKEND_IPS[@]}"; do
   echo "    → $ip"
-  $CLI -n $NAMESPACE exec "$REDIS_POD" -- redis-cli RPUSH ip_list "$ip"
+  $CLI -n $NAMESPACE exec "$REDIS_POD" -- redis-cli -h ::1 RPUSH ip_list "$ip"
 done
 
 echo ""
 echo "[✓] Verification:"
-$CLI -n $NAMESPACE exec "$REDIS_POD" -- redis-cli LRANGE ip_list 0 -1
+$CLI -n $NAMESPACE exec "$REDIS_POD" -- redis-cli -h ::1 LRANGE ip_list 0 -1
 echo ""
 echo "[✓] Done! ${#BACKEND_IPS[@]} backends registered."
 echo ""
