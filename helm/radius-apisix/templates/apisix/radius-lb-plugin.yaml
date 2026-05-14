@@ -147,8 +147,12 @@ data:
             return core.response.exit(503)
         end
 
+        server_ip = string.gsub(server_ip, "^%[(.*)%]$", "%1")
+        local is_ipv6 = string.find(server_ip, ":")
+        local node_str = is_ipv6 and ("[" .. server_ip .. "]:1813") or (server_ip .. ":1813")
+
         local nodes = {
-            ["[" .. server_ip .. "]:1813"] = 1,
+            [node_str] = 1,
         }
 
         parse_and_set_upstream(api_ctx, nodes)
