@@ -594,3 +594,28 @@ python3 /opt/trex/v3.06/trex_radius_runner.py \
 - [TRex STL Manual](https://trex-tgn.cisco.com/trex/doc/trex_stateless.html)
 - [RFC 2866 — RADIUS Accounting](https://datatracker.ietf.org/doc/html/rfc2866)
 - [FreeRADIUS Proxy](https://wiki.freeradius.org/guide/proxy)
+
+---
+
+## 14. Frequently Asked Questions (FAQs) & Gotchas
+
+### APISIX Pod OOMKilled & CrashLoopBackOff
+**Q:** Why does my APISIX pod immediately crash with `OOMKilled` on baremetal nodes?
+**A:** By default, APISIX sets `worker_processes` to `auto`, which spawns one Nginx worker per physical CPU core. On a massive baremetal node (e.g., 256 cores), this creates hundreds of Lua VMs and instantly exceeds the pod's memory limit. 
+*Fix:* Explicitly set `worker_processes: 4` (or whatever matches your CPU limit) in the `nginx_config` block of your APISIX configmap to prevent excessive worker spawning.
+
+### SR-IOV Networking
+**Q:** Should I add the SR-IOV network annotation (`k8s.v1.cni.cncf.io/networks: sriov-bond`) to the APISIX pod?
+**A:** **No.** The APISIX deployment runs with `hostNetwork: true`, meaning it shares the host node's network interfaces directly (including any SR-IOV interfaces already on the node). Adding the annotation causes CNI conflicts because Multus tries to inject a Virtual Function into a pod network namespace that APISIX isn't using.
+*Note:* Redis does not need SR-IOV either. Standard `ClusterIP` is sufficient for Redis. You *do* need SR-IOV on the FreeRADIUS backend pods if they require baremetal performance and do not use `hostNetwork`.
+
+### APISIX `apisix.yaml` Error in Standalone Mode
+**Q:** Why do I see `failed to read local file /usr/local/apisix/conf/apisix.yaml, apisix.yaml key: services` in my APISIX logs?
+**A:** When APISIX runs in standalone mode (`config_provider: yaml`), it requires the `apisix.yaml` file to end with the literal text `#END` on a new line. If this is missing, the config parser assumes the file is corrupted. Add `#END` to the bottom of the configmap.
+
+### Redis Functionality in the FreeRADIUS Deployment
+**Q:** How does Redis fit into this architecture?
+**A:** Redis serves as the central **Backend Registry** and **Sticky Session Cache**:
+1. **Registry:** FreeRADIUS backend pod IPs change when they restart. A script/CronJob (`register-backends.sh`) regularly queries the Kubernetes API for the current IPs and saves them in Redis.
+2. **Sticky Sessions:** APISIX looks up client IPs in Redis. If a client is new, APISIX assigns a FreeRADIUS backend and stores the mapping in Redis with a TTL (e.g., 600s). Subsequent packets from that client are routed to the same backend.
+*Action Required:* You must run `apisix-lb/scripts/register-backends.sh` after deployment to populate Redis, otherwise APISIX will drop all traffic!
