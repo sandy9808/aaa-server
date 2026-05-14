@@ -44,11 +44,11 @@ spec:
         name: socat
         resources:
           limits:
-            cpu: 100m
-            memory: 32Mi
+            cpu: 1
+            memory: 256Mi
           requests:
-            cpu: 50m
-            memory: 16Mi
+            cpu: 250m
+            memory: 128Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
       - command:
@@ -62,11 +62,11 @@ spec:
           protocol: TCP
         resources:
           limits:
-            cpu: 100m
-            memory: 64Mi
+            cpu: 1
+            memory: 512Mi
           requests:
-            cpu: 50m
-            memory: 32Mi
+            cpu: 250m
+            memory: 256Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
         volumeMounts:
@@ -87,11 +87,11 @@ spec:
           protocol: TCP
         resources:
           limits:
-            cpu: 100m
-            memory: 64Mi
+            cpu: 1
+            memory: 512Mi
           requests:
-            cpu: 50m
-            memory: 32Mi
+            cpu: 250m
+            memory: 256Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
         volumeMounts:
@@ -192,11 +192,11 @@ spec:
         name: socat-2
         resources:
           limits:
-            cpu: 100m
-            memory: 32Mi
+            cpu: 1
+            memory: 256Mi
           requests:
-            cpu: 50m
-            memory: 16Mi
+            cpu: 250m
+            memory: 128Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
       - command:
@@ -210,11 +210,11 @@ spec:
           protocol: TCP
         resources:
           limits:
-            cpu: 100m
-            memory: 64Mi
+            cpu: 1
+            memory: 512Mi
           requests:
-            cpu: 50m
-            memory: 32Mi
+            cpu: 250m
+            memory: 256Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
         volumeMounts:
@@ -235,11 +235,11 @@ spec:
           protocol: TCP
         resources:
           limits:
-            cpu: 100m
-            memory: 64Mi
+            cpu: 1
+            memory: 512Mi
           requests:
-            cpu: 50m
-            memory: 32Mi
+            cpu: 250m
+            memory: 256Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
         volumeMounts:
@@ -330,11 +330,11 @@ spec:
         name: socat-et1
         resources:
           limits:
-            cpu: 100m
-            memory: 32Mi
+            cpu: 1
+            memory: 256Mi
           requests:
-            cpu: 50m
-            memory: 16Mi
+            cpu: 250m
+            memory: 128Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
       - command:
@@ -346,11 +346,11 @@ spec:
         name: socat-et2
         resources:
           limits:
-            cpu: 100m
-            memory: 32Mi
+            cpu: 1
+            memory: 256Mi
           requests:
-            cpu: 50m
-            memory: 16Mi
+            cpu: 250m
+            memory: 128Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
       - command:
@@ -381,11 +381,11 @@ spec:
         name: stunnel-et1
         resources:
           limits:
-            cpu: 100m
-            memory: 64Mi
+            cpu: 1
+            memory: 512Mi
           requests:
-            cpu: 50m
-            memory: 32Mi
+            cpu: 250m
+            memory: 256Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
         volumeMounts:
@@ -403,11 +403,11 @@ spec:
         name: stunnel-et2
         resources:
           limits:
-            cpu: 100m
-            memory: 64Mi
+            cpu: 1
+            memory: 512Mi
           requests:
-            cpu: 50m
-            memory: 32Mi
+            cpu: 250m
+            memory: 256Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
         volumeMounts:
@@ -425,11 +425,11 @@ spec:
         name: stunnel-et3
         resources:
           limits:
-            cpu: 100m
-            memory: 64Mi
+            cpu: 1
+            memory: 512Mi
           requests:
-            cpu: 50m
-            memory: 32Mi
+            cpu: 250m
+            memory: 256Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
         volumeMounts:
@@ -447,11 +447,11 @@ spec:
         name: stunnel-et4
         resources:
           limits:
-            cpu: 100m
-            memory: 64Mi
+            cpu: 1
+            memory: 512Mi
           requests:
-            cpu: 50m
-            memory: 32Mi
+            cpu: 250m
+            memory: 256Mi
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
         volumeMounts:
