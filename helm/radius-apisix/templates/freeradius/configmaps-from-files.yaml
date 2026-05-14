@@ -7,9 +7,9 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   eap: |
-{{- .Files.Get "freeradius/disable-files/eap" | nindent 4 }}
+{{- .Files.Get "files/freeradius/disable-files/eap" | nindent 4 }}
   inner-tunnel: |
-{{- .Files.Get "freeradius/disable-files/inner-tunnel" | nindent 4 }}
+{{- .Files.Get "files/freeradius/disable-files/inner-tunnel" | nindent 4 }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -18,13 +18,13 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   stunnel-et1.conf: |
-{{- tpl (.Files.Get "freeradius/proxy-stunnel-config/stunnel-et1.conf") . | nindent 4 }}
+{{- tpl (.Files.Get "files/freeradius/proxy-stunnel-config/stunnel-et1.conf") . | nindent 4 }}
   stunnel-et2.conf: |
-{{- tpl (.Files.Get "freeradius/proxy-stunnel-config/stunnel-et2.conf") . | nindent 4 }}
+{{- tpl (.Files.Get "files/freeradius/proxy-stunnel-config/stunnel-et2.conf") . | nindent 4 }}
   stunnel-et3.conf: |
-{{- tpl (.Files.Get "freeradius/proxy-stunnel-config/stunnel-et3.conf") . | nindent 4 }}
+{{- tpl (.Files.Get "files/freeradius/proxy-stunnel-config/stunnel-et3.conf") . | nindent 4 }}
   stunnel-et4.conf: |
-{{- tpl (.Files.Get "freeradius/proxy-stunnel-config/stunnel-et4.conf") . | nindent 4 }}
+{{- tpl (.Files.Get "files/freeradius/proxy-stunnel-config/stunnel-et4.conf") . | nindent 4 }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -33,11 +33,11 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   clients.conf: |
-{{- .Files.Get "freeradius/proxy-dummy/clients.conf" | nindent 4 }}
+{{- .Files.Get "files/freeradius/proxy-dummy/clients.conf" | nindent 4 }}
   default: |
-{{- .Files.Get "freeradius/proxy-dummy/default" | nindent 4 }}
+{{- .Files.Get "files/freeradius/proxy-dummy/default" | nindent 4 }}
   proxy.conf: |
-{{- .Files.Get "freeradius/proxy-dummy/proxy.conf" | nindent 4 }}
+{{- .Files.Get "files/freeradius/proxy-dummy/proxy.conf" | nindent 4 }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -46,9 +46,9 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   stunnel-acct.conf: |
-{{- .Files.Get "freeradius/et1-stunnel-config/stunnel-acct.conf" | nindent 4 }}
+{{- .Files.Get "files/freeradius/et1-stunnel-config/stunnel-acct.conf" | nindent 4 }}
   stunnel.conf: |
-{{- .Files.Get "freeradius/et1-stunnel-config/stunnel.conf" | nindent 4 }}
+{{- .Files.Get "files/freeradius/et1-stunnel-config/stunnel.conf" | nindent 4 }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -57,9 +57,9 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   stunnel-acct.conf: |
-{{- .Files.Get "freeradius/et2-stunnel-config/stunnel-acct.conf" | nindent 4 }}
+{{- .Files.Get "files/freeradius/et2-stunnel-config/stunnel-acct.conf" | nindent 4 }}
   stunnel.conf: |
-{{- .Files.Get "freeradius/et2-stunnel-config/stunnel.conf" | nindent 4 }}
+{{- .Files.Get "files/freeradius/et2-stunnel-config/stunnel.conf" | nindent 4 }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -68,11 +68,11 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   clients.conf: |
-{{- .Files.Get "freeradius/et-dummy/clients.conf" | nindent 4 }}
+{{- .Files.Get "files/freeradius/et-dummy/clients.conf" | nindent 4 }}
   default: |
-{{- .Files.Get "freeradius/et-dummy/default" | nindent 4 }}
+{{- .Files.Get "files/freeradius/et-dummy/default" | nindent 4 }}
   proxy.conf: |
-{{- .Files.Get "freeradius/et-dummy/proxy.conf" | nindent 4 }}
+{{- .Files.Get "files/freeradius/et-dummy/proxy.conf" | nindent 4 }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -81,9 +81,9 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   clients.conf: |
-{{- .Files.Get "freeradius/et-dummy-1/clients.conf" | nindent 4 }}
+{{- .Files.Get "files/freeradius/et-dummy-1/clients.conf" | nindent 4 }}
   default: |
-{{- .Files.Get "freeradius/et-dummy-1/default" | nindent 4 }}
+{{- .Files.Get "files/freeradius/et-dummy-1/default" | nindent 4 }}
   proxy.conf: |
-{{- .Files.Get "freeradius/et-dummy-1/proxy.conf" | nindent 4 }}
+{{- .Files.Get "files/freeradius/et-dummy-1/proxy.conf" | nindent 4 }}
 {{- end }}
