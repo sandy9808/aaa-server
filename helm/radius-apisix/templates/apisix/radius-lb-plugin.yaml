@@ -32,7 +32,7 @@ data:
         }
     }
 
-    local redis_host = os.getenv("REDIS_HOST") or "redis.default.svc.cluster.local"
+    local redis_host = os.getenv("REDIS_HOST") or "redis.{{ .Release.Namespace }}.svc.cluster.local"
     local redis_port = tonumber(os.getenv("REDIS_PORT")) or 6379
 
     local options = {

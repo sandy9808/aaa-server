@@ -12,7 +12,7 @@
 #
 set -euo pipefail
 
-NAMESPACE="${NAMESPACE:-radius-lb}"
+NAMESPACE="${NAMESPACE:-freeradius}"
 BACKEND_APP="${BACKEND_APP:-freeradius-backend}"
 REDIS_SVC="redis.${NAMESPACE}.svc.cluster.local"
 REDIS_PORT=6379
