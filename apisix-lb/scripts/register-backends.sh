@@ -12,7 +12,12 @@
 #
 set -euo pipefail
 
-NAMESPACE="${NAMESPACE:-freeradius}"
+if [ -z "${NAMESPACE:-}" ]; then
+  NAMESPACE=$($CLI config view --minify -o jsonpath='{..namespace}')
+  if [ -z "$NAMESPACE" ]; then
+    NAMESPACE="default"
+  fi
+fi
 BACKEND_APP="${BACKEND_APP:-freeradius-backend}"
 REDIS_SVC="redis.${NAMESPACE}.svc.cluster.local"
 REDIS_PORT=6379
