@@ -21,6 +21,7 @@ data:
       role_data_plane:
         config_provider: yaml
     nginx_config:
+      worker_processes: 4
       event:
         worker_connections: 65535
       stream:

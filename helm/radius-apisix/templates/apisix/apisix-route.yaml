@@ -21,4 +21,5 @@ data:
           nodes:
               "[::1]:1813": 1
           type: roundrobin
+    #END
 {{- end }}
