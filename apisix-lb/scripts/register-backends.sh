@@ -26,7 +26,7 @@ echo "════════════════════════�
 echo "  Namespace: $NAMESPACE   BACKEND_APP: $BACKEND_APP"
 
 # Get Redis pod for exec
-REDIS_POD=$($CLI -n $NAMESPACE get pod -l app=redis -o jsonpath='{.items[0].metadata.name}')
+REDIS_POD=$($CLI -n $NAMESPACE get pod -l app=redis -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | head -n 1)
 if [ -z "$REDIS_POD" ]; then
   echo "[✗] Redis pod not found in namespace $NAMESPACE"
   exit 1
