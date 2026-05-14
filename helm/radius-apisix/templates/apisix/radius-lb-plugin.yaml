@@ -75,12 +75,19 @@ data:
             server_ip = red:lpop("ip_list")
 
             if not server_ip or server_ip == ngx.null then
-                core.log.error("[radius-lb] No available backends in Redis ip_list")
-                red:set_keepalive(10000, 200)
-                return nil
+                core.log.warn("[radius-lb] Redis ip_list empty, dynamically resolving backend via DNS")
+                local ip, dns_err = core.resolver.parse_domain("radius-proxy-headless.{{ .Release.Namespace }}.svc.cluster.local")
+                if ip then
+                    server_ip = ip
+                    red:rpush("ip_list", server_ip)
+                else
+                    core.log.error("[radius-lb] DNS resolve failed for headless service: " .. tostring(dns_err))
+                    red:set_keepalive(10000, 200)
+                    return nil
+                end
+            else
+                red:rpush("ip_list", server_ip)
             end
-
-            red:rpush("ip_list", server_ip)
             red:setex(key, 600, server_ip)
 
             core.log.warn("[radius-lb] New mapping: " .. client_ip .. ":" .. client_port

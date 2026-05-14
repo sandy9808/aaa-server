@@ -672,3 +672,27 @@ spec:
   type: NodePort
 
 {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: radius-proxy-headless
+  labels:
+    app: radius-proxy
+  namespace: {{ .Release.Namespace }}
+spec:
+  clusterIP: None
+  ipFamilies:
+  - IPv6
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: auth
+    port: 1812
+    protocol: UDP
+    targetPort: 1812
+  - name: acct
+    port: 1813
+    protocol: UDP
+    targetPort: 1813
+  selector:
+    app: radius-proxy
