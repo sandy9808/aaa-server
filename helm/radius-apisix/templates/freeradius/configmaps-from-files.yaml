@@ -173,9 +173,9 @@ data:
 
           update request {
               User-Name             := "xxx"
-              NAS-IPv6-Address      := "::0"
+              NAS-IPv6-Address      := "::"
               Framed-IP-Address     := "0.0.0.0"
-             
+              Message-Authenticator := 0x00
           }
           # Route based on Called-Station-Id
           if (&Called-Station-Id == "OLA.Electric") {
