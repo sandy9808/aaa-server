@@ -137,18 +137,6 @@ data:
 
     max_request_time = 30
 
-    listen {
-        type = auth
-        ipv6addr = ::
-        port = 1812
-    }
-
-    listen {
-        type = acct
-        ipv6addr = ::
-        port = 1813
-    }
-
     $INCLUDE ${confdir}/clients.conf
     $INCLUDE ${confdir}/proxy.conf
 
