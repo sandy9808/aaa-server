@@ -401,75 +401,6 @@ data:
     realm LOCAL {
     }
 
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: et1-stunnel-config
-  namespace: {{ .Release.Namespace }}
-data:
-  stunnel-acct.conf: |
-    foreground = yes
-    debug = 0
-    pid = /tmp/stunnel.pid
-
-    [radsec]
-    client  = no
-    accept  = :::2084
-    connect = ::1:31813
-    cert    = /etc/stunnel/certs/server.pem
-    key     = /etc/stunnel/certs/server.key
-    CAfile  = /etc/stunnel/certs/ca.pem
-    verify  = 2    
-
-  stunnel.conf: |
-    foreground = yes
-    debug = 0
-    pid = /tmp/stunnel.pid
-
-    [radsec]
-    client  = no
-    accept  = :::2083
-    connect = ::1:31812
-    cert    = /etc/stunnel/certs/server.pem
-    key     = /etc/stunnel/certs/server.key
-    CAfile  = /etc/stunnel/certs/ca.pem
-    verify  = 2    
-
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: et2-stunnel-config
-  namespace: {{ .Release.Namespace }}
-data:
-  stunnel-acct.conf: |
-    foreground = yes
-    debug = 0
-    pid = /tmp/stunnel.pid
-
-    [radsec]
-    client  = no
-    accept  = :::2084
-    connect = ::1:31813
-    cert    = /etc/stunnel/certs/server.pem
-    key     = /etc/stunnel/certs/server.key
-    CAfile  = /etc/stunnel/certs/ca.pem
-    verify  = 2    
-
-  stunnel.conf: |
-    foreground = yes
-    debug = 0
-    pid = /tmp/stunnel.pid
-
-    [radsec]
-    client  = no
-    accept  = :::2083
-    connect = ::1:31812
-    cert    = /etc/stunnel/certs/server.pem
-    key     = /etc/stunnel/certs/server.key
-    CAfile  = /etc/stunnel/certs/ca.pem
-    verify  = 2    
 
 ---
 apiVersion: v1
@@ -496,8 +427,56 @@ data:
             type   = acct
             port   = 1813
             ipv6addr = ::
-           
-           
+        }
+        listen {
+            type     = auth
+            ipv6addr = ::
+            port     = 2083
+            proto    = tcp
+            tls {
+                private_key_file    = /etc/freeradius/radsec-certs/server.key
+                certificate_file    = /etc/freeradius/radsec-certs/server.pem
+                ca_file             = /etc/freeradius/radsec-certs/ca.pem
+                require_client_cert = no
+                check_cert_cn       = no
+            }
+            limit {
+                max_connections = 64
+                lifetime        = 0
+                idle_timeout    = 0
+            }
+            clients radsec {
+                client radsec_proxy {
+                    ipv6addr = ::/0
+                    proto    = tcp
+                    secret   = testing123
+                }
+            }
+        }
+        listen {
+            type     = acct
+            ipv6addr = ::
+            port     = 2084
+            proto    = tcp
+            tls {
+                private_key_file    = /etc/freeradius/radsec-certs/server.key
+                certificate_file    = /etc/freeradius/radsec-certs/server.pem
+                ca_file             = /etc/freeradius/radsec-certs/ca.pem
+                require_client_cert = no
+                check_cert_cn       = no
+            }
+            limit {
+                max_connections = 64
+                lifetime        = 0
+                idle_timeout    = 0
+            }
+            clients radsec {
+                client radsec_proxy {
+                    ipv6addr = ::/0
+                    proto    = tcp
+                    secret   = testing123
+                }
+            }
         }
         
         preacct {
@@ -604,6 +583,56 @@ data:
             type   = acct
             port   = 1813
             ipv6addr = ::
+        }
+        listen {
+            type     = auth
+            ipv6addr = ::
+            port     = 2083
+            proto    = tcp
+            tls {
+                private_key_file    = /etc/freeradius/radsec-certs/server.key
+                certificate_file    = /etc/freeradius/radsec-certs/server.pem
+                ca_file             = /etc/freeradius/radsec-certs/ca.pem
+                require_client_cert = no
+                check_cert_cn       = no
+            }
+            limit {
+                max_connections = 64
+                lifetime        = 0
+                idle_timeout    = 0
+            }
+            clients radsec {
+                client radsec_proxy {
+                    ipv6addr = ::/0
+                    proto    = tcp
+                    secret   = testing123
+                }
+            }
+        }
+        listen {
+            type     = acct
+            ipv6addr = ::
+            port     = 2084
+            proto    = tcp
+            tls {
+                private_key_file    = /etc/freeradius/radsec-certs/server.key
+                certificate_file    = /etc/freeradius/radsec-certs/server.pem
+                ca_file             = /etc/freeradius/radsec-certs/ca.pem
+                require_client_cert = no
+                check_cert_cn       = no
+            }
+            limit {
+                max_connections = 64
+                lifetime        = 0
+                idle_timeout    = 0
+            }
+            clients radsec {
+                client radsec_proxy {
+                    ipv6addr = ::/0
+                    proto    = tcp
+                    secret   = testing123
+                }
+            }
         }
         preacct {
             preprocess
