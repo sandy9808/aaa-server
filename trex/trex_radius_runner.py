@@ -209,12 +209,6 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
 
     # Base Ethernet/Dot1Q/IPv6/UDP header — shared across all streams
     # NOTE: Dot1Q is in the packet, NOT in trex_cfg.yaml (avoids double-tagging)
-    base_pkt = (
-        Ether(src=src_mac, dst=dst_mac) /
-        Dot1Q(vlan=vlan_id) /
-        IPv6(src=src_ip, dst=target_ip) /
-        UDP(sport=1025, dport=1813)
-    )
 
     # Field Engine: randomize src IPv6 + src port per-packet
     # NOTE: RADIUS Identifier is varied via 256 pre-built packets per stream
@@ -225,12 +219,6 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
                      size=4, op="inc"),
         STLVmWrFlowVar(fv_name="src_suffix", pkt_offset=OFF_IPV6_SRC),
 
-        # Cycle UDP source port through a small range (1025-1032)
-        # Randomizing 64k ports creates too many APISIX UDP sessions and exhausts ephemeral ports
-        STLVmFlowVar(name="sport", min_value=1025, max_value=1032,
-                     size=2, op="inc"),
-        STLVmWrFlowVar(fv_name="sport", pkt_offset=OFF_UDP_SPORT),
-
         # Hardware UDP checksum fix (mandatory for IPv6)
         STLVmFixChecksumHw(l3_offset=OFF_IPV6, l4_offset=OFF_UDP,
                            l4_type=CTRexVmInsFixHwCs.L4_TYPE_UDP),
@@ -240,6 +228,12 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
     streams = []
 
     for name, apn, status_type, pg_id in stream_configs:
+        base_pkt = (
+            Ether(src=src_mac, dst=dst_mac) /
+            Dot1Q(vlan=vlan_id) /
+            IPv6(src=src_ip, dst=target_ip) /
+            UDP(sport=1024 + pg_id, dport=1813)
+        )
         # Build 256 packets with different RADIUS IDs (0-255),
         # each with a valid MD5 Authenticator. This prevents
         # FreeRADIUS "conflicting packet" errors caused by all
