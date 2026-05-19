@@ -384,7 +384,7 @@ spec:
         - mountPath: /etc/freeradius/sites-enabled/default
           name: radius-config
           subPath: default
-        - mountPath: /etc/freeradius/certs
+        - mountPath: /etc/freeradius/radsec-certs
           name: proxy-certs
           readOnly: true
       dnsPolicy: ClusterFirst
@@ -406,7 +406,7 @@ spec:
         name: disable-files
       - name: proxy-certs
         secret:
-          defaultMode: 420
+          defaultMode: 256
           secretName: proxy-tls-sc
 
 ---

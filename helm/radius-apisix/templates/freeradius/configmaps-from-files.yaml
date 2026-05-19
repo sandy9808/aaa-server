@@ -291,9 +291,9 @@ data:
         response_window = 20
         status_check    = none
         tls {
-            private_key_file    = /etc/freeradius/certs/proxy.key
-            certificate_file    = /etc/freeradius/certs/proxy.pem
-            ca_file             = /etc/freeradius/certs/ca.pem
+            private_key_file    = /etc/freeradius/radsec-certs/proxy.key
+            certificate_file    = /etc/freeradius/radsec-certs/proxy.pem
+            ca_file             = /etc/freeradius/radsec-certs/ca.pem
         }
     }
 
@@ -306,9 +306,9 @@ data:
         response_window = 20
         status_check    = none
         tls {
-            private_key_file    = /etc/freeradius/certs/proxy.key
-            certificate_file    = /etc/freeradius/certs/proxy.pem
-            ca_file             = /etc/freeradius/certs/ca.pem
+            private_key_file    = /etc/freeradius/radsec-certs/proxy.key
+            certificate_file    = /etc/freeradius/radsec-certs/proxy.pem
+            ca_file             = /etc/freeradius/radsec-certs/ca.pem
         }
     }
 
@@ -321,9 +321,9 @@ data:
         response_window = 20
         status_check    = none
         tls {
-            private_key_file    = /etc/freeradius/certs/proxy.key
-            certificate_file    = /etc/freeradius/certs/proxy.pem
-            ca_file             = /etc/freeradius/certs/ca.pem
+            private_key_file    = /etc/freeradius/radsec-certs/proxy.key
+            certificate_file    = /etc/freeradius/radsec-certs/proxy.pem
+            ca_file             = /etc/freeradius/radsec-certs/ca.pem
         }
     }
 
@@ -336,9 +336,9 @@ data:
         response_window = 20
         status_check    = none
         tls {
-            private_key_file    = /etc/freeradius/certs/proxy.key
-            certificate_file    = /etc/freeradius/certs/proxy.pem
-            ca_file             = /etc/freeradius/certs/ca.pem
+            private_key_file    = /etc/freeradius/radsec-certs/proxy.key
+            certificate_file    = /etc/freeradius/radsec-certs/proxy.pem
+            ca_file             = /etc/freeradius/radsec-certs/ca.pem
         }
     }
 
