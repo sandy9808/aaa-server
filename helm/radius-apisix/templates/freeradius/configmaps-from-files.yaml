@@ -414,6 +414,7 @@ data:
         ipv6addr  = ::/0
         secret    = testing123
         shortname = proxy
+        proto     = *
     }    
 
   default: |
@@ -445,13 +446,6 @@ data:
                 lifetime        = 0
                 idle_timeout    = 0
             }
-            clients radsec {
-                client radsec_proxy {
-                    ipv6addr = ::/0
-                    proto    = tcp
-                    secret   = testing123
-                }
-            }
         }
         listen {
             type     = acct
@@ -469,13 +463,6 @@ data:
                 max_connections = 64
                 lifetime        = 0
                 idle_timeout    = 0
-            }
-            clients radsec {
-                client radsec_proxy {
-                    ipv6addr = ::/0
-                    proto    = tcp
-                    secret   = testing123
-                }
             }
         }
         
@@ -570,6 +557,7 @@ data:
         ipv6addr  = ::/0
         secret    = testing123
         shortname = proxy
+        proto     = *
     }    
 
   default: |
@@ -601,13 +589,6 @@ data:
                 lifetime        = 0
                 idle_timeout    = 0
             }
-            clients radsec {
-                client radsec_proxy {
-                    ipv6addr = ::/0
-                    proto    = tcp
-                    secret   = testing123
-                }
-            }
         }
         listen {
             type     = acct
@@ -625,13 +606,6 @@ data:
                 max_connections = 64
                 lifetime        = 0
                 idle_timeout    = 0
-            }
-            clients radsec {
-                client radsec_proxy {
-                    ipv6addr = ::/0
-                    proto    = tcp
-                    secret   = testing123
-                }
             }
         }
         preacct {
