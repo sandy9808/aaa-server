@@ -287,7 +287,7 @@ data:
         ipv6addr        = radius-et1.{{ .Release.Namespace }}.svc.cluster.local
         port            = 2083
         proto           = tcp
-        secret          = testing123
+        secret          = radsec
         response_window = 60
         status_check    = none
         tls {
@@ -308,7 +308,7 @@ data:
         ipv6addr        = radius-et1.{{ .Release.Namespace }}.svc.cluster.local
         port            = 2084
         proto           = tcp
-        secret          = testing123
+        secret          = radsec
         response_window = 60
         status_check    = none
         tls {
@@ -329,7 +329,7 @@ data:
         ipv6addr        = radius-et2.{{ .Release.Namespace }}.svc.cluster.local
         port            = 2083
         proto           = tcp
-        secret          = testing123
+        secret          = radsec
         response_window = 60
         status_check    = none
         tls {
@@ -350,7 +350,7 @@ data:
         ipv6addr        = radius-et2.{{ .Release.Namespace }}.svc.cluster.local
         port            = 2084
         proto           = tcp
-        secret          = testing123
+        secret          = radsec
         response_window = 60
         status_check    = none
         tls {
@@ -412,7 +412,7 @@ data:
   clients.conf: |
     client proxy_radius {
         ipv6addr  = ::/0
-        secret    = testing123
+        secret    = radsec
         shortname = proxy
         proto     = *
     }    
@@ -555,7 +555,7 @@ data:
   clients.conf: |
     client proxy_radius {
         ipv6addr  = ::/0
-        secret    = testing123
+        secret    = radsec
         shortname = proxy
         proto     = *
     }    
