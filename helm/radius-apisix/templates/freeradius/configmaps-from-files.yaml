@@ -107,7 +107,7 @@ data:
     libdir = /usr/lib/freeradius
 
     # High-throughput thread pool for proxy mode at 500+ TPS.
-    # Each thread is blocked during the socat→stunnel→backend round-trip (~10-50ms),
+    # Each thread blocks during socat-stunnel-backend round-trip (~10-50ms),
     # so we need many more threads than the default 32.
     thread pool {
         start_servers = 64
@@ -130,7 +130,6 @@ data:
         status_server = yes
     }
 
-    # Increase max request processing time for proxied requests
     max_request_time = 30
 
     listen {
@@ -145,21 +144,21 @@ data:
         port = 1813
     }
 
-    $INCLUDE clients.conf
-    $INCLUDE proxy.conf
+    $INCLUDE ${confdir}/clients.conf
+    $INCLUDE ${confdir}/proxy.conf
 
     modules {
-        $INCLUDE mods-enabled/
+        $INCLUDE ${confdir}/mods-enabled/
     }
 
     instantiate {
     }
 
     policy {
-        $INCLUDE policy.d/
+        $INCLUDE ${confdir}/policy.d/
     }
 
-    $INCLUDE sites-enabled/
+    $INCLUDE ${confdir}/sites-enabled/
 
   default: |
     server default {
