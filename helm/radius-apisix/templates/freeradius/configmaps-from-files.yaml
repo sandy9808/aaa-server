@@ -281,7 +281,7 @@ data:
         type            = auth
         ipv6addr        = radius-et1.{{ .Release.Namespace }}.svc.cluster.local
         port            = 2083
-        proto           = tls
+        proto           = tcp
         secret          = radsec
         response_window = 60
         status_check    = none
@@ -302,7 +302,7 @@ data:
         type            = acct
         ipv6addr        = radius-et1.{{ .Release.Namespace }}.svc.cluster.local
         port            = 2084
-        proto           = tls
+        proto           = tcp
         secret          = radsec
         response_window = 60
         status_check    = none
@@ -323,7 +323,7 @@ data:
         type            = auth
         ipv6addr        = radius-et2.{{ .Release.Namespace }}.svc.cluster.local
         port            = 2083
-        proto           = tls
+        proto           = tcp
         secret          = radsec
         response_window = 60
         status_check    = none
@@ -344,7 +344,7 @@ data:
         type            = acct
         ipv6addr        = radius-et2.{{ .Release.Namespace }}.svc.cluster.local
         port            = 2084
-        proto           = tls
+        proto           = tcp
         secret          = radsec
         response_window = 60
         status_check    = none
@@ -428,7 +428,7 @@ data:
             type     = auth
             ipv6addr = ::
             port     = 2083
-            proto    = tls
+            proto    = tcp
             tls {
                 private_key_file    = /etc/freeradius/radsec-certs/server.key
                 certificate_file    = /etc/freeradius/radsec-certs/server.pem
@@ -446,7 +446,7 @@ data:
             type     = acct
             ipv6addr = ::
             port     = 2084
-            proto    = tls
+            proto    = tcp
             tls {
                 private_key_file    = /etc/freeradius/radsec-certs/server.key
                 certificate_file    = /etc/freeradius/radsec-certs/server.pem
@@ -571,7 +571,7 @@ data:
             type     = auth
             ipv6addr = ::
             port     = 2083
-            proto    = tls
+            proto    = tcp
             tls {
                 private_key_file    = /etc/freeradius/radsec-certs/server.key
                 certificate_file    = /etc/freeradius/radsec-certs/server.pem
@@ -589,7 +589,7 @@ data:
             type     = acct
             ipv6addr = ::
             port     = 2084
-            proto    = tls
+            proto    = tcp
             tls {
                 private_key_file    = /etc/freeradius/radsec-certs/server.key
                 certificate_file    = /etc/freeradius/radsec-certs/server.pem
