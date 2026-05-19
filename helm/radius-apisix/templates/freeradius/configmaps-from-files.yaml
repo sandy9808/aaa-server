@@ -295,6 +295,12 @@ data:
             certificate_file    = /etc/freeradius/radsec-certs/proxy.pem
             ca_file             = /etc/freeradius/radsec-certs/ca.pem
         }
+        limit {
+            max_connections = 16
+            max_requests    = 0
+            lifetime        = 0
+            idle_timeout    = 0
+        }
     }
 
     home_server enterprise1_acct_hs {
@@ -309,6 +315,12 @@ data:
             private_key_file    = /etc/freeradius/radsec-certs/proxy.key
             certificate_file    = /etc/freeradius/radsec-certs/proxy.pem
             ca_file             = /etc/freeradius/radsec-certs/ca.pem
+        }
+        limit {
+            max_connections = 16
+            max_requests    = 0
+            lifetime        = 0
+            idle_timeout    = 0
         }
     }
 
@@ -325,6 +337,12 @@ data:
             certificate_file    = /etc/freeradius/radsec-certs/proxy.pem
             ca_file             = /etc/freeradius/radsec-certs/ca.pem
         }
+        limit {
+            max_connections = 16
+            max_requests    = 0
+            lifetime        = 0
+            idle_timeout    = 0
+        }
     }
 
     home_server enterprise2_acct_hs {
@@ -339,6 +357,12 @@ data:
             private_key_file    = /etc/freeradius/radsec-certs/proxy.key
             certificate_file    = /etc/freeradius/radsec-certs/proxy.pem
             ca_file             = /etc/freeradius/radsec-certs/ca.pem
+        }
+        limit {
+            max_connections = 16
+            max_requests    = 0
+            lifetime        = 0
+            idle_timeout    = 0
         }
     }
 
