@@ -20,7 +20,7 @@ data:
   stunnel-et1.conf: |
 
     foreground = yes
-    debug = 7
+    debug = 0
     pid = /tmp/stunnel-et1.pid
 
     [radsec-et1]
@@ -35,7 +35,7 @@ data:
   stunnel-et2.conf: |
 
     foreground = yes
-    debug = 7
+    debug = 0
     pid = /tmp/stunnel-et2.pid
 
     [radsec-et2]
@@ -50,7 +50,7 @@ data:
   stunnel-et3.conf: |
 
     foreground = yes
-    debug = 7
+    debug = 0
     pid = /tmp/stunnel-et3.pid
 
     [radsec-et1]
@@ -65,7 +65,7 @@ data:
   stunnel-et4.conf: |
 
     foreground = yes
-    debug = 7
+    debug = 0
     pid = /tmp/stunnel-et4.pid
 
     [radsec-et2]
@@ -108,7 +108,6 @@ data:
           acct_unique
           suffix
           files
-          detail
 
 
           update request {
@@ -297,7 +296,7 @@ metadata:
 data:
   stunnel-acct.conf: |
     foreground = yes
-    debug = 7
+    debug = 0
     pid = /tmp/stunnel.pid
 
     [radsec]
@@ -311,7 +310,7 @@ data:
 
   stunnel.conf: |
     foreground = yes
-    debug = 7
+    debug = 0
     pid = /tmp/stunnel.pid
 
     [radsec]
@@ -332,7 +331,7 @@ metadata:
 data:
   stunnel-acct.conf: |
     foreground = yes
-    debug = 7
+    debug = 0
     pid = /tmp/stunnel.pid
 
     [radsec]
@@ -346,7 +345,7 @@ data:
 
   stunnel.conf: |
     foreground = yes
-    debug = 7
+    debug = 0
     pid = /tmp/stunnel.pid
 
     [radsec]
@@ -395,7 +394,6 @@ data:
         }
 
         accounting {
-            detail
             unix
             -sql
             exec
@@ -501,7 +499,6 @@ data:
         }
 
         accounting {
-            detail
             unix
             -sql
             exec
