@@ -91,6 +91,76 @@ data:
         secret = testing123
     }    
 
+  radiusd.conf: |
+    prefix = /usr
+    exec_prefix = /usr
+    sysconfdir = /etc
+    localstatedir = /var
+    sbindir = ${exec_prefix}/sbin
+    logdir = /var/log/freeradius
+    raddbdir = /etc/freeradius
+    radacctdir = ${logdir}/radacct
+    name = radiusd
+    confdir = ${raddbdir}
+    modconfdir = ${confdir}/mods-config
+    run_dir = ${localstatedir}/run/${name}
+    libdir = /usr/lib/freeradius
+
+    # High-throughput thread pool for proxy mode at 500+ TPS.
+    # Each thread is blocked during the socat→stunnel→backend round-trip (~10-50ms),
+    # so we need many more threads than the default 32.
+    thread pool {
+        start_servers = 64
+        max_servers = 256
+        min_spare_servers = 32
+        max_spare_servers = 128
+        max_requests_per_server = 0
+    }
+
+    log {
+        destination = stdout
+        colourise = no
+        stripped_names = no
+        auth = no
+    }
+
+    security {
+        max_attributes = 200
+        reject_delay = 0
+        status_server = yes
+    }
+
+    # Increase max request processing time for proxied requests
+    max_request_time = 30
+
+    listen {
+        type = auth
+        ipv6addr = ::
+        port = 1812
+    }
+
+    listen {
+        type = acct
+        ipv6addr = ::
+        port = 1813
+    }
+
+    $INCLUDE clients.conf
+    $INCLUDE proxy.conf
+
+    modules {
+        $INCLUDE mods-enabled/
+    }
+
+    instantiate {
+    }
+
+    policy {
+        $INCLUDE policy.d/
+    }
+
+    $INCLUDE sites-enabled/
+
   default: |
     server default {
         listen {

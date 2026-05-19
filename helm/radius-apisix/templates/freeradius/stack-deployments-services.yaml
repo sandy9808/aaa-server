@@ -524,6 +524,9 @@ spec:
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
         volumeMounts:
+        - mountPath: /etc/freeradius/radiusd.conf
+          name: radius-config
+          subPath: radiusd.conf
         - mountPath: /etc/freeradius/proxy.conf
           name: radius-config
           subPath: proxy.conf
