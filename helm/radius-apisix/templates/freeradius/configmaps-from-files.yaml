@@ -171,8 +171,12 @@ data:
           suffix
           files
 
-
-          # Removed update request block as it breaks the Request Authenticator during proxying
+          update request {
+              User-Name             := "xxx"
+              NAS-IPv6-Address      := "::0"
+              Framed-IP-Address     := "0.0.0.0"
+             
+          }
           # Route based on Called-Station-Id
           if (&Called-Station-Id == "OLA.Electric") {
               update control {
@@ -184,11 +188,11 @@ data:
                   Proxy-To-Realm := "ENTERPRISE2"
               }
           }
-          # else {
-          #     update control {
-          #         Proxy-To-Realm := "ENTERPRISE1"
-          #     }
-          # }
+          else {
+              update control {
+                  Proxy-To-Realm := "ENTERPRISE1"
+              }
+          }
         }
 
         accounting {
