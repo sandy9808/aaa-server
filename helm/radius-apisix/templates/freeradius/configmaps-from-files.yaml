@@ -284,34 +284,62 @@ data:
 
     home_server enterprise1_auth_hs {
         type            = auth
-        ipv6addr        = ::1
-        port            = 11812
-        secret          = testing123
+        ipv6addr        = radius-et1.{{ .Release.Namespace }}.svc.cluster.local
+        port            = 2083
+        proto           = tcp
+        secret          = radsec
         response_window = 20
+        status_check    = none
+        tls {
+            private_key_file    = /etc/freeradius/certs/proxy.key
+            certificate_file    = /etc/freeradius/certs/proxy.pem
+            ca_file             = /etc/freeradius/certs/ca.pem
+        }
     }
 
     home_server enterprise1_acct_hs {
         type            = acct
-        ipv6addr        = ::1
-        port            = 11814
-        secret          = testing123
+        ipv6addr        = radius-et1.{{ .Release.Namespace }}.svc.cluster.local
+        port            = 2084
+        proto           = tcp
+        secret          = radsec
         response_window = 20
+        status_check    = none
+        tls {
+            private_key_file    = /etc/freeradius/certs/proxy.key
+            certificate_file    = /etc/freeradius/certs/proxy.pem
+            ca_file             = /etc/freeradius/certs/ca.pem
+        }
     }
 
     home_server enterprise2_auth_hs {
         type            = auth
-        ipv6addr        = ::1
-        port            = 11813
-        secret          = testing123
+        ipv6addr        = radius-et2.{{ .Release.Namespace }}.svc.cluster.local
+        port            = 2083
+        proto           = tcp
+        secret          = radsec
         response_window = 20
+        status_check    = none
+        tls {
+            private_key_file    = /etc/freeradius/certs/proxy.key
+            certificate_file    = /etc/freeradius/certs/proxy.pem
+            ca_file             = /etc/freeradius/certs/ca.pem
+        }
     }
 
     home_server enterprise2_acct_hs {
         type            = acct
-        ipv6addr        = ::1
-        port            = 11815
-        secret          = testing123
+        ipv6addr        = radius-et2.{{ .Release.Namespace }}.svc.cluster.local
+        port            = 2084
+        proto           = tcp
+        secret          = radsec
         response_window = 20
+        status_check    = none
+        tls {
+            private_key_file    = /etc/freeradius/certs/proxy.key
+            certificate_file    = /etc/freeradius/certs/proxy.pem
+            ca_file             = /etc/freeradius/certs/ca.pem
+        }
     }
 
     home_server_pool enterprise1_auth_pool {

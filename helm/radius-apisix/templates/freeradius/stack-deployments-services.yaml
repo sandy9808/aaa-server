@@ -350,158 +350,6 @@ spec:
     spec:
       containers:
       - command:
-        - socat
-        - UDP6-RECVFROM:11812,fork,reuseaddr
-        - TCP:[::1]:21812
-        image: devopsartifact.jio.com/docker-virtual-all/alpine/socat:latest
-        imagePullPolicy: Always
-        name: socat-et1
-        resources:
-          limits:
-            cpu: 1
-            memory: 256Mi
-          requests:
-            cpu: 250m
-            memory: 128Mi
-        terminationMessagePath: /dev/termination-log
-        terminationMessagePolicy: File
-      - command:
-        - socat
-        - UDP6-RECVFROM:11813,fork,reuseaddr
-        - TCP:[::1]:21813
-        image: devopsartifact.jio.com/docker-virtual-all/alpine/socat:latest
-        imagePullPolicy: Always
-        name: socat-et2
-        resources:
-          limits:
-            cpu: 1
-            memory: 256Mi
-          requests:
-            cpu: 250m
-            memory: 128Mi
-        terminationMessagePath: /dev/termination-log
-        terminationMessagePolicy: File
-      - command:
-        - socat
-        - UDP6-RECVFROM:11814,fork,reuseaddr
-        - TCP:[::1]:21814
-        image: devopsartifact.jio.com/docker-virtual-all/alpine/socat:latest
-        imagePullPolicy: Always
-        name: socat-et3
-        resources:
-          requests:
-            cpu: 100m
-            memory: 64Mi
-          limits:
-            cpu: 500m
-            memory: 256Mi
-        terminationMessagePath: /dev/termination-log
-        terminationMessagePolicy: File
-      - command:
-        - socat
-        - UDP6-RECVFROM:11815,fork,reuseaddr
-        - TCP:[::1]:21815
-        image: devopsartifact.jio.com/docker-virtual-all/alpine/socat:latest
-        imagePullPolicy: Always
-        name: socat-et4
-        resources:
-          requests:
-            cpu: 100m
-            memory: 64Mi
-          limits:
-            cpu: 500m
-            memory: 256Mi
-        terminationMessagePath: /dev/termination-log
-        terminationMessagePolicy: File
-      - command:
-        - stunnel
-        - /etc/stunnel/stunnel-et1.conf
-        image: devopsartifact.jio.com/docker-virtual-all/dweomer/stunnel:latest
-        imagePullPolicy: Always
-        name: stunnel-et1
-        resources:
-          limits:
-            cpu: 1
-            memory: 512Mi
-          requests:
-            cpu: 250m
-            memory: 256Mi
-        terminationMessagePath: /dev/termination-log
-        terminationMessagePolicy: File
-        volumeMounts:
-        - mountPath: /etc/stunnel/stunnel-et1.conf
-          name: stunnel-config
-          subPath: stunnel-et1.conf
-        - mountPath: /etc/stunnel/certs
-          name: proxy-certs
-          readOnly: true
-      - command:
-        - stunnel
-        - /etc/stunnel/stunnel-et2.conf
-        image: devopsartifact.jio.com/docker-virtual-all/dweomer/stunnel:latest
-        imagePullPolicy: Always
-        name: stunnel-et2
-        resources:
-          limits:
-            cpu: 1
-            memory: 512Mi
-          requests:
-            cpu: 250m
-            memory: 256Mi
-        terminationMessagePath: /dev/termination-log
-        terminationMessagePolicy: File
-        volumeMounts:
-        - mountPath: /etc/stunnel/stunnel-et2.conf
-          name: stunnel-config
-          subPath: stunnel-et2.conf
-        - mountPath: /etc/stunnel/certs
-          name: proxy-certs
-          readOnly: true
-      - command:
-        - stunnel
-        - /etc/stunnel/stunnel-et3.conf
-        image: devopsartifact.jio.com/docker-virtual-all/dweomer/stunnel:latest
-        imagePullPolicy: Always
-        name: stunnel-et3
-        resources:
-          limits:
-            cpu: 1
-            memory: 512Mi
-          requests:
-            cpu: 250m
-            memory: 256Mi
-        terminationMessagePath: /dev/termination-log
-        terminationMessagePolicy: File
-        volumeMounts:
-        - mountPath: /etc/stunnel/stunnel-et3.conf
-          name: stunnel-config
-          subPath: stunnel-et3.conf
-        - mountPath: /etc/stunnel/certs
-          name: proxy-certs
-          readOnly: true
-      - command:
-        - stunnel
-        - /etc/stunnel/stunnel-et4.conf
-        image: devopsartifact.jio.com/docker-virtual-all/dweomer/stunnel:latest
-        imagePullPolicy: Always
-        name: stunnel-et4
-        resources:
-          limits:
-            cpu: 1
-            memory: 512Mi
-          requests:
-            cpu: 250m
-            memory: 256Mi
-        terminationMessagePath: /dev/termination-log
-        terminationMessagePolicy: File
-        volumeMounts:
-        - mountPath: /etc/stunnel/stunnel-et4.conf
-          name: stunnel-config
-          subPath: stunnel-et4.conf
-        - mountPath: /etc/stunnel/certs
-          name: proxy-certs
-          readOnly: true
-      - command:
         - freeradius
         - -f
         - -l
@@ -536,6 +384,9 @@ spec:
         - mountPath: /etc/freeradius/sites-enabled/default
           name: radius-config
           subPath: default
+        - mountPath: /etc/freeradius/certs
+          name: proxy-certs
+          readOnly: true
       dnsPolicy: ClusterFirst
       restartPolicy: Always
       schedulerName: default-scheduler
@@ -557,10 +408,6 @@ spec:
         secret:
           defaultMode: 420
           secretName: proxy-tls-sc
-      - configMap:
-          defaultMode: 420
-          name: proxy-stunnel-config
-        name: stunnel-config
 
 ---
 apiVersion: v1
