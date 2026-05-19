@@ -217,8 +217,8 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
     )
 
     # Field Engine: randomize src IPv6 + src port per-packet
-    # NOTE: RADIUS Identifier is NOT randomized — it's baked into the
-    # MD5 Authenticator. Changing it at runtime invalidates the hash.
+    # NOTE: RADIUS Identifier is varied via 256 pre-built packets per stream
+    # (each with a valid MD5 Authenticator), NOT via the field engine.
     vm = STLScVmRaw([
         # Cycle IPv6 src suffix through 500 unique client addresses
         STLVmFlowVar(name="src_suffix", min_value=1, max_value=500,
@@ -239,20 +239,26 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
     streams = []
 
     for name, apn, status_type, pg_id in stream_configs:
-        payload = build_radius_accounting_request(
-            called_station=apn,
-            acct_status_type=status_type,
-            shared_secret=shared_secret,
-        )
-        pkt = base_pkt / Raw(load=payload)
+        # Build 256 packets with different RADIUS IDs (0-255),
+        # each with a valid MD5 Authenticator. This prevents
+        # FreeRADIUS "conflicting packet" errors caused by all
+        # packets having the same ID (was hardcoded 0x42/66).
+        for rid in range(256):
+            payload = build_radius_accounting_request(
+                called_station=apn,
+                acct_status_type=status_type,
+                shared_secret=shared_secret,
+                identifier=rid,
+            )
+            pkt = base_pkt / Raw(load=payload)
 
-        stream = STLStream(
-            name=name,
-            packet=STLPktBuilder(pkt=pkt, vm=vm),
-            mode=STLTXCont(pps=pps_per_stream),
-            flow_stats=STLFlowStats(pg_id=pg_id),
-        )
-        streams.append(stream)
+            stream = STLStream(
+                name=f"{name}_id{rid}",
+                packet=STLPktBuilder(pkt=pkt, vm=vm),
+                mode=STLTXCont(pps=pps_per_stream / 256),
+                flow_stats=STLFlowStats(pg_id=pg_id) if rid == 0 else None,
+            )
+            streams.append(stream)
 
         # Log what was generated
         pkt_len = len(pkt)

@@ -135,7 +135,7 @@ data:
         status_server = yes
     }
 
-    max_request_time = 30
+    max_request_time = 120
 
     $INCLUDE ${confdir}/clients.conf
     $INCLUDE ${confdir}/proxy.conf
@@ -288,7 +288,7 @@ data:
         port            = 2083
         proto           = tcp
         secret          = testing123
-        response_window = 20
+        response_window = 60
         status_check    = none
         tls {
             private_key_file    = /etc/freeradius/radsec-certs/proxy.key
@@ -309,7 +309,7 @@ data:
         port            = 2084
         proto           = tcp
         secret          = testing123
-        response_window = 20
+        response_window = 60
         status_check    = none
         tls {
             private_key_file    = /etc/freeradius/radsec-certs/proxy.key
@@ -330,7 +330,7 @@ data:
         port            = 2083
         proto           = tcp
         secret          = testing123
-        response_window = 20
+        response_window = 60
         status_check    = none
         tls {
             private_key_file    = /etc/freeradius/radsec-certs/proxy.key
@@ -351,7 +351,7 @@ data:
         port            = 2084
         proto           = tcp
         secret          = testing123
-        response_window = 20
+        response_window = 60
         status_check    = none
         tls {
             private_key_file    = /etc/freeradius/radsec-certs/proxy.key
