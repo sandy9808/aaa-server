@@ -248,7 +248,7 @@ spec:
         name: disable-files
       - name: proxy-certs
         secret:
-          defaultMode: 256
+          defaultMode: 292
           secretName: proxy-tls-sc
 
 ---
