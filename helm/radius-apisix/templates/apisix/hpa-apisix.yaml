@@ -1,4 +1,4 @@
-{{- if .Values.apisix.enabled }}
+{{- if and .Values.apisix.enabled .Values.apisix.autoscaling.enabled }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -12,13 +12,13 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: apisix-radius-lb
-  minReplicas: 2
-  maxReplicas: 6
+  minReplicas: {{ .Values.apisix.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.apisix.autoscaling.maxReplicas }}
   metrics:
     - type: Resource
       resource:
         name: cpu
         target:
           type: Utilization
-          averageUtilization: 65
+          averageUtilization: {{ .Values.apisix.autoscaling.targetCPUUtilizationPercentage }}
 {{- end }}

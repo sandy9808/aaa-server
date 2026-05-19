@@ -17,8 +17,6 @@ spec:
     metadata:
       labels:
         app: apisix-radius-lb
-      annotations:
-        k8s.v1.cni.cncf.io/networks: sriov-bond
     spec:
 {{- include "radius-apisix.imagePullSecrets" . | nindent 6 }}
       serviceAccountName: {{ .Values.serviceAccount.name }}

@@ -26,6 +26,13 @@ global:
 freeradius:
   stack:
     enabled: true
+    autoscaling:
+      enabled: false
+      minReplicas: 3
+      maxReplicas: 10
+      targetCPUUtilizationPercentage: 70
+      dataMinReplicas: 2
+      dataMaxReplicas: 8
 
 redis:
   enabled: true
@@ -60,6 +67,11 @@ apisix:
     limits:
       cpu: "4"
       memory: "4Gi"
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 65
 
 # Simple accounting-only backends for APISIX LB / TRex (no proxy chain). Disabled when using freeradius.stack.
 freeradiusBackend:
