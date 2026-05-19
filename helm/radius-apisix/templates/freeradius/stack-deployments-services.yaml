@@ -79,7 +79,7 @@ spec:
         name: radius-config
       - name: et2-certs
         secret:
-          defaultMode: 288
+          defaultMode: 292
           secretName: backend-tls-sc
 
 ---
@@ -162,7 +162,7 @@ spec:
         name: radius-config
       - name: et1-certs
         secret:
-          defaultMode: 288
+          defaultMode: 292
           secretName: backend-tls-sc
 
 ---
