@@ -172,12 +172,7 @@ data:
           files
 
 
-          update request {
-              User-Name             := "xxx"
-              NAS-IPv6-Address      := "::0"
-              Framed-IP-Address     := "0.0.0.0"
-             
-          }
+          # Removed update request block as it breaks the Request Authenticator during proxying
           # Route based on Called-Station-Id
           if (&Called-Station-Id == "OLA.Electric") {
               update control {
@@ -286,7 +281,7 @@ data:
         type            = auth
         ipv6addr        = radius-et1.{{ .Release.Namespace }}.svc.cluster.local
         port            = 2083
-        proto           = tcp
+        proto           = tls
         secret          = radsec
         response_window = 60
         status_check    = none
@@ -307,7 +302,7 @@ data:
         type            = acct
         ipv6addr        = radius-et1.{{ .Release.Namespace }}.svc.cluster.local
         port            = 2084
-        proto           = tcp
+        proto           = tls
         secret          = radsec
         response_window = 60
         status_check    = none
@@ -328,7 +323,7 @@ data:
         type            = auth
         ipv6addr        = radius-et2.{{ .Release.Namespace }}.svc.cluster.local
         port            = 2083
-        proto           = tcp
+        proto           = tls
         secret          = radsec
         response_window = 60
         status_check    = none
@@ -349,7 +344,7 @@ data:
         type            = acct
         ipv6addr        = radius-et2.{{ .Release.Namespace }}.svc.cluster.local
         port            = 2084
-        proto           = tcp
+        proto           = tls
         secret          = radsec
         response_window = 60
         status_check    = none
@@ -433,7 +428,7 @@ data:
             type     = auth
             ipv6addr = ::
             port     = 2083
-            proto    = tcp
+            proto    = tls
             tls {
                 private_key_file    = /etc/freeradius/radsec-certs/server.key
                 certificate_file    = /etc/freeradius/radsec-certs/server.pem
@@ -451,7 +446,7 @@ data:
             type     = acct
             ipv6addr = ::
             port     = 2084
-            proto    = tcp
+            proto    = tls
             tls {
                 private_key_file    = /etc/freeradius/radsec-certs/server.key
                 certificate_file    = /etc/freeradius/radsec-certs/server.pem
@@ -576,7 +571,7 @@ data:
             type     = auth
             ipv6addr = ::
             port     = 2083
-            proto    = tcp
+            proto    = tls
             tls {
                 private_key_file    = /etc/freeradius/radsec-certs/server.key
                 certificate_file    = /etc/freeradius/radsec-certs/server.pem
@@ -594,7 +589,7 @@ data:
             type     = acct
             ipv6addr = ::
             port     = 2084
-            proto    = tcp
+            proto    = tls
             tls {
                 private_key_file    = /etc/freeradius/radsec-certs/server.key
                 certificate_file    = /etc/freeradius/radsec-certs/server.pem

@@ -225,9 +225,10 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
                      size=4, op="inc"),
         STLVmWrFlowVar(fv_name="src_suffix", pkt_offset=OFF_IPV6_SRC),
 
-        # Randomize UDP source port (mimics real client ephemeral ports)
-        STLVmFlowVar(name="sport", min_value=1025, max_value=65000,
-                     size=2, op="random"),
+        # Cycle UDP source port through a small range (1025-1032)
+        # Randomizing 64k ports creates too many APISIX UDP sessions and exhausts ephemeral ports
+        STLVmFlowVar(name="sport", min_value=1025, max_value=1032,
+                     size=2, op="inc"),
         STLVmWrFlowVar(fv_name="sport", pkt_offset=OFF_UDP_SPORT),
 
         # Hardware UDP checksum fix (mandatory for IPv6)
