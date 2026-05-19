@@ -1,3 +1,7 @@
+# ============================================================
+# RADIUS APISIX Proxy - Helm Values
+# ============================================================
+#
 # Prerequisites (manual):
 #   kubectl create namespace <ns>
 #   kubectl create serviceaccount <your-sa> -n <ns>
@@ -6,10 +10,7 @@
 # Install:
 #   helm upgrade --install radius . -n <ns> --set serviceAccount.name=<your-sa>
 #
-# Scalability:
-# - simpleAccountingBackend: lightweight pods for APISIX LB dev (mutually exclusive with freeradius.stack)
-# - freeradius.stack: full proxy + enterprise simulators from cluster export
-# - backendRegistry.sync + HPA: see comments on freeradiusBackend
+# ============================================================
 
 nameOverride: ""
 fullnameOverride: ""
@@ -21,8 +22,11 @@ serviceAccount:
 global:
   imagePullSecrets: []
 
-# Production-style FreeRADIUS (radius-proxy, ola-electric-data, ather-motors-data, TLS secrets, ConfigMaps).
-# Derived from freeradius-deployment-file.yaml in the repo root.
+# ============================================================
+# FreeRADIUS Stack
+# ============================================================
+# Production-style FreeRADIUS (radius-proxy, ola-electric-data, ather-motors-data,
+# TLS secrets, ConfigMaps). Derived from freeradius-deployment-file.yaml.
 freeradius:
   stack:
     enabled: true
@@ -34,22 +38,9 @@ freeradius:
       dataMinReplicas: 2
       dataMaxReplicas: 8
 
-redis:
-  enabled: true
-  image:
-    repository: devopsartifact.jio.com/docker-virtual-all/redis
-    tag: "7-alpine"
-    pullPolicy: IfNotPresent
-  resources:
-    requests:
-      cpu: 200m
-      memory: 256Mi
-    limits:
-      cpu: "1"
-      memory: 512Mi
-  maxmemory: 512mb
-  maxmemoryPolicy: allkeys-lru
-
+# ============================================================
+# APISIX UDP Proxy
+# ============================================================
 apisix:
   enabled: true
   image:
@@ -60,89 +51,31 @@ apisix:
   replicas: 1
   dnsPolicy: ""
   privileged: false
+  # For 500 TPS, a single pod at these resources runs at ~1-3% capacity.
+  # Scale up resources only if targeting >5,000 TPS.
   resources:
     requests:
-      cpu: "1"
-      memory: "2Gi"
+      cpu: "500m"
+      memory: "512Mi"
     limits:
-      cpu: "4"
-      memory: "4Gi"
+      cpu: "2"
+      memory: "1Gi"
   autoscaling:
     enabled: false
     minReplicas: 2
     maxReplicas: 6
     targetCPUUtilizationPercentage: 65
-
-# Simple accounting-only backends for APISIX LB / TRex (no proxy chain). Disabled when using freeradius.stack.
-freeradiusBackend:
-  enabled: false
-  replicas: 3
-  image:
-    repository: devopsartifact.jio.com/docker-virtual-all/freeradius/freeradius-server
-    tag: "3.2.3"
-    pullPolicy: IfNotPresent
-  resources:
-    requests:
-      cpu: "1"
-      memory: "512Mi"
-    limits:
-      cpu: "2"
-      memory: "1Gi"
-  sharedSecret: testing123
-  radiusdThreadPool:
-    startServers: 16
-    maxServers: 48
-    minSpareServers: 8
-    maxSpareServers: 24
-  pdb:
-    enabled: true
-    minAvailable: 2
-  startupProbe:
-    failureThreshold: 30
-    periodSeconds: 5
-  metrics:
-    enabled: true
-    image:
-      repository: devopsartifact.jio.com/docker-virtual-all/bvantagelimited/freeradius_exporter
-      tag: latest
-      pullPolicy: IfNotPresent
-    resources:
-      requests:
-        cpu: 50m
-        memory: 32Mi
-      limits:
-        cpu: 100m
-        memory: 64Mi
-  autoscaling:
+  # Stream access logging. Disable in production to prevent disk pressure on nodes.
+  accessLog:
     enabled: false
-    minReplicas: 3
-    maxReplicas: 12
-    targetCPUUtilizationPercentage: 65
-    scaleDownStabilizationSeconds: 300
-    scaleUpStabilizationSeconds: 30
 
-backendRegistry:
-  # Override app label for Redis ip_list sync (default: radius-proxy if stack enabled, else freeradius-backend)
-  podLabelApp: ""
-  sync:
-    enabled: false
-    schedule: "*/2 * * * *"
-    image:
-      repository: devopsartifact.jio.com/docker-virtual-all/bitnami/kubectl
-      tag: latest
-      pullPolicy: IfNotPresent
-    resources:
-      requests:
-        cpu: 50m
-        memory: 64Mi
-      limits:
-        cpu: 200m
-        memory: 128Mi
-
+# ============================================================
+# External Service (LoadBalancer / NodePort)
+# ============================================================
 service:
   apisixLb:
     enabled: true
-    # ClusterIP | NodePort | LoadBalancer — platform assigns external IP for LoadBalancer (MetalLB/cloud outside this chart)
+    # ClusterIP | NodePort | LoadBalancer
     type: LoadBalancer
     annotations: {}
     ipFamilies:

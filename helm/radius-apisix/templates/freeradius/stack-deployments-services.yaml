@@ -109,7 +109,9 @@ spec:
           readOnly: true
       - command:
         - freeradius
-        - -X
+        - -f
+        - -l
+        - stdout
         image: devopsartifact.jio.com/docker-virtual-all/freeradius/freeradius-server:latest
         imagePullPolicy: Always
         name: freeradius
@@ -269,7 +271,9 @@ spec:
           readOnly: true
       - command:
         - freeradius
-        - -X
+        - -f
+        - -l
+        - stdout
         image: devopsartifact.jio.com/docker-virtual-all/freeradius/freeradius-server:latest
         imagePullPolicy: Always
         name: freeradius
@@ -499,7 +503,9 @@ spec:
           readOnly: true
       - command:
         - freeradius
-        - -X
+        - -f
+        - -l
+        - stdout
         image: devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/aaa/freeradius/freeradius-server:latest
         imagePullPolicy: Always
         name: freeradius
@@ -706,6 +712,7 @@ spec:
     app: radius-proxy
   sessionAffinity: None
   type: NodePort
+---
 apiVersion: v1
 kind: Service
 metadata:

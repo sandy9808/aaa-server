@@ -27,20 +27,20 @@ data:
       stream:
         proxy_responses: 1
         proxy_timeout: 30s
+        {{- if .Values.apisix.accessLog.enabled }}
         enable_access_log: true
         access_log: /dev/stdout
         access_log_format: |
           [$time_local] | Client: $remote_addr:$remote_port | Upstream: $upstream_addr | Status: $status | Session: $session_time sec
         access_log_format_escape: default
+        {{- else }}
+        enable_access_log: false
+        {{- end }}
         lua_shared_dict:
           etcd-cluster-health-check-stream: 10m
           lrucache-lock-stream: 10m
-          plugin-limit-conn-stream: 10m
           worker-events-stream: 10m
           tars-stream: 1m
-          stream_shm: 512m
       error_log_level: warn
       error_log: /dev/stderr
-    stream_plugins:
-      - radius-lb
 {{- end }}

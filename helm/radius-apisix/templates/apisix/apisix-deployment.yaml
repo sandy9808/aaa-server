@@ -27,11 +27,6 @@ spec:
         - name: apisix
           image: "{{ .Values.apisix.image.repository }}:{{ .Values.apisix.image.tag }}"
           imagePullPolicy: {{ .Values.apisix.image.pullPolicy }}
-          env:
-            - name: REDIS_HOST
-              value: {{ include "radius-apisix.redisHost" . | quote }}
-            - name: REDIS_PORT
-              value: "6379"
           ports:
             - containerPort: 1813
               protocol: UDP
@@ -48,9 +43,6 @@ spec:
             - name: apisix-route
               mountPath: /usr/local/apisix/conf/apisix.yaml
               subPath: apisix.yaml
-            - name: radius-lb-plugin
-              mountPath: /usr/local/apisix/apisix/stream/plugins/radius-lb.lua
-              subPath: radius-lb.lua
       volumes:
         - name: apisix-config
           configMap:
@@ -58,7 +50,4 @@ spec:
         - name: apisix-route
           configMap:
             name: apisix-route
-        - name: radius-lb-plugin
-          configMap:
-            name: radius-lb-plugin
 {{- end }}

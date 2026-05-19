@@ -13,13 +13,11 @@ data:
         -
           id: 1
           upstream_id: 1
-          plugins:
-           radius-lb:
     upstreams:
         -
           id: 1
           nodes:
-              "[::1]:1813": 1
+              "radius-proxy.{{ .Release.Namespace }}.svc.cluster.local:1813": 1
           type: roundrobin
     #END
 {{- end }}

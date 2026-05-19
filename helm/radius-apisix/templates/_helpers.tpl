@@ -10,10 +10,6 @@
 {{- end }}
 {{- end }}
 
-{{- define "radius-apisix.redisHost" -}}
-{{- printf "redis.%s.svc.cluster.local" .Release.Namespace }}
-{{- end }}
-
 {{- define "radius-apisix.imagePullSecrets" -}}
 {{- with .Values.global.imagePullSecrets }}
 {{- if gt (len .) 0 }}
