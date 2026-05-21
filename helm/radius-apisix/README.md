@@ -45,3 +45,60 @@ helm upgrade --install radius ./helm/radius-apisix -n freeradius \
 ## TLS
 
 `templates/freeradius/certs-secrets.yaml` embeds dev certificates from the export. Replace with your own Secret or `stringData` in production.
+
+---
+
+## Grafana Dashboard
+
+The chart ships a self-contained Grafana deployment with a pre-provisioned **RADIUS AAA - Full Operations Dashboard** that shows live data during TRex load runs.
+
+### Install with Prometheus URL
+
+> Grafana needs to reach your in-cluster Prometheus. Pass its service URL with `--set`:
+
+```bash
+# kube-prometheus-stack (most common)
+helm upgrade --install radius ./helm/radius-apisix -n freeradius \
+  --set serviceAccount.name=freeradius-sa \
+  --set grafana.prometheusUrl=http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+
+# Prometheus Operator default service name
+helm upgrade --install radius ./helm/radius-apisix -n freeradius \
+  --set serviceAccount.name=freeradius-sa \
+  --set grafana.prometheusUrl=http://prometheus-operated.freeradius.svc:9090
+
+# Plain Prometheus (no operator)
+helm upgrade --install radius ./helm/radius-apisix -n freeradius \
+  --set serviceAccount.name=freeradius-sa \
+  --set grafana.prometheusUrl=http://prometheus.freeradius.svc:9090
+```
+
+### Access Grafana
+
+```bash
+# Port-forward the Grafana pod to your laptop
+kubectl port-forward svc/radius-apisix-grafana -n freeradius 3000:3000
+
+# Open in browser
+open http://localhost:3000
+# Login: admin / admin  (change with --set grafana.adminPassword=<your-password>)
+```
+
+### Find your Prometheus service name
+
+If you are unsure which service name to use:
+
+```bash
+kubectl get svc -A | grep -i prometheus
+```
+
+### Dashboard panels
+
+| Row | What you see during TRex load |
+|-----|-------------------------------|
+| **Traffic** | Auth+Acct TPS per realm, Accept/Reject ratio, p50/p95/p99 backend latency |
+| **Pod Health** | Running pod count, container restarts, per-container ready state table |
+| **CPU** | Per-container CPU cores for `radius-proxy`, `ola-electric-data`, `ather-motors-data`, `apisix-radius-lb` |
+| **Memory** | Working-set bytes per container for all four deployments |
+| **Network** | Rx/Tx bytes per second per pod (inbound TRex load → outbound responses) |
+| **FreeRADIUS** | TLS handshake errors, backend connection pool fill, request drop/overflow rate |

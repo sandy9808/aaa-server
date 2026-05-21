@@ -71,6 +71,9 @@ grafana:
   adminPassword: admin
   service:
     type: ClusterIP
+  # URL of the Prometheus service visible inside the cluster.
+  # Override with --set grafana.prometheusUrl=http://<svc>.<ns>.svc:9090
+  prometheusUrl: "http://prometheus-operated:9090"
   dashboards:
     enabled: true
     # Namespace where grafana is deployed (default: same as chart)

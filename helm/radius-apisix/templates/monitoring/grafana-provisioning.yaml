@@ -19,7 +19,7 @@ data:
         type: prometheus
         uid: prometheus
         access: proxy
-        url: http://prometheus-operated:9090
+        url: {{ .Values.grafana.prometheusUrl }}
         isDefault: true
         editable: true
 

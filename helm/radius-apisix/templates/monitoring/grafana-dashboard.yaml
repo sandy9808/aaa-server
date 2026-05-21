@@ -2,6 +2,7 @@
 {{- $ns := .Values.grafana.dashboards.namespace | default .Release.Namespace }}
 {{- $labelKey := .Values.grafana.dashboards.labelKey }}
 {{- $labelValue := .Values.grafana.dashboards.labelValue }}
+{{- $rns := .Release.Namespace }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -25,17 +26,16 @@ data:
         }
       ],
       "__requires": [
-        { "type": "grafana", "id": "grafana", "name": "Grafana", "version": "8.5.0" },
+        { "type": "grafana",    "id": "grafana",    "name": "Grafana",    "version": "8.5.0" },
         { "type": "datasource", "id": "prometheus", "name": "Prometheus", "version": "1.0.0" },
-        { "type": "panel", "id": "stat", "name": "Stat", "version": "" },
-        { "type": "panel", "id": "timeseries", "name": "Time series", "version": "" },
-        { "type": "panel", "id": "bargauge", "name": "Bar gauge", "version": "" },
-        { "type": "panel", "id": "gauge", "name": "Gauge", "version": "" },
-        { "type": "panel", "id": "table", "name": "Table", "version": "" }
+        { "type": "panel", "id": "stat",       "name": "Stat",       "version": "" },
+        { "type": "panel", "id": "timeseries", "name": "Time series","version": "" },
+        { "type": "panel", "id": "bargauge",   "name": "Bar gauge",  "version": "" },
+        { "type": "panel", "id": "table",      "name": "Table",      "version": "" }
       ],
       "title": "RADIUS AAA - Full Operations Dashboard",
-      "uid": "radius-aaa-operations",
-      "tags": ["radius", "aaa", "freeradius", "apisix", "trex", "k8s"],
+      "uid":   "radius-aaa-operations",
+      "tags":  ["radius","aaa","freeradius","apisix","trex","k8s"],
       "timezone": "utc",
       "editable": true,
       "refresh": "10s",
@@ -44,465 +44,248 @@ data:
       "templating": {
         "list": [
           {
-            "name": "namespace",
-            "type": "constant",
-            "value": "{{ .Release.Namespace }}",
-            "hide": 2
-          },
-          {
-            "name": "realm",
+            "name":  "realm",
             "label": "Realm",
-            "type": "query",
+            "type":  "query",
             "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-            "query": "label_values(freeradius_auth_requests_total, called_station_id)",
-            "refresh": 1,
+            "query":      "label_values(freeradius_auth_requests_total, called_station_id)",
+            "refresh":    1,
             "includeAll": true,
-            "multi": true,
-            "allValue": ".*"
-          },
-          {
-            "name": "deployment",
-            "label": "Deployment",
-            "type": "query",
-            "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-            "query": "label_values(kube_pod_info{namespace=\"{{ .Release.Namespace }}\", pod=~\"(radius-proxy|ola-electric-data|ather-motors-data|apisix-radius-lb).*\"}, pod)",
-            "refresh": 1,
-            "includeAll": true,
-            "multi": true,
-            "allValue": ".*"
+            "multi":      true,
+            "allValue":   ".*"
           }
         ]
       },
       "panels": [
 
-        {
-          "id": 100,
-          "title": "▶  TRAFFIC — Auth & Accounting",
-          "type": "row",
-          "collapsed": false,
-          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 }
-        },
+        { "id": 100, "title": "\u25b6  TRAFFIC", "type": "row", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 } },
 
         {
-          "id": 1,
-          "title": "Auth + Acct Requests per Second",
+          "id": 1, "title": "Auth + Acct TPS by Realm",
           "type": "timeseries",
           "gridPos": { "h": 8, "w": 12, "x": 0, "y": 1 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "fieldConfig": {
             "defaults": {
-              "unit": "reqps",
-              "min": 0,
-              "thresholds": { "mode": "absolute", "steps": [ { "color": "green" }, { "color": "orange", "value": 170 }, { "color": "red", "value": 200 } ] },
-              "custom": { "stacking": { "mode": "normal" }, "fillOpacity": 40 }
-            },
-            "overrides": [
-              { "matcher": { "id": "byRegexp", "options": "/acct.*/" }, "properties": [ { "id": "custom.stacking", "value": { "mode": "normal", "group": "acct" } } ] }
-            ]
+              "unit": "reqps", "min": 0,
+              "thresholds": { "mode": "absolute", "steps": [{ "color": "green" }, { "color": "orange", "value": 170 }, { "color": "red", "value": 200 }] },
+              "custom": { "fillOpacity": 40 }
+            }
           },
           "options": { "legend": { "displayMode": "table", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
           "targets": [
-            {
-              "expr": "sum(rate(freeradius_auth_requests_total{component=\"radius-proxy\", called_station_id=~\"$realm\"}[$__rate_interval])) by (called_station_id)",
-              "legendFormat": "auth-{{"{{" }}called_station_id{{"}}"}}\",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            },
-            {
-              "expr": "sum(rate(freeradius_acct_requests_total{component=\"radius-proxy\", called_station_id=~\"$realm\"}[$__rate_interval])) by (called_station_id)",
-              "legendFormat": "acct-{{"{{" }}called_station_id{{"}}"}}\",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ],
-          "description": "Live auth+acct TPS from the proxy, broken down by realm (Called-Station-Id). Orange=170 TPS/pod capacity."
+            { "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "sum(rate(freeradius_auth_requests_total{component=\"radius-proxy\",called_station_id=~\"$realm\"}[$__rate_interval])) by (called_station_id)", "legendFormat": "auth-{{`{{called_station_id}}`}}" },
+            { "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "sum(rate(freeradius_acct_requests_total{component=\"radius-proxy\",called_station_id=~\"$realm\"}[$__rate_interval])) by (called_station_id)", "legendFormat": "acct-{{`{{called_station_id}}`}}" }
+          ]
         },
 
         {
-          "id": 2,
-          "title": "Auth Accept / Reject Ratio",
+          "id": 2, "title": "Auth Accept / Reject Ratio",
           "type": "timeseries",
           "gridPos": { "h": 8, "w": 6, "x": 12, "y": 1 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit",
-              "min": 0,
-              "max": 1,
-              "thresholds": { "mode": "absolute", "steps": [ { "color": "green" }, { "color": "orange", "value": 0.9 }, { "color": "red", "value": 0.95 } ] }
-            }
-          },
+          "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "thresholds": { "mode": "absolute", "steps": [{ "color": "green" }, { "color": "orange", "value": 0.9 }, { "color": "red", "value": 0.95 }] } } },
           "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
           "targets": [
-            {
-              "expr": "sum(rate(freeradius_auth_accepted_total{component=\"radius-proxy\", called_station_id=~\"$realm\"}[$__rate_interval])) / clamp_min(sum(rate(freeradius_auth_accepted_total{component=\"radius-proxy\", called_station_id=~\"$realm\"}[$__rate_interval])) + sum(rate(freeradius_auth_rejected_total{component=\"radius-proxy\", called_station_id=~\"$realm\"}[$__rate_interval])), 1)",
-              "legendFormat": "Accept ratio",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ],
-          "description": "Ratio of accepted to total auth responses."
+            { "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "sum(rate(freeradius_auth_accepted_total{component=\"radius-proxy\"}[$__rate_interval])) / clamp_min(sum(rate(freeradius_auth_requests_total{component=\"radius-proxy\"}[$__rate_interval])), 1)", "legendFormat": "Accept ratio" }
+          ]
         },
 
         {
-          "id": 3,
-          "title": "Proxy → Backend Latency (p50/p95/p99)",
+          "id": 3, "title": "Proxy \u2192 Backend Latency p50/p95/p99",
           "type": "timeseries",
           "gridPos": { "h": 8, "w": 6, "x": 18, "y": 1 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "min": 0,
-              "thresholds": { "mode": "absolute", "steps": [ { "color": "green" }, { "color": "orange", "value": 0.05 }, { "color": "red", "value": 0.1 } ] }
-            }
-          },
+          "fieldConfig": { "defaults": { "unit": "s", "min": 0, "thresholds": { "mode": "absolute", "steps": [{ "color": "green" }, { "color": "orange", "value": 0.05 }, { "color": "red", "value": 0.1 }] } } },
           "options": { "legend": { "displayMode": "table", "placement": "bottom" } },
           "targets": [
-            { "expr": "histogram_quantile(0.50, sum(rate(freeradius_proxy_request_duration_seconds_bucket{component=\"radius-proxy\"}[$__rate_interval])) by (le, backend))", "legendFormat": "p50-{{"{{" }}backend{{"}}"}}\", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } },
-            { "expr": "histogram_quantile(0.95, sum(rate(freeradius_proxy_request_duration_seconds_bucket{component=\"radius-proxy\"}[$__rate_interval])) by (le, backend))", "legendFormat": "p95-{{"{{" }}backend{{"}}"}}\", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } },
-            { "expr": "histogram_quantile(0.99, sum(rate(freeradius_proxy_request_duration_seconds_bucket{component=\"radius-proxy\"}[$__rate_interval])) by (le, backend))", "legendFormat": "p99-{{"{{" }}backend{{"}}"}}\", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } }
-          ],
-          "description": "Round-trip latency from proxy to backend over RadSec/stunnel."
+            { "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "histogram_quantile(0.50,sum(rate(freeradius_proxy_request_duration_seconds_bucket{component=\"radius-proxy\"}[$__rate_interval])) by (le,backend))", "legendFormat": "p50-{{`{{backend}}`}}" },
+            { "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "histogram_quantile(0.95,sum(rate(freeradius_proxy_request_duration_seconds_bucket{component=\"radius-proxy\"}[$__rate_interval])) by (le,backend))", "legendFormat": "p95-{{`{{backend}}`}}" },
+            { "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "histogram_quantile(0.99,sum(rate(freeradius_proxy_request_duration_seconds_bucket{component=\"radius-proxy\"}[$__rate_interval])) by (le,backend))", "legendFormat": "p99-{{`{{backend}}`}}" }
+          ]
         },
 
-        {
-          "id": 200,
-          "title": "▶  KUBERNETES — Pod & Container Health",
-          "type": "row",
-          "collapsed": false,
-          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 9 }
-        },
+        { "id": 200, "title": "\u25b6  POD HEALTH", "type": "row", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 9 } },
 
         {
-          "id": 10,
-          "title": "Pod Status (Running / Not-Running)",
+          "id": 10, "title": "Running Pods",
           "type": "stat",
-          "gridPos": { "h": 4, "w": 6, "x": 0, "y": 10 },
+          "gridPos": { "h": 4, "w": 4, "x": 0, "y": 10 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "thresholds": { "mode": "absolute", "steps": [ { "color": "red" }, { "color": "green", "value": 1 } ] },
-              "mappings": []
-            }
-          },
-          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "orientation": "auto", "textMode": "auto" },
+          "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [{ "color": "red" }, { "color": "green", "value": 1 }] } } },
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "textMode": "auto" },
           "targets": [
-            {
-              "expr": "count(kube_pod_status_phase{namespace=\"{{ .Release.Namespace }}\", pod=~\"(radius-proxy|ola-electric-data|ather-motors-data|apisix-radius-lb).*\", phase=\"Running\"})",
-              "legendFormat": "Running",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ],
-          "description": "Count of RADIUS stack pods currently in Running phase."
+            { "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "count(kube_pod_status_phase{namespace=\"{{ $rns }}\",pod=~\"(radius-proxy|ola-electric-data|ather-motors-data|apisix-radius-lb).*\",phase=\"Running\"})", "legendFormat": "Running" }
+          ]
         },
 
         {
-          "id": 11,
-          "title": "Container Restarts",
+          "id": 11, "title": "Container Restarts",
           "type": "stat",
-          "gridPos": { "h": 4, "w": 6, "x": 6, "y": 10 },
+          "gridPos": { "h": 4, "w": 4, "x": 4, "y": 10 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "thresholds": { "mode": "absolute", "steps": [ { "color": "green" }, { "color": "orange", "value": 1 }, { "color": "red", "value": 5 } ] }
-            }
-          },
-          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "orientation": "auto", "textMode": "auto" },
+          "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [{ "color": "green" }, { "color": "orange", "value": 1 }, { "color": "red", "value": 5 }] } } },
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "textMode": "auto" },
           "targets": [
-            {
-              "expr": "sum(kube_pod_container_status_restarts_total{namespace=\"{{ .Release.Namespace }}\", pod=~\"(radius-proxy|ola-electric-data|ather-motors-data|apisix-radius-lb).*\"}) by (pod, container)",
-              "legendFormat": "{{"{{" }}pod{{"}}"}}/{{"{{" }}container{{"}}"}}",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ],
-          "description": "Total container restarts since pod creation. Any non-zero is worth investigating during load."
+            { "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "sum(kube_pod_container_status_restarts_total{namespace=\"{{ $rns }}\",pod=~\"(radius-proxy|ola-electric-data|ather-motors-data|apisix-radius-lb).*\"})", "legendFormat": "Total restarts" }
+          ]
         },
 
         {
-          "id": 12,
-          "title": "Container Ready Status",
+          "id": 12, "title": "Container Ready State",
           "type": "table",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 10 },
+          "gridPos": { "h": 8, "w": 16, "x": 8, "y": 10 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "fieldConfig": {
             "defaults": { "unit": "short" },
             "overrides": [
-              { "matcher": { "id": "byName", "options": "Value" }, "properties": [ { "id": "custom.displayMode", "value": "color-background" }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "red" }, { "color": "green", "value": 1 } ] } }, { "id": "mappings", "value": [ { "type": "value", "options": { "0": { "text": "Not Ready", "color": "red" }, "1": { "text": "Ready", "color": "green" } } } ] } ] }
+              {
+                "matcher": { "id": "byName", "options": "Value" },
+                "properties": [
+                  { "id": "custom.displayMode", "value": "color-background" },
+                  { "id": "thresholds", "value": { "mode": "absolute", "steps": [{ "color": "red" }, { "color": "green", "value": 1 }] } },
+                  { "id": "mappings", "value": [{ "type": "value", "options": { "0": { "text": "Not Ready" }, "1": { "text": "Ready" } } }] }
+                ]
+              }
             ]
           },
           "options": { "sortBy": [{ "displayName": "pod", "desc": false }] },
           "targets": [
-            {
-              "expr": "kube_pod_container_status_ready{namespace=\"{{ .Release.Namespace }}\", pod=~\"(radius-proxy|ola-electric-data|ather-motors-data|apisix-radius-lb).*\"}",
-              "legendFormat": "{{"{{" }}pod{{"}}"}}/{{"{{" }}container{{"}}"}}",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-              "instant": true,
-              "format": "table"
-            }
-          ],
-          "description": "Live ready state for every container across all RADIUS deployments."
+            { "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "kube_pod_container_status_ready{namespace=\"{{ $rns }}\",pod=~\"(radius-proxy|ola-electric-data|ather-motors-data|apisix-radius-lb).*\"}", "legendFormat": "{{`{{pod}}`}}/{{`{{container}}`}}", "instant": true, "format": "table" }
+          ]
         },
 
-        {
-          "id": 300,
-          "title": "▶  KUBERNETES — CPU & Memory per Deployment",
-          "type": "row",
-          "collapsed": false,
-          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 18 }
-        },
+        { "id": 300, "title": "\u25b6  CPU per Deployment", "type": "row", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 18 } },
 
         {
-          "id": 20,
-          "title": "CPU Usage — radius-proxy",
-          "type": "timeseries",
-          "gridPos": { "h": 7, "w": 6, "x": 0, "y": 19 },
+          "id": 20, "title": "CPU — radius-proxy (all containers)",
+          "type": "timeseries", "gridPos": { "h": 7, "w": 6, "x": 0, "y": 19 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "fieldConfig": { "defaults": { "unit": "cores", "min": 0, "custom": { "fillOpacity": 30 } } },
           "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
-          "targets": [
-            {
-              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"{{ .Release.Namespace }}\", pod=~\"radius-proxy.*\", container!=\"\", container!=\"POD\"}[$__rate_interval])) by (container)",
-              "legendFormat": "{{"{{" }}container{{"}}"}}",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ]
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"{{ $rns }}\",pod=~\"radius-proxy.*\",container!=\"\",container!=\"POD\"}[$__rate_interval])) by (container)", "legendFormat": "{{`{{container}}`}}" }]
         },
-
         {
-          "id": 21,
-          "title": "CPU Usage — ola-electric-data",
-          "type": "timeseries",
-          "gridPos": { "h": 7, "w": 6, "x": 6, "y": 19 },
+          "id": 21, "title": "CPU — ola-electric-data (all containers)",
+          "type": "timeseries", "gridPos": { "h": 7, "w": 6, "x": 6, "y": 19 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "fieldConfig": { "defaults": { "unit": "cores", "min": 0, "custom": { "fillOpacity": 30 } } },
           "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
-          "targets": [
-            {
-              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"{{ .Release.Namespace }}\", pod=~\"ola-electric-data.*\", container!=\"\", container!=\"POD\"}[$__rate_interval])) by (container)",
-              "legendFormat": "{{"{{" }}container{{"}}"}}",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ]
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"{{ $rns }}\",pod=~\"ola-electric-data.*\",container!=\"\",container!=\"POD\"}[$__rate_interval])) by (container)", "legendFormat": "{{`{{container}}`}}" }]
         },
-
         {
-          "id": 22,
-          "title": "CPU Usage — ather-motors-data",
-          "type": "timeseries",
-          "gridPos": { "h": 7, "w": 6, "x": 12, "y": 19 },
+          "id": 22, "title": "CPU — ather-motors-data (all containers)",
+          "type": "timeseries", "gridPos": { "h": 7, "w": 6, "x": 12, "y": 19 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "fieldConfig": { "defaults": { "unit": "cores", "min": 0, "custom": { "fillOpacity": 30 } } },
           "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
-          "targets": [
-            {
-              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"{{ .Release.Namespace }}\", pod=~\"ather-motors-data.*\", container!=\"\", container!=\"POD\"}[$__rate_interval])) by (container)",
-              "legendFormat": "{{"{{" }}container{{"}}"}}",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ]
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"{{ $rns }}\",pod=~\"ather-motors-data.*\",container!=\"\",container!=\"POD\"}[$__rate_interval])) by (container)", "legendFormat": "{{`{{container}}`}}" }]
         },
-
         {
-          "id": 23,
-          "title": "CPU Usage — apisix-radius-lb",
-          "type": "timeseries",
-          "gridPos": { "h": 7, "w": 6, "x": 18, "y": 19 },
+          "id": 23, "title": "CPU — apisix-radius-lb",
+          "type": "timeseries", "gridPos": { "h": 7, "w": 6, "x": 18, "y": 19 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "fieldConfig": { "defaults": { "unit": "cores", "min": 0, "custom": { "fillOpacity": 30 } } },
           "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
-          "targets": [
-            {
-              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"{{ .Release.Namespace }}\", pod=~\"apisix-radius-lb.*\", container!=\"\", container!=\"POD\"}[$__rate_interval])) by (container)",
-              "legendFormat": "{{"{{" }}container{{"}}"}}",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ]
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"{{ $rns }}\",pod=~\"apisix-radius-lb.*\",container!=\"\",container!=\"POD\"}[$__rate_interval])) by (container)", "legendFormat": "{{`{{container}}`}}" }]
         },
 
+        { "id": 400, "title": "\u25b6  MEMORY per Deployment", "type": "row", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 26 } },
+
         {
-          "id": 30,
-          "title": "Memory Usage — radius-proxy",
-          "type": "timeseries",
-          "gridPos": { "h": 7, "w": 6, "x": 0, "y": 26 },
+          "id": 30, "title": "Memory — radius-proxy",
+          "type": "timeseries", "gridPos": { "h": 7, "w": 6, "x": 0, "y": 27 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "fieldConfig": { "defaults": { "unit": "bytes", "min": 0, "custom": { "fillOpacity": 30 } } },
           "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
-          "targets": [
-            {
-              "expr": "container_memory_working_set_bytes{namespace=\"{{ .Release.Namespace }}\", pod=~\"radius-proxy.*\", container!=\"\", container!=\"POD\"}",
-              "legendFormat": "{{"{{" }}container{{"}}"}}",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ]
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "container_memory_working_set_bytes{namespace=\"{{ $rns }}\",pod=~\"radius-proxy.*\",container!=\"\",container!=\"POD\"}", "legendFormat": "{{`{{container}}`}}" }]
         },
-
         {
-          "id": 31,
-          "title": "Memory Usage — ola-electric-data",
-          "type": "timeseries",
-          "gridPos": { "h": 7, "w": 6, "x": 6, "y": 26 },
+          "id": 31, "title": "Memory — ola-electric-data",
+          "type": "timeseries", "gridPos": { "h": 7, "w": 6, "x": 6, "y": 27 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "fieldConfig": { "defaults": { "unit": "bytes", "min": 0, "custom": { "fillOpacity": 30 } } },
           "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
-          "targets": [
-            {
-              "expr": "container_memory_working_set_bytes{namespace=\"{{ .Release.Namespace }}\", pod=~\"ola-electric-data.*\", container!=\"\", container!=\"POD\"}",
-              "legendFormat": "{{"{{" }}container{{"}}"}}",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ]
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "container_memory_working_set_bytes{namespace=\"{{ $rns }}\",pod=~\"ola-electric-data.*\",container!=\"\",container!=\"POD\"}", "legendFormat": "{{`{{container}}`}}" }]
         },
-
         {
-          "id": 32,
-          "title": "Memory Usage — ather-motors-data",
-          "type": "timeseries",
-          "gridPos": { "h": 7, "w": 6, "x": 12, "y": 26 },
+          "id": 32, "title": "Memory — ather-motors-data",
+          "type": "timeseries", "gridPos": { "h": 7, "w": 6, "x": 12, "y": 27 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "fieldConfig": { "defaults": { "unit": "bytes", "min": 0, "custom": { "fillOpacity": 30 } } },
           "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
-          "targets": [
-            {
-              "expr": "container_memory_working_set_bytes{namespace=\"{{ .Release.Namespace }}\", pod=~\"ather-motors-data.*\", container!=\"\", container!=\"POD\"}",
-              "legendFormat": "{{"{{" }}container{{"}}"}}",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ]
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "container_memory_working_set_bytes{namespace=\"{{ $rns }}\",pod=~\"ather-motors-data.*\",container!=\"\",container!=\"POD\"}", "legendFormat": "{{`{{container}}`}}" }]
         },
-
         {
-          "id": 33,
-          "title": "Memory Usage — apisix-radius-lb",
-          "type": "timeseries",
-          "gridPos": { "h": 7, "w": 6, "x": 18, "y": 26 },
+          "id": 33, "title": "Memory — apisix-radius-lb",
+          "type": "timeseries", "gridPos": { "h": 7, "w": 6, "x": 18, "y": 27 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "fieldConfig": { "defaults": { "unit": "bytes", "min": 0, "custom": { "fillOpacity": 30 } } },
           "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
-          "targets": [
-            {
-              "expr": "container_memory_working_set_bytes{namespace=\"{{ .Release.Namespace }}\", pod=~\"apisix-radius-lb.*\", container!=\"\", container!=\"POD\"}",
-              "legendFormat": "{{"{{" }}container{{"}}"}}",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ]
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "container_memory_working_set_bytes{namespace=\"{{ $rns }}\",pod=~\"apisix-radius-lb.*\",container!=\"\",container!=\"POD\"}", "legendFormat": "{{`{{container}}`}}" }]
         },
 
-        {
-          "id": 400,
-          "title": "▶  NETWORK — Throughput per Pod",
-          "type": "row",
-          "collapsed": false,
-          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 33 }
-        },
+        { "id": 500, "title": "\u25b6  NETWORK Throughput", "type": "row", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 34 } },
 
         {
-          "id": 40,
-          "title": "Network Receive Bytes/s",
-          "type": "timeseries",
-          "gridPos": { "h": 7, "w": 12, "x": 0, "y": 34 },
+          "id": 40, "title": "Network Rx Bytes/s (inbound from TRex)",
+          "type": "timeseries", "gridPos": { "h": 7, "w": 12, "x": 0, "y": 35 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "fieldConfig": { "defaults": { "unit": "Bps", "min": 0, "custom": { "fillOpacity": 20 } } },
           "options": { "legend": { "displayMode": "table", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
           "targets": [
-            {
-              "expr": "sum(rate(container_network_receive_bytes_total{namespace=\"{{ .Release.Namespace }}\", pod=~\"(radius-proxy|ola-electric-data|ather-motors-data|apisix-radius-lb).*\"}[$__rate_interval])) by (pod)",
-              "legendFormat": "rx-{{"{{" }}pod{{"}}"}}",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ],
-          "description": "Network bytes received per pod — measures inbound RADIUS UDP load from TRex."
+            { "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "sum(rate(container_network_receive_bytes_total{namespace=\"{{ $rns }}\",pod=~\"(radius-proxy|ola-electric-data|ather-motors-data|apisix-radius-lb).*\"}[$__rate_interval])) by (pod)", "legendFormat": "rx-{{`{{pod}}`}}" }
+          ]
         },
-
         {
-          "id": 41,
-          "title": "Network Transmit Bytes/s",
-          "type": "timeseries",
-          "gridPos": { "h": 7, "w": 12, "x": 12, "y": 34 },
+          "id": 41, "title": "Network Tx Bytes/s (response to TRex)",
+          "type": "timeseries", "gridPos": { "h": 7, "w": 12, "x": 12, "y": 35 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "fieldConfig": { "defaults": { "unit": "Bps", "min": 0, "custom": { "fillOpacity": 20 } } },
           "options": { "legend": { "displayMode": "table", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
           "targets": [
-            {
-              "expr": "sum(rate(container_network_transmit_bytes_total{namespace=\"{{ .Release.Namespace }}\", pod=~\"(radius-proxy|ola-electric-data|ather-motors-data|apisix-radius-lb).*\"}[$__rate_interval])) by (pod)",
-              "legendFormat": "tx-{{"{{" }}pod{{"}}"}}",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ],
-          "description": "Network bytes transmitted per pod — measures outbound responses back to TRex."
+            { "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "sum(rate(container_network_transmit_bytes_total{namespace=\"{{ $rns }}\",pod=~\"(radius-proxy|ola-electric-data|ather-motors-data|apisix-radius-lb).*\"}[$__rate_interval])) by (pod)", "legendFormat": "tx-{{`{{pod}}`}}" }
+          ]
         },
 
-        {
-          "id": 500,
-          "title": "▶  FREERADIUS — Errors & Backend Pool",
-          "type": "row",
-          "collapsed": false,
-          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 41 }
-        },
+        { "id": 600, "title": "\u25b6  FREERADIUS Errors & Pool", "type": "row", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 42 } },
 
         {
-          "id": 4,
-          "title": "TLS Handshake Errors",
-          "type": "timeseries",
-          "gridPos": { "h": 7, "w": 6, "x": 0, "y": 42 },
+          "id": 50, "title": "TLS Handshake Errors",
+          "type": "timeseries", "gridPos": { "h": 7, "w": 8, "x": 0, "y": 43 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "fieldConfig": { "defaults": { "unit": "cps", "min": 0, "custom": { "fillOpacity": 60 } } },
           "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
           "targets": [
-            {
-              "expr": "rate(freeradius_tls_handshake_errors_total{component=~\"radius-proxy|ola-electric-data|ather-motors-data\"}[$__rate_interval])",
-              "legendFormat": "{{"{{" }}component{{"}}"}}",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ],
-          "description": "TLS handshake failures. Non-zero = cert issue or mTLS misconfiguration."
+            { "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "rate(freeradius_tls_handshake_errors_total{component=~\"radius-proxy|ola-electric-data|ather-motors-data\"}[$__rate_interval])", "legendFormat": "{{`{{component}}`}}" }
+          ]
         },
-
         {
-          "id": 5,
-          "title": "Backend Connection Pool",
-          "type": "bargauge",
-          "gridPos": { "h": 7, "w": 6, "x": 6, "y": 42 },
+          "id": 51, "title": "Backend Connection Pool",
+          "type": "bargauge", "gridPos": { "h": 7, "w": 8, "x": 8, "y": 43 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
-              "min": 0,
-              "thresholds": { "mode": "absolute", "steps": [ { "color": "red" }, { "color": "orange", "value": 1 }, { "color": "green", "value": 8 } ] },
+              "unit": "short", "min": 0,
+              "thresholds": { "mode": "absolute", "steps": [{ "color": "red" }, { "color": "orange", "value": 1 }, { "color": "green", "value": 8 }] },
               "custom": { "displayMode": "basic" }
             }
           },
           "options": { "orientation": "horizontal", "showUnfilled": true },
           "targets": [
-            {
-              "expr": "freeradius_home_server_connections{component=\"radius-proxy\"}",
-              "legendFormat": "{{"{{" }}home_server{{"}}"}}",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ],
-          "description": "Active connections per home_server. Each pool should have 16."
+            { "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "freeradius_home_server_connections{component=\"radius-proxy\"}", "legendFormat": "{{`{{home_server}}`}}" }
+          ]
         },
-
         {
-          "id": 9,
-          "title": "Request Drop / Queue Overflow",
-          "type": "timeseries",
-          "gridPos": { "h": 7, "w": 12, "x": 12, "y": 42 },
+          "id": 52, "title": "Request Drop / Queue Overflow",
+          "type": "timeseries", "gridPos": { "h": 7, "w": 8, "x": 16, "y": 43 },
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "fieldConfig": { "defaults": { "unit": "cps", "min": 0, "custom": { "fillOpacity": 50, "lineWidth": 1 } } },
+          "fieldConfig": { "defaults": { "unit": "cps", "min": 0, "custom": { "fillOpacity": 50 } } },
           "options": { "legend": { "displayMode": "table", "placement": "bottom" } },
           "targets": [
-            {
-              "expr": "rate(freeradius_queue_overflow_total{component=\"radius-proxy\"}[$__rate_interval])",
-              "legendFormat": "queue-overflow",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            },
-            {
-              "expr": "rate(freeradius_proxy_dropped_requests_total{component=\"radius-proxy\"}[$__rate_interval])",
-              "legendFormat": "dropped",
-              "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
-            }
-          ],
-          "description": "Requests dropped due to queue overflow or proxy timeout. Any non-zero = capacity exhausted."
+            { "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "rate(freeradius_queue_overflow_total{component=\"radius-proxy\"}[$__rate_interval])",          "legendFormat": "queue-overflow" },
+            { "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }, "expr": "rate(freeradius_proxy_dropped_requests_total{component=\"radius-proxy\"}[$__rate_interval])", "legendFormat": "dropped" }
+          ]
         }
 
       ]
