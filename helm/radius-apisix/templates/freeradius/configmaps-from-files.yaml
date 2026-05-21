@@ -6,9 +6,8 @@ metadata:
   name: disable-files
   namespace: {{ .Release.Namespace }}
 data:
-  eap: |
-
-  inner-tunnel: |
+  eap: ""
+  inner-tunnel: ""
 
 ---
 apiVersion: v1
@@ -18,9 +17,8 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   stunnel-et1.conf: |
-
     foreground = yes
-    debug = 0
+    debug = 7
     pid = /tmp/stunnel-et1.pid
 
     [radsec-et1]
@@ -33,9 +31,8 @@ data:
     verify  = 2
 
   stunnel-et2.conf: |
-
     foreground = yes
-    debug = 0
+    debug = 7
     pid = /tmp/stunnel-et2.pid
 
     [radsec-et2]
@@ -48,9 +45,8 @@ data:
     verify  = 2
 
   stunnel-et3.conf: |
-
     foreground = yes
-    debug = 0
+    debug = 7
     pid = /tmp/stunnel-et3.pid
 
     [radsec-et1]
@@ -63,9 +59,8 @@ data:
     verify  = 2
 
   stunnel-et4.conf: |
-
     foreground = yes
-    debug = 0
+    debug = 7
     pid = /tmp/stunnel-et4.pid
 
     [radsec-et2]
@@ -85,12 +80,10 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   clients.conf: |
-
     client all {
         ipv6addr = ::/0
         secret = testing123
-    }    
-
+    }
   radiusd.conf: |
     prefix = /usr
     exec_prefix = /usr
@@ -124,7 +117,7 @@ data:
 
     log {
         destination = stdout
-        colourise = no
+        colourise = yes
         stripped_names = no
         auth = yes
         auth_badpass = yes
@@ -154,7 +147,6 @@ data:
     }
 
     $INCLUDE ${confdir}/sites-enabled/
-
   default: |
     server default {
         listen {
@@ -172,12 +164,14 @@ data:
           acct_unique
           suffix
           files
+          detail
+
 
           update request {
               User-Name             := "xxx"
-              NAS-IPv6-Address      := "::"
+              NAS-IPv6-Address      := "::0"
               Framed-IP-Address     := "0.0.0.0"
-              Message-Authenticator := 0x00
+             
           }
           # Route based on Called-Station-Id
           if (&Called-Station-Id == "OLA.Electric") {
@@ -190,11 +184,11 @@ data:
                   Proxy-To-Realm := "ENTERPRISE2"
               }
           }
-          else {
-              update control {
-                  Proxy-To-Realm := "ENTERPRISE1"
-              }
-          }
+          # else {
+          #     update control {
+          #         Proxy-To-Realm := "ENTERPRISE1"
+          #     }
+          # }
         }
 
         accounting {
@@ -276,95 +270,41 @@ data:
           }
       }
     }
-
   proxy.conf: |
-
     proxy server {
         default_fallback = no
     }
 
     home_server enterprise1_auth_hs {
         type            = auth
-        ipv6addr        = radius-et1.{{ .Release.Namespace }}.svc.cluster.local
-        port            = 2083
-        proto           = tcp
-        secret          = radsec
-        response_window = 60
-        status_check    = none
-        tls {
-            private_key_file    = /etc/freeradius/radsec-certs/proxy.key
-            certificate_file    = /etc/freeradius/radsec-certs/proxy.pem
-            ca_file             = /etc/freeradius/radsec-certs/ca.pem
-        }
-        limit {
-            max_connections = 16
-            max_requests    = 0
-            lifetime        = 0
-            idle_timeout    = 0
-        }
+        ipv6addr        = ::1
+        port            = 11812
+        secret          = testing123
+        response_window = 20
     }
 
     home_server enterprise1_acct_hs {
         type            = acct
-        ipv6addr        = radius-et1.{{ .Release.Namespace }}.svc.cluster.local
-        port            = 2084
-        proto           = tcp
-        secret          = radsec
-        response_window = 60
-        status_check    = none
-        tls {
-            private_key_file    = /etc/freeradius/radsec-certs/proxy.key
-            certificate_file    = /etc/freeradius/radsec-certs/proxy.pem
-            ca_file             = /etc/freeradius/radsec-certs/ca.pem
-        }
-        limit {
-            max_connections = 16
-            max_requests    = 0
-            lifetime        = 0
-            idle_timeout    = 0
-        }
+        ipv6addr        = ::1
+        port            = 11814
+        secret          = testing123
+        response_window = 20
     }
 
     home_server enterprise2_auth_hs {
         type            = auth
-        ipv6addr        = radius-et2.{{ .Release.Namespace }}.svc.cluster.local
-        port            = 2083
-        proto           = tcp
-        secret          = radsec
-        response_window = 60
-        status_check    = none
-        tls {
-            private_key_file    = /etc/freeradius/radsec-certs/proxy.key
-            certificate_file    = /etc/freeradius/radsec-certs/proxy.pem
-            ca_file             = /etc/freeradius/radsec-certs/ca.pem
-        }
-        limit {
-            max_connections = 16
-            max_requests    = 0
-            lifetime        = 0
-            idle_timeout    = 0
-        }
+        ipv6addr        = ::1
+        port            = 11813
+        secret          = testing123
+        response_window = 20
     }
 
     home_server enterprise2_acct_hs {
         type            = acct
-        ipv6addr        = radius-et2.{{ .Release.Namespace }}.svc.cluster.local
-        port            = 2084
-        proto           = tcp
-        secret          = radsec
-        response_window = 60
-        status_check    = none
-        tls {
-            private_key_file    = /etc/freeradius/radsec-certs/proxy.key
-            certificate_file    = /etc/freeradius/radsec-certs/proxy.pem
-            ca_file             = /etc/freeradius/radsec-certs/ca.pem
-        }
-        limit {
-            max_connections = 16
-            max_requests    = 0
-            lifetime        = 0
-            idle_timeout    = 0
-        }
+        ipv6addr        = ::1
+        port            = 11815
+        secret          = testing123
+        response_window = 20
     }
 
     home_server_pool enterprise1_auth_pool {
@@ -402,7 +342,6 @@ data:
     realm LOCAL {
     }
 
-
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -413,11 +352,9 @@ data:
   clients.conf: |
     client proxy_radius {
         ipv6addr  = ::/0
-        secret    = radsec
+        secret    = testing123
         shortname = proxy
-        proto     = *
-    }    
-
+    }
   default: |
     server default {
         listen {
@@ -429,42 +366,8 @@ data:
             type   = acct
             port   = 1813
             ipv6addr = ::
-        }
-        listen {
-            type     = auth
-            ipv6addr = ::
-            port     = 2083
-            proto    = tcp
-            tls {
-                private_key_file    = /etc/freeradius/radsec-certs/server.key
-                certificate_file    = /etc/freeradius/radsec-certs/server.pem
-                ca_file             = /etc/freeradius/radsec-certs/ca.pem
-                require_client_cert = no
-                check_cert_cn       = no
-            }
-            limit {
-                max_connections = 64
-                lifetime        = 0
-                idle_timeout    = 0
-            }
-        }
-        listen {
-            type     = acct
-            ipv6addr = ::
-            port     = 2084
-            proto    = tcp
-            tls {
-                private_key_file    = /etc/freeradius/radsec-certs/server.key
-                certificate_file    = /etc/freeradius/radsec-certs/server.pem
-                ca_file             = /etc/freeradius/radsec-certs/ca.pem
-                require_client_cert = no
-                check_cert_cn       = no
-            }
-            limit {
-                max_connections = 64
-                lifetime        = 0
-                idle_timeout    = 0
-            }
+           
+           
         }
         
         preacct {
@@ -475,6 +378,7 @@ data:
         }
 
         accounting {
+            detail
             unix
             -sql
             exec
@@ -534,7 +438,6 @@ data:
      
        
     }
-
   proxy.conf: |
     proxy server {
         default_fallback = no
@@ -544,7 +447,7 @@ data:
     }
 
     realm DEFAULT {
-    }    
+    }
 
 ---
 apiVersion: v1
@@ -556,11 +459,9 @@ data:
   clients.conf: |
     client proxy_radius {
         ipv6addr  = ::/0
-        secret    = radsec
+        secret    = testing123
         shortname = proxy
-        proto     = *
-    }    
-
+    }
   default: |
     server default {
         listen {
@@ -573,42 +474,6 @@ data:
             port   = 1813
             ipv6addr = ::
         }
-        listen {
-            type     = auth
-            ipv6addr = ::
-            port     = 2083
-            proto    = tcp
-            tls {
-                private_key_file    = /etc/freeradius/radsec-certs/server.key
-                certificate_file    = /etc/freeradius/radsec-certs/server.pem
-                ca_file             = /etc/freeradius/radsec-certs/ca.pem
-                require_client_cert = no
-                check_cert_cn       = no
-            }
-            limit {
-                max_connections = 64
-                lifetime        = 0
-                idle_timeout    = 0
-            }
-        }
-        listen {
-            type     = acct
-            ipv6addr = ::
-            port     = 2084
-            proto    = tcp
-            tls {
-                private_key_file    = /etc/freeradius/radsec-certs/server.key
-                certificate_file    = /etc/freeradius/radsec-certs/server.pem
-                ca_file             = /etc/freeradius/radsec-certs/ca.pem
-                require_client_cert = no
-                check_cert_cn       = no
-            }
-            limit {
-                max_connections = 64
-                lifetime        = 0
-                idle_timeout    = 0
-            }
-        }
         preacct {
             preprocess
             acct_unique
@@ -617,6 +482,7 @@ data:
         }
 
         accounting {
+            detail
             unix
             -sql
             exec
@@ -663,7 +529,6 @@ data:
       }
       
     }
-
   proxy.conf: |
     proxy server {
         default_fallback = no
@@ -673,6 +538,74 @@ data:
     }
 
     realm DEFAULT {
-    }    
+    }
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: et1-stunnel-config
+  namespace: {{ .Release.Namespace }}
+data:
+  stunnel.conf: |
+    foreground = yes
+    debug = 7
+    pid = /tmp/stunnel.pid
+
+    [radsec]
+    client  = no
+    accept  = :::2083
+    connect = ::1:31812
+    cert    = /etc/stunnel/certs/server.pem
+    key     = /etc/stunnel/certs/server.key
+    CAfile  = /etc/stunnel/certs/ca.pem
+    verify  = 2
+  stunnel-acct.conf: |
+    foreground = yes
+    debug = 7
+    pid = /tmp/stunnel.pid
+
+    [radsec]
+    client  = no
+    accept  = :::2084
+    connect = ::1:31813
+    cert    = /etc/stunnel/certs/server.pem
+    key     = /etc/stunnel/certs/server.key
+    CAfile  = /etc/stunnel/certs/ca.pem
+    verify  = 2
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: et2-stunnel-config
+  namespace: {{ .Release.Namespace }}
+data:
+  stunnel.conf: |
+    foreground = yes
+    debug = 7
+    pid = /tmp/stunnel.pid
+
+    [radsec]
+    client  = no
+    accept  = :::2083
+    connect = ::1:31812
+    cert    = /etc/stunnel/certs/server.pem
+    key     = /etc/stunnel/certs/server.key
+    CAfile  = /etc/stunnel/certs/ca.pem
+    verify  = 2
+  stunnel-acct.conf: |
+    foreground = yes
+    debug = 7
+    pid = /tmp/stunnel.pid
+
+    [radsec]
+    client  = no
+    accept  = :::2084
+    connect = ::1:31813
+    cert    = /etc/stunnel/certs/server.pem
+    key     = /etc/stunnel/certs/server.key
+    CAfile  = /etc/stunnel/certs/ca.pem
+    verify  = 2
 
 {{- end }}
