@@ -1,0 +1,53 @@
+{{- if .Values.grafana.enabled }}
+---
+# ---------------------------------------------------------------
+# Datasource provisioning – auto-registers Prometheus on startup
+# ---------------------------------------------------------------
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "radius-apisix.name" . }}-grafana-datasources
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ include "radius-apisix.name" . }}-grafana
+    app.kubernetes.io/instance: {{ .Release.Name }}
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        uid: prometheus
+        access: proxy
+        url: http://prometheus-operated:9090
+        isDefault: true
+        editable: true
+
+---
+# ---------------------------------------------------------------
+# Dashboard discovery – tells Grafana where to look for dashboards
+# ---------------------------------------------------------------
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "radius-apisix.name" . }}-grafana-dashboards-provider
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ include "radius-apisix.name" . }}-grafana
+    app.kubernetes.io/instance: {{ .Release.Name }}
+data:
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: radius-aaa
+        orgId: 1
+        folder: RADIUS AAA
+        type: file
+        disableDeletion: false
+        editable: true
+        updateIntervalSeconds: 30
+        allowUiUpdates: true
+        options:
+          path: /var/lib/grafana/dashboards
+
+{{- end }}
