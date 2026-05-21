@@ -22,6 +22,18 @@ data:
         url: {{ .Values.grafana.prometheusUrl }}
         isDefault: true
         editable: true
+        {{- if .Values.grafana.bearerTokenAuth }}
+        jsonData:
+          tlsSkipVerify: {{ .Values.grafana.tlsSkipVerify | default false }}
+          httpMethod: GET
+          httpHeaderName1: "Authorization"
+        secureJsonData:
+          httpHeaderValue1: "Bearer __BEARER_TOKEN__"
+        {{- else if .Values.grafana.tlsSkipVerify }}
+        jsonData:
+          tlsSkipVerify: true
+          httpMethod: GET
+        {{- end }}
 
 ---
 # ---------------------------------------------------------------

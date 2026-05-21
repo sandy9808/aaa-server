@@ -71,9 +71,15 @@ grafana:
   adminPassword: admin
   service:
     type: ClusterIP
-  # URL of the Prometheus service visible inside the cluster.
-  # Override with --set grafana.prometheusUrl=http://<svc>.<ns>.svc:9090
-  prometheusUrl: "http://prometheus-operated:9090"
+  # URL of the in-cluster Prometheus / Thanos Querier.
+  # OpenShift: use Thanos Querier on HTTPS 9091 (default below).
+  # Plain k8s: override to http://prometheus-operated:9090
+  prometheusUrl: "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091"
+  # Set true to skip TLS certificate verification (required on OpenShift self-signed certs)
+  tlsSkipVerify: true
+  # Set true to automatically pass the pod's ServiceAccount token as a Bearer token to Prometheus
+  # (needed on OpenShift where Prometheus enforces OAuth)
+  bearerTokenAuth: true
   dashboards:
     enabled: true
     # Namespace where grafana is deployed (default: same as chart)

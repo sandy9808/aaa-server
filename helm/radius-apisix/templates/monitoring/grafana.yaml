@@ -23,6 +23,29 @@ spec:
       serviceAccount: {{ .Values.serviceAccount.name }}
       serviceAccountName: {{ .Values.serviceAccount.name }}
       initContainers:
+        {{- if .Values.grafana.bearerTokenAuth }}
+        # Patch the provisioned datasource config with the live SA token so Grafana
+        # can authenticate against OpenShift's OAuth-protected Prometheus/Thanos.
+        - name: patch-datasource-token
+          image: "{{ .Values.grafana.image.repository }}:{{ .Values.grafana.image.tag }}"
+          imagePullPolicy: {{ .Values.grafana.image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            - |
+              TOKEN=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)
+              mkdir -p /etc/grafana-provision/datasources
+              sed "s/__BEARER_TOKEN__/${TOKEN}/g" \
+                /tmp/datasources-tpl/datasources.yaml \
+                > /etc/grafana-provision/datasources/datasources.yaml
+              echo "✅ datasource token patched"
+          volumeMounts:
+            - name: datasources-tpl
+              mountPath: /tmp/datasources-tpl
+              readOnly: true
+            - name: datasources-live
+              mountPath: /etc/grafana-provision/datasources
+        {{- end }}
         # Copy dashboard JSON from ConfigMap into the writable dashboards directory
         - name: copy-dashboards
           image: "{{ .Values.grafana.image.repository }}:{{ .Values.grafana.image.tag }}"
@@ -82,10 +105,16 @@ spec:
             # Grafana persistent data (dashboards copied here by initContainer)
             - name: grafana-storage
               mountPath: /var/lib/grafana
-            # Datasource provisioning
+            {{- if .Values.grafana.bearerTokenAuth }}
+            # Datasource provisioning — token-patched copy written by initContainer
+            - name: datasources-live
+              mountPath: /etc/grafana/provisioning/datasources
+            {{- else }}
+            # Datasource provisioning — straight from ConfigMap
             - name: datasources
               mountPath: /etc/grafana/provisioning/datasources
               readOnly: true
+            {{- end }}
             # Dashboard provider config
             - name: dashboard-providers
               mountPath: /etc/grafana/provisioning/dashboards
@@ -93,9 +122,19 @@ spec:
       volumes:
         - name: grafana-storage
           emptyDir: {}
+        {{- if .Values.grafana.bearerTokenAuth }}
+        # Template datasource config (contains __BEARER_TOKEN__ placeholder)
+        - name: datasources-tpl
+          configMap:
+            name: {{ include "radius-apisix.name" . }}-grafana-datasources
+        # Patched datasource config written by initContainer at pod start
+        - name: datasources-live
+          emptyDir: {}
+        {{- else }}
         - name: datasources
           configMap:
             name: {{ include "radius-apisix.name" . }}-grafana-datasources
+        {{- end }}
         - name: dashboard-providers
           configMap:
             name: {{ include "radius-apisix.name" . }}-grafana-dashboards-provider
