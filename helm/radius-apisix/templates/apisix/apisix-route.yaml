@@ -12,6 +12,7 @@ data:
     stream_routes:
         -
           id: 1
+          server_port: 1813
           upstream_id: 1
     upstreams:
         -

@@ -28,9 +28,11 @@ data:
         proxy_responses: 1
         proxy_timeout: 5s
         {{- if .Values.apisix.accessLog.enabled }}
-        stream_configuration_snippet: |
-          log_format stream_basic '[$time_local] | Client: $remote_addr:$remote_port | Upstream: $upstream_addr | Status: $status | Session: $session_time sec';
-          access_log /dev/stdout stream_basic;
+        enable_access_log: true
+        access_log: /dev/stdout
+        access_log_format: |
+          [$time_local] | Client IP: $remote_addr | Upstream IP: $upstream_addr | Protocol: $protocol | Status Code: $status | Session Time: $session_time sec
+        access_log_format_escape: default
         {{- end }}
         lua_shared_dict:
           etcd-cluster-health-check-stream: 10m
