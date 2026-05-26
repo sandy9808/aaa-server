@@ -29,7 +29,7 @@ data:
         proxy_timeout: 5s
         {{- if .Values.apisix.accessLog.enabled }}
         enable_access_log: true
-        access_log: /dev/stdout
+        access_log: logs/access.log
         access_log_format: |
           [$time_local] | Client IP: $remote_addr | Upstream IP: $upstream_addr | Protocol: $protocol | Status Code: $status | Session Time: $session_time sec
         access_log_format_escape: default
@@ -39,6 +39,6 @@ data:
           lrucache-lock-stream: 10m
           worker-events-stream: 10m
           tars-stream: 1m
-      error_log_level: debug
+      error_log_level: warn
       error_log: /dev/stderr
 {{- end }}
