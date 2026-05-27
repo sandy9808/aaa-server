@@ -68,15 +68,12 @@ data:
 
       # found external time servers
       else
-        if [[ "${ENABLE_NTS:-false}" = true ]]; then
-          echo "server "${N_CLEANED}" iburst nts" >> ${CHRONY_CONF_FILE}
-        else
-          echo "server "${N_CLEANED}" iburst" >> ${CHRONY_CONF_FILE}
-        fi
+        # We explicitly DISABLE NTS for the upstream sync as requested
+        echo "server "${N_CLEANED}" iburst" >> ${CHRONY_CONF_FILE}
       fi
     done
 
-    # final bits for the config file
+    # final bits for the config file: enable NTS Server capabilities
     {
       echo
       echo "driftfile /var/lib/chrony/chrony.drift"
@@ -86,6 +83,10 @@ data:
       fi
       echo
       echo "allow all"
+      echo
+      echo "# Act as an NTS Server"
+      echo "ntsserverkey /etc/chrony/certs/nts-server.key"
+      echo "ntsservercert /etc/chrony/certs/nts-server.crt"
     } >> ${CHRONY_CONF_FILE}
 
     ## startup chronyd in the foreground

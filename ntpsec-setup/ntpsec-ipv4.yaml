@@ -8,10 +8,14 @@ spec:
   ipFamilies:
     - IPv4
   ports:
-    - name: ntp-port
+    - name: ntp-udp
       protocol: UDP
       port: 123
       targetPort: 123
+    - name: nts-tcp
+      protocol: TCP
+      port: 4460
+      targetPort: 4460
   type: LoadBalancer
   selector:
     app: ntpsec

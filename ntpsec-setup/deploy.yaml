@@ -18,7 +18,8 @@ spec:
       restartPolicy: Always
       containers:
         - name: ntpsec
-          image: 'devopsartifact.jio.com/docker-virtual-all/cturra/ntp:latest'
+          # Update this to point to the new Docker image you build from the Dockerfile!
+          image: 'devopsartifact.jio.com/docker-virtual-all/custom-nts-server:latest'
           env:
             - name: NTP_SERVERS
               value: '2405:200:8a4:2302::1'
@@ -26,11 +27,13 @@ spec:
               value: '0'
             - name: TZ
               value: Asia/Calcutta
-            - name: ENABLE_NTS
-              value: 'true'
           ports:
             - containerPort: 123
               protocol: UDP
+              name: ntp-udp
+            - containerPort: 4460
+              protocol: TCP
+              name: nts-tcp
           securityContext:
             capabilities:
               add:
