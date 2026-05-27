@@ -1,0 +1,36 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ntpsec-test-client
+  namespace: default
+spec:
+  template:
+    spec:
+      containers:
+      - name: ntpsec-tester
+        # Using the same air-gapped ntpsec image so we don't have to worry about pulling a new one
+        image: 'devopsartifact.jio.com/docker-virtual-all/ardoin/ntpsec:latest'
+        env:
+          # Replace these with the actual LoadBalancer IPs assigned to your NTPsec server
+          - name: NTP_IPV4_SERVER
+            value: "49.44.219.77"
+          - name: NTP_IPV6_SERVER
+            value: "2405:200:8a4:2302::2"
+        command: ["/bin/sh", "-c"]
+        args:
+          - |
+            echo "================================================="
+            echo "Testing IPv4 NTPsec server at $NTP_IPV4_SERVER..."
+            echo "================================================="
+            ntpq -p $NTP_IPV4_SERVER
+            
+            echo ""
+            echo "================================================="
+            echo "Testing IPv6 NTPsec server at $NTP_IPV6_SERVER..."
+            echo "================================================="
+            ntpq -p $NTP_IPV6_SERVER
+            
+            echo ""
+            echo "Test complete!"
+      restartPolicy: Never
+  backoffLimit: 1
