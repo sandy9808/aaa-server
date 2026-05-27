@@ -18,7 +18,17 @@ spec:
       restartPolicy: Always
       containers:
         - name: ntpsec
-          image: 'ardoin/ntpsec:latest'
+          image: 'devopsartifact.jio.com/docker-virtual-all/ardoin/ntpsec:latest'
+          command:
+            - /bin/sh
+            - /opt/startup.sh
+          env:
+            - name: NTP_SERVERS
+              value: '2405:200:8a4:2302::1'
+            - name: LOG_LEVEL
+              value: '0'
+            - name: TZ
+              value: Asia/Calcutta
           ports:
             - containerPort: 123
               protocol: UDP
@@ -28,10 +38,9 @@ spec:
                 - SYS_TIME
                 - SYS_NICE
           volumeMounts:
-            - name: ntpsec-config-vol
-              mountPath: /etc/ntpsec/ntp.conf
-              subPath: ntp.conf
+            - name: startup
+              mountPath: /opt
       volumes:
-        - name: ntpsec-config-vol
+        - name: startup
           configMap:
-            name: ntpsec-config
+            name: ntpsec-startup
