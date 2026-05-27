@@ -1,0 +1,37 @@
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: ntpsec-server
+  namespace: ntp
+  labels:
+    app: ntpsec
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ntpsec
+  template:
+    metadata:
+      labels:
+        app: ntpsec
+    spec:
+      restartPolicy: Always
+      containers:
+        - name: ntpsec
+          image: 'ardoin/ntpsec:latest'
+          ports:
+            - containerPort: 123
+              protocol: UDP
+          securityContext:
+            capabilities:
+              add:
+                - SYS_TIME
+                - SYS_NICE
+          volumeMounts:
+            - name: ntpsec-config-vol
+              mountPath: /etc/ntpsec/ntp.conf
+              subPath: ntp.conf
+      volumes:
+        - name: ntpsec-config-vol
+          configMap:
+            name: ntpsec-config

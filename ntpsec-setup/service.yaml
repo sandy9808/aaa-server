@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ntpsec-lb-ipv4
+  namespace: ntp
+spec:
+  # loadBalancerIP: '49.44.219.78' # Uncomment and configure if a specific IP is needed
+  ipFamilies:
+    - IPv4
+  ports:
+    - name: ntp-port
+      protocol: UDP
+      port: 123
+      targetPort: 123
+  type: LoadBalancer
+  selector:
+    app: ntpsec

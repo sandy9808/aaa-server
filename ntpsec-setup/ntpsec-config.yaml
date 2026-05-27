@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ntpsec-config
+  namespace: ntp
+data:
+  ntp.conf: |
+    # /etc/ntpsec/ntp.conf
+    # Time servers provided by NTP_SERVER environment variables or default to standard pool.
+    server time.cloudflare.com iburst
+    server ntp.ubuntu.com iburst
+    
+    # Enable NTS if configured (requires specific server support)
+    # server time.cloudflare.com iburst nts
+
+    # By default, exchange time with everybody, but don't allow configuration.
+    restrict default kod nomodify notrap nopeer noquery
+    restrict -6 default kod nomodify notrap nopeer noquery
+
+    # Local users may interrogate the ntp server more closely.
+    restrict 127.0.0.1
+    restrict ::1
+
+    # Drift file to track clock drift
+    driftfile /var/lib/ntpsec/ntp.drift
