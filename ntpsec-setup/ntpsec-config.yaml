@@ -8,11 +8,11 @@ data:
     #!/bin/sh
 
     DEFAULT_NTP="time.cloudflare.com"
-    NTP_CONF_FILE="/etc/ntpsec/ntp.conf"
+    NTP_CONF_FILE="/config/ntp.conf"
 
     # ensure config directory exists
-    mkdir -p /etc/ntpsec /var/lib/ntpsec
-    chown -R ntpsec:ntpsec /etc/ntpsec /var/lib/ntpsec 2>/dev/null || true
+    mkdir -p /config /var/lib/ntpsec
+    chown -R ntpsec:ntpsec /config /var/lib/ntpsec 2>/dev/null || true
 
     ## dynamically populate ntpsec config file.
     {
@@ -55,11 +55,5 @@ data:
       fi
     done
 
-    # LOG_LEVEL is passed, could be used for ntpd debug level
-    DEBUG_FLAG=""
-    if [ -n "${LOG_LEVEL}" ] && [ "${LOG_LEVEL}" -gt 0 ] 2>/dev/null; then
-      DEBUG_FLAG="-d"
-    fi
-
-    ## startup ntpd in the foreground (-n)
-    exec ntpd -n ${DEBUG_FLAG} -c ${NTP_CONF_FILE}
+    # Finished generating config. InitContainer will now exit.
+    echo "Configuration generated successfully at ${NTP_CONF_FILE}"
