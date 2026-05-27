@@ -35,7 +35,8 @@ spec:
             EOF
             
             # Start the chrony daemon in the background using our test config
-            chronyd -f /tmp/chrony-test.conf
+            # We use -x to prevent it from trying to set the system clock (which OpenShift blocks)
+            chronyd -x -f /tmp/chrony-test.conf
             
             echo "Waiting 10 seconds for NTS-KE handshake and time synchronization..."
             sleep 10
