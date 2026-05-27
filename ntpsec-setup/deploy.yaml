@@ -16,30 +16,18 @@ spec:
         app: ntpsec
     spec:
       restartPolicy: Always
-      initContainers:
-        - name: config-generator
-          # Use an image that we know has /bin/sh to run the startup script
+      containers:
+        - name: ntpsec
           image: 'devopsartifact.jio.com/docker-virtual-all/cturra/ntp:latest'
-          command:
-            - /bin/sh
-            - /opt/startup.sh
           env:
             - name: NTP_SERVERS
               value: '2405:200:8a4:2302::1'
             - name: LOG_LEVEL
               value: '0'
-          volumeMounts:
-            - name: startup
-              mountPath: /opt
-            - name: config-dir
-              mountPath: /config
-      containers:
-        - name: ntpsec
-          image: 'devopsartifact.jio.com/docker-virtual-all/ardoin/ntpsec:latest'
-          # We removed the command override so it uses its default entrypoint
-          env:
             - name: TZ
               value: Asia/Calcutta
+            - name: ENABLE_NTS
+              value: 'true'
           ports:
             - containerPort: 123
               protocol: UDP
@@ -49,13 +37,9 @@ spec:
                 - SYS_TIME
                 - SYS_NICE
           volumeMounts:
-            - name: config-dir
-              # Mount the generated ntp.conf exactly where the default entrypoint expects it
-              mountPath: /etc/ntp.conf
-              subPath: ntp.conf
+            - name: startup
+              mountPath: /opt
       volumes:
         - name: startup
           configMap:
             name: ntpsec-startup
-        - name: config-dir
-          emptyDir: {}
