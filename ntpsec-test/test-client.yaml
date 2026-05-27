@@ -1,36 +1,59 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: ntpsec-test-client
+  name: nts-test-client
   namespace: default
 spec:
   template:
     spec:
       containers:
-      - name: ntpsec-tester
-        # Using the same air-gapped ntpsec image so we don't have to worry about pulling a new one
-        image: 'devopsartifact.jio.com/docker-virtual-all/ardoin/ntpsec:latest'
+      - name: nts-tester
+        image: 'devopsartifact.jio.com/docker-virtual-all/cturra/ntp:latest'
         env:
-          # Replace these with the actual LoadBalancer IPs assigned to your NTPsec server
           - name: NTP_IPV4_SERVER
-            value: "49.44.219.77"
+            value: "49.44.219.77" # Replace with your actual LoadBalancer IP
           - name: NTP_IPV6_SERVER
             value: "2405:200:8a4:2302::2"
         command: ["/bin/sh", "-c"]
         args:
           - |
             echo "================================================="
-            echo "Testing IPv4 NTPsec server at $NTP_IPV4_SERVER..."
+            echo "Starting NTS Validation Test"
             echo "================================================="
-            ntpq -p $NTP_IPV4_SERVER
+            
+            # We create a custom chrony config that specifically requests NTS.
+            # Because our server uses a self-signed certificate, we append 'nocert'
+            # to tell the client not to fail validation against public Certificate Authorities.
+            cat <<EOF > /tmp/chrony-test.conf
+            server $NTP_IPV4_SERVER iburst nts nocert
+            server $NTP_IPV6_SERVER iburst nts nocert
+            logdir /var/log/chrony
+            EOF
+            
+            # Start the chrony daemon in the background using our test config
+            chronyd -f /tmp/chrony-test.conf
+            
+            echo "Waiting 10 seconds for NTS-KE handshake and time synchronization..."
+            sleep 10
             
             echo ""
             echo "================================================="
-            echo "Testing IPv6 NTPsec server at $NTP_IPV6_SERVER..."
+            echo "1. AUTHENTICATION DATA (Proves NTS is working!)"
             echo "================================================="
-            ntpq -p $NTP_IPV6_SERVER
+            # This command lists all NTS key exchanges. If NTS is working, you will see your IP here.
+            chronyc authdata
             
             echo ""
-            echo "Test complete!"
+            echo "================================================="
+            echo "2. CHRONY SOURCES (Proves Time is syncing)"
+            echo "================================================="
+            chronyc sources -v
+            
+            echo ""
+            echo "================================================="
+            echo "3. SERVER STATS (Proves NTS-KE hits)"
+            echo "================================================="
+            chronyc serverstats
+            
       restartPolicy: Never
   backoffLimit: 1
