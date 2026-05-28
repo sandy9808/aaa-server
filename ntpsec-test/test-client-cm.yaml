@@ -21,8 +21,22 @@ data:
     logdir /var/log/chrony
     EOF
     
-    echo "Starting Chrony daemon in the background..."
-    chronyd -x -f /tmp/chrony-test.conf
+    echo "Config generated at /tmp/chrony-test.conf:"
+    cat /tmp/chrony-test.conf
+    echo "================================================="
+    
+    echo "Testing DNS resolution for ntpsec-server..."
+    ping -c 1 ntpsec-server || echo "DNS resolution FAILED!"
+    echo "================================================="
+    
+    echo "Ensuring no previous chronyd is running..."
+    killall chronyd 2>/dev/null
+    sleep 1
+    
+    echo "Starting Chrony daemon in DEBUG mode..."
+    # Run in foreground with debug output, background it so script continues
+    chronyd -d -x -f /tmp/chrony-test.conf &
+    CHRONY_PID=$!
     
     echo "Waiting 5 seconds for NTS-KE handshake..."
     sleep 5
