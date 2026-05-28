@@ -17,6 +17,12 @@ spec:
       - name: nts-tester
         image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v1'
         command: ["sleep", "infinity"]
+        securityContext:
+          runAsUser: 0
+          capabilities:
+            add:
+              - SYS_TIME
+              - SYS_NICE
         volumeMounts:
         - name: script-vol
           mountPath: /scripts
