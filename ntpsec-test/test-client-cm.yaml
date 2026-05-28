@@ -4,23 +4,16 @@ metadata:
   name: nts-test-script
   namespace: ntp
 data:
-  test.sh: |
+  run-tests.sh: |
     #!/bin/sh
     
-    # =========================================================================
-    # EDIT THIS IP ADDRESS WHENEVER YOU NEED TO TEST A NEW SERVER ON THE GO!
-    # =========================================================================
-    TARGET_IP="2405:200:85c:2272:b00:101:0:24"
-    
     echo "================================================="
-    echo "NTS Test Pod Started. Targeting: $TARGET_IP"
+    echo "Generating NTS Configuration..."
     echo "================================================="
     
-    # Dynamically map the target IP to the 'ntpsec-server' hostname in /etc/hosts
-    # This bypasses the NTS certificate SAN validation issue!
-    echo "$TARGET_IP ntpsec-server" >> /etc/hosts
-    
-    # Generate the chrony test configuration
+    # We connect to 'ntpsec-server' instead of the raw IP so the NTS certificate 
+    # name validation succeeds (the cert CN is 'ntpsec-server').
+    # The DNS mapping is handled by hostAliases in the Deployment YAML.
     cat <<EOF > /tmp/chrony-test.conf
     server ntpsec-server iburst nts
     ntstrustedcerts /etc/chrony/certs/nts-server.crt
@@ -28,14 +21,29 @@ data:
     logdir /var/log/chrony
     EOF
     
-    echo "Config generated at /tmp/chrony-test.conf"
-    echo "To test manually, exec into this pod and run:"
-    echo "  chronyd -x -f /tmp/chrony-test.conf"
-    echo "  sleep 5"
-    echo "  chronyc authdata"
-    echo "  chronyc sources -v"
-    echo ""
-    echo "Sleeping indefinitely..."
+    echo "Starting Chrony daemon in the background..."
+    chronyd -x -f /tmp/chrony-test.conf
     
-    # Keep the pod alive so you can exec into it
-    sleep infinity
+    echo "Waiting 5 seconds for NTS-KE handshake..."
+    sleep 5
+    
+    echo ""
+    echo "================================================="
+    echo "1. AUTHENTICATION DATA (Proves NTS Key Exchange)"
+    echo "================================================="
+    chronyc authdata
+    
+    echo ""
+    echo "================================================="
+    echo "2. CHRONY SOURCES (Proves Time Synchronization)"
+    echo "================================================="
+    chronyc sources -v
+    
+    echo ""
+    echo "================================================="
+    echo "3. SERVER STATS"
+    echo "================================================="
+    chronyc serverstats
+    
+    echo ""
+    echo "Test Complete."
