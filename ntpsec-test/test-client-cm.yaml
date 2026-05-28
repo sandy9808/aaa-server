@@ -21,6 +21,7 @@ data:
     ntstrustedcerts /etc/chrony/certs/nts-server.crt
     nocerttimecheck 1
     logdir /var/log/chrony
+    makestep 1.0 3
     EOF
     
     echo "Config generated at /tmp/chrony-test.conf:"
@@ -35,9 +36,9 @@ data:
     killall chronyd 2>/dev/null
     sleep 1
     
-    echo "Starting Chrony daemon in DEBUG mode..."
+    echo "Starting Chrony daemon in DEBUG mode (without -x, so it CAN fix the clock!)..."
     # Run in foreground with debug output, background it so script continues
-    chronyd -d -x -f /tmp/chrony-test.conf &
+    chronyd -d -f /tmp/chrony-test.conf &
     CHRONY_PID=$!
     
     echo "Waiting 5 seconds for NTS-KE handshake..."
