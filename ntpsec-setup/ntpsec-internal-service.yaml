@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ntpsec-server
+  namespace: ntp
+spec:
+  type: ClusterIP
+  ports:
+    - name: ntp-udp
+      protocol: UDP
+      port: 123
+      targetPort: 123
+    - name: nts-tcp
+      protocol: TCP
+      port: 4460
+      targetPort: 4460
+  selector:
+    app: ntpsec

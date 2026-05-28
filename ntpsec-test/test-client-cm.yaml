@@ -6,12 +6,13 @@ metadata:
 data:
   run-tests.sh: |
     #!/bin/sh
-    
-    echo "================================================="
-    echo "Generating NTS Configuration..."
-    echo "================================================="
-    
-    TARGET_IP="2405:200:85c:2272:b00:101:0:24"
+    # =========================================================================
+    # EDIT THIS IP ADDRESS WHENEVER YOU NEED TO TEST A NEW SERVER ON THE GO!
+    # We use the internal Kubernetes Service name 'ntpsec-server' to bypass 
+    # LoadBalancer UDP Hairpin NAT issues, and because it perfectly matches 
+    # the DNS SAN in our certificate!
+    # =========================================================================
+    TARGET_IP="ntpsec-server"
     
     # We use the raw IP. Because we added the IP to the SAN in the new Dockerfile,
     # Chrony will validate it perfectly!
