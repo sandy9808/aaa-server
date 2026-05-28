@@ -6,7 +6,7 @@ metadata:
   annotations:
     metallb.universe.tf/allow-shared-ip: "ntpsec-shared"
 spec:
-  loadBalancerIP: '2405:200:85c:2272:b00:101:0:24'
+  loadBalancerIP: '2405:200:8a4:2302:ffff:ffff:ffff:a507'
   ipFamilies:
     - IPv6
   ports:
@@ -26,7 +26,7 @@ metadata:
   annotations:
     metallb.universe.tf/allow-shared-ip: "ntpsec-shared"
 spec:
-  loadBalancerIP: '2405:200:85c:2272:b00:101:0:24'
+  loadBalancerIP: '2405:200:8a4:2302:ffff:ffff:ffff:a507'
   ipFamilies:
     - IPv6
   ports:

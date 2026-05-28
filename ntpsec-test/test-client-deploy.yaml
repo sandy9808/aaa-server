@@ -16,7 +16,7 @@ spec:
       serviceAccountName: ntp
       containers:
       - name: nts-tester
-        image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v2'
+        image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v3'
         env:
           - name: TZ
             value: Asia/Calcutta

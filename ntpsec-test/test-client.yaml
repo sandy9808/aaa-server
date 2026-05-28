@@ -7,13 +7,13 @@ spec:
   template:
     spec:
       hostAliases:
-      - ip: "2405:200:85c:2272:b00:101:0:24"
+      - ip: "2405:200:8a4:2302:ffff:ffff:ffff:a507"
         hostnames:
         - "ntpsec-server"
       containers:
       - name: nts-tester
         # We use the custom-nts-server image here so we already have the self-signed certificate!
-        image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v2'
+        image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v3'
         command: ["/bin/sh", "-c"]
         args:
           - |

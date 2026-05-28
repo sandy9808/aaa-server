@@ -9,7 +9,7 @@ RUN mkdir -p /etc/chrony/certs && \
     -keyout /etc/chrony/certs/nts-server.key \
     -out /etc/chrony/certs/nts-server.crt \
     -subj "/C=IN/ST=MH/L=Mumbai/O=NTP/OU=NTS/CN=ntpsec-server" \
-    -addext "subjectAltName = IP:2405:200:85c:2272:b00:101:0:24,DNS:ntpsec-server,DNS:localhost" && \
+    -addext "subjectAltName = IP:2405:200:8a4:2302:ffff:ffff:ffff:a507,DNS:ntpsec-server,DNS:localhost" && \
     chown -R chrony:chrony /etc/chrony/certs
 
 # The default entrypoint /opt/startup.sh will be executed by the base image
