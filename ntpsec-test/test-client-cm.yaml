@@ -11,11 +11,11 @@ data:
     echo "Generating NTS Configuration..."
     echo "================================================="
     
-    # We connect to 'ntpsec-server' instead of the raw IP so the NTS certificate 
-    # name validation succeeds (the cert CN is 'ntpsec-server').
-    # The DNS mapping is handled by hostAliases in the Deployment YAML.
+    TARGET_IP="2405:200:85c:2272:b00:101:0:24"
+    
+    # We use the raw IP but add 'ntssni ntpsec-server' so Chrony expects the 'ntpsec-server' certificate!
     cat <<EOF > /tmp/chrony-test.conf
-    server ntpsec-server iburst nts
+    server $TARGET_IP iburst nts ntssni ntpsec-server
     ntstrustedcerts /etc/chrony/certs/nts-server.crt
     nocerttimecheck 1
     logdir /var/log/chrony
