@@ -17,6 +17,9 @@ spec:
       containers:
       - name: nts-tester
         image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v2'
+        env:
+          - name: TZ
+            value: Asia/Calcutta
         command: ["sleep", "infinity"]
         securityContext:
           runAsUser: 0
