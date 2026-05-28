@@ -15,6 +15,7 @@ spec:
       labels:
         app: ntpsec
     spec:
+      serviceAccountName: ntp
       restartPolicy: Always
       containers:
         - name: ntpsec
