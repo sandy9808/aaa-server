@@ -13,9 +13,10 @@ data:
     
     TARGET_IP="2405:200:85c:2272:b00:101:0:24"
     
-    # We use the raw IP but add 'ntssni ntpsec-server' so Chrony expects the 'ntpsec-server' certificate!
+    # We use the raw IP. Because we added the IP to the SAN in the new Dockerfile,
+    # Chrony will validate it perfectly!
     cat <<EOF > /tmp/chrony-test.conf
-    server $TARGET_IP iburst nts ntssni ntpsec-server
+    server $TARGET_IP iburst nts
     ntstrustedcerts /etc/chrony/certs/nts-server.crt
     nocerttimecheck 1
     logdir /var/log/chrony

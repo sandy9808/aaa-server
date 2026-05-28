@@ -19,7 +19,7 @@ spec:
       containers:
         - name: ntpsec
           # Update this to point to the new Docker image you build from the Dockerfile!
-          image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v1'
+          image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v2'
           env:
             - name: NTP_SERVERS
               value: '2405:200:8a4:2302::1'

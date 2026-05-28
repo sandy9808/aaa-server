@@ -13,7 +13,7 @@ spec:
       containers:
       - name: nts-tester
         # We use the custom-nts-server image here so we already have the self-signed certificate!
-        image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v1'
+        image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v2'
         command: ["/bin/sh", "-c"]
         args:
           - |
