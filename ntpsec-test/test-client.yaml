@@ -6,13 +6,14 @@ metadata:
 spec:
   template:
     spec:
+      hostAliases:
+      - ip: "2405:200:85c:2272:b00:101:0:23"
+        hostnames:
+        - "ntpsec-server"
       containers:
       - name: nts-tester
         # We use the custom-nts-server image here so we already have the self-signed certificate!
         image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v1'
-        env:
-          - name: NTP_IPV6_SERVER
-            value: "2405:200:85c:2272:b00:101:0:23"
         command: ["/bin/sh", "-c"]
         args:
           - |
@@ -24,8 +25,10 @@ spec:
             # during the docker build is already present at /etc/chrony/certs/nts-server.crt.
             # We explicitly trust it so Chrony allows the NTS connection!
             
+            # We connect to 'ntpsec-server' instead of the raw IP so the NTS certificate 
+            # name validation succeeds (the cert CN is 'ntpsec-server')
             cat <<EOF > /tmp/chrony-test.conf
-            server $NTP_IPV6_SERVER iburst nts
+            server ntpsec-server iburst nts
             ntstrustedcerts /etc/chrony/certs/nts-server.crt
             nocerttimecheck 1
             logdir /var/log/chrony
