@@ -13,6 +13,7 @@ spec:
       labels:
         app: nts-test-client-interactive
     spec:
+      serviceAccountName: ntp
       containers:
       - name: nts-tester
         image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v1'
