@@ -13,41 +13,16 @@ spec:
       labels:
         app: nts-test-client-interactive
     spec:
-      hostAliases:
-      - ip: "2405:200:85c:2272:b00:101:0:23"
-        hostnames:
-        - "ntpsec-server"
       containers:
       - name: nts-tester
-        # We use the custom-nts-server image here so we already have the self-signed certificate!
         image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v1'
-        command: ["/bin/sh", "-c"]
-        args:
-          - |
-            echo "================================================="
-            echo "NTS Test Pod Started. Generating configuration..."
-            echo "================================================="
-            
-            # Since we are using the custom image, the self-signed cert generated
-            # during the docker build is already present at /etc/chrony/certs/nts-server.crt.
-            
-            # We connect to 'ntpsec-server' instead of the raw IP so the NTS certificate 
-            # name validation succeeds (the cert CN is 'ntpsec-server')
-            cat <<EOF > /tmp/chrony-test.conf
-            server ntpsec-server iburst nts
-            ntstrustedcerts /etc/chrony/certs/nts-server.crt
-            nocerttimecheck 1
-            logdir /var/log/chrony
-            EOF
-            
-            echo "Config generated at /tmp/chrony-test.conf"
-            echo "To test manually, exec into this pod and run:"
-            echo "  chronyd -x -f /tmp/chrony-test.conf"
-            echo "  chronyc sources -v"
-            echo "  chronyc authdata"
-            echo ""
-            echo "Sleeping indefinitely..."
-            
-            # Keep the pod alive so you can exec into it
-            sleep infinity
+        command: ["/bin/sh", "/scripts/test.sh"]
+        volumeMounts:
+        - name: script-vol
+          mountPath: /scripts
+      volumes:
+      - name: script-vol
+        configMap:
+          name: nts-test-script
+          defaultMode: 0777
       restartPolicy: Always

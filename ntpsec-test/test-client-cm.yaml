@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nts-test-script
+  namespace: ntp
+data:
+  test.sh: |
+    #!/bin/sh
+    
+    # =========================================================================
+    # EDIT THIS IP ADDRESS WHENEVER YOU NEED TO TEST A NEW SERVER ON THE GO!
+    # =========================================================================
+    TARGET_IP="2405:200:85c:2272:b00:101:0:24"
+    
+    echo "================================================="
+    echo "NTS Test Pod Started. Targeting: $TARGET_IP"
+    echo "================================================="
+    
+    # Dynamically map the target IP to the 'ntpsec-server' hostname in /etc/hosts
+    # This bypasses the NTS certificate SAN validation issue!
+    echo "$TARGET_IP ntpsec-server" >> /etc/hosts
+    
+    # Generate the chrony test configuration
+    cat <<EOF > /tmp/chrony-test.conf
+    server ntpsec-server iburst nts
+    ntstrustedcerts /etc/chrony/certs/nts-server.crt
+    nocerttimecheck 1
+    logdir /var/log/chrony
+    EOF
+    
+    echo "Config generated at /tmp/chrony-test.conf"
+    echo "To test manually, exec into this pod and run:"
+    echo "  chronyd -x -f /tmp/chrony-test.conf"
+    echo "  sleep 5"
+    echo "  chronyc authdata"
+    echo "  chronyc sources -v"
+    echo ""
+    echo "Sleeping indefinitely..."
+    
+    # Keep the pod alive so you can exec into it
+    sleep infinity
