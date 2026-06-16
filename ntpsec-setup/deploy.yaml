@@ -2,7 +2,7 @@ kind: Deployment
 apiVersion: apps/v1
 metadata:
   name: ntpsec-server
-  namespace: ntp
+  namespace: freeradius
   labels:
     app: ntpsec
 spec:
@@ -20,7 +20,7 @@ spec:
       containers:
         - name: ntpsec
           # Update this to point to the new Docker image you build from the Dockerfile!
-          image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v3'
+          image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v4'
           env:
             - name: NTP_SERVERS
               value: '2405:200:8a4:2302::1'
@@ -43,7 +43,14 @@ spec:
           volumeMounts:
             - name: startup
               mountPath: /opt
+            - name: certs
+              mountPath: /etc/chrony/certs
+              readOnly: true
       volumes:
         - name: startup
           configMap:
             name: ntpsec-startup
+            defaultMode: 0755
+        - name: certs
+          secret:
+            secretName: my-tls-cert

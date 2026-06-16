@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: nts-test-client-interactive
-  namespace: ntp
+  namespace: freeradius
 spec:
   replicas: 1
   selector:
@@ -16,7 +16,7 @@ spec:
       serviceAccountName: ntp
       containers:
       - name: nts-tester
-        image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v3'
+        image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v4'
         env:
           - name: TZ
             value: Asia/Calcutta
@@ -30,9 +30,15 @@ spec:
         volumeMounts:
         - name: script-vol
           mountPath: /scripts
+        - name: certs
+          mountPath: /etc/chrony/certs
+          readOnly: true
       volumes:
       - name: script-vol
         configMap:
           name: nts-test-script
           defaultMode: 0777
+      - name: certs
+        secret:
+          secretName: my-tls-cert
       restartPolicy: Always

@@ -2,7 +2,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: ntpsec-lb-ipv4
-  namespace: ntp
+  namespace: freeradius
 spec:
   # loadBalancerIP: '49.44.219.78' # Uncomment and configure if a specific IP is needed
   ipFamilies:

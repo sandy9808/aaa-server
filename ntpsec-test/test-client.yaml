@@ -2,18 +2,14 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: nts-test-client
-  namespace: default
+  namespace: freeradius
 spec:
   template:
     spec:
-      hostAliases:
-      - ip: "2405:200:8a4:2302:ffff:ffff:ffff:a507"
-        hostnames:
-        - "ntpsec-server"
       containers:
       - name: nts-tester
-        # We use the custom-nts-server image here so we already have the self-signed certificate!
-        image: 'devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/custom-nts-server:v3'
+        # We use the standard image now and mount the certificate secret directly!
+        image: 'devopsartifact.jio.com/docker-virtual-all/cturra/ntp:latest'
         command: ["/bin/sh", "-c"]
         args:
           - |
@@ -28,8 +24,8 @@ spec:
             # We connect to 'ntpsec-server' instead of the raw IP so the NTS certificate 
             # name validation succeeds (the cert CN is 'ntpsec-server')
             cat <<EOF > /tmp/chrony-test.conf
-            server ntpsec-server iburst nts
-            ntstrustedcerts /etc/chrony/certs/nts-server.crt
+            server time.jio.indradhanus.com iburst nts
+            ntstrustedcerts /etc/chrony/certs/tls.crt
             nocerttimecheck 1
             logdir /var/log/chrony
             EOF
@@ -60,5 +56,13 @@ spec:
             echo "================================================="
             chronyc serverstats
             
+        volumeMounts:
+        - name: certs
+          mountPath: /etc/chrony/certs
+          readOnly: true
+      volumes:
+      - name: certs
+        secret:
+          secretName: my-tls-cert
       restartPolicy: Never
   backoffLimit: 1

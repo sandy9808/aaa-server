@@ -2,7 +2,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: ntpsec-lb-ipv6-udp
-  namespace: ntp
+  namespace: freeradius
   annotations:
     metallb.universe.tf/allow-shared-ip: "ntpsec-shared"
 spec:
@@ -22,7 +22,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: ntpsec-lb-ipv6-tcp
-  namespace: ntp
+  namespace: freeradius
   annotations:
     metallb.universe.tf/allow-shared-ip: "ntpsec-shared"
 spec:

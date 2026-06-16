@@ -2,7 +2,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: ntpsec-startup
-  namespace: ntp
+  namespace: freeradius
 data:
   startup.sh: |+
     #!/bin/sh
@@ -85,8 +85,8 @@ data:
       echo "allow all"
       echo
       echo "# Act as an NTS Server"
-      echo "ntsserverkey /etc/chrony/certs/nts-server.key"
-      echo "ntsservercert /etc/chrony/certs/nts-server.crt"
+      echo "ntsserverkey /etc/chrony/certs/tls.key"
+      echo "ntsservercert /etc/chrony/certs/tls.crt"
     } >> ${CHRONY_CONF_FILE}
 
     ## startup chronyd in the foreground

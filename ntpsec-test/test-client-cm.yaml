@@ -2,7 +2,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: nts-test-script
-  namespace: ntp
+  namespace: freeradius
 data:
   run-tests.sh: |
     #!/bin/sh
@@ -12,13 +12,13 @@ data:
     # LoadBalancer UDP Hairpin NAT issues, and because it perfectly matches 
     # the DNS SAN in our certificate!
     # =========================================================================
-    TARGET_IP="ntpsec-server"
+    TARGET_IP="time.jio.indradhanus.com"
     
     # We use the raw IP. Because we added the IP to the SAN in the new Dockerfile,
     # Chrony will validate it perfectly!
     cat <<EOF > /tmp/chrony-test.conf
     server $TARGET_IP iburst nts
-    ntstrustedcerts /etc/chrony/certs/nts-server.crt
+    ntstrustedcerts /etc/chrony/certs/tls.crt
     nocerttimecheck 1
     logdir /var/log/chrony
     makestep 1.0 3
@@ -28,8 +28,8 @@ data:
     cat /tmp/chrony-test.conf
     echo "================================================="
     
-    echo "Testing DNS resolution for ntpsec-server..."
-    ping -c 1 ntpsec-server || echo "DNS resolution FAILED!"
+    echo "Testing DNS resolution for $TARGET_IP..."
+    ping -c 1 $TARGET_IP || echo "DNS resolution FAILED!"
     echo "================================================="
     
     echo "Ensuring no previous chronyd is running..."
