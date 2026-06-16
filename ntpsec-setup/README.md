@@ -51,4 +51,4 @@ Uses a custom image based on `cturra/ntp` (chrony) with added openssl + startup 
 
 ## References
 - Chrony NTS: https://chrony-project.org/doc/devel/nts.html
-- How NTS works: Key exchange on TLS, then NTP over UDP with cookies.
+- [How NTS works: Key exchange on TLS, then NTP over UDP with cookies](https://blog.apnic.net/2019/11/08/network-time-security-new-ntp-authentication-mechanism/)
