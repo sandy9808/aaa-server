@@ -1,37 +1,54 @@
-# NTPsec Kubernetes Deployment
+# NTPsec / NTS Server (Chrony + NTS) Kubernetes Deployment
 
-This directory contains Kubernetes manifests to deploy a secure **NTPsec** server using the `ardoin/ntpsec` Docker image. It is provided as an alternative or replacement to the standard `ntp-setup` which uses Chrony.
+This deploys a **Network Time Security (NTS)** capable time server using Chrony (not the ntpsec daemon). It acts as an NTS server so clients can do authenticated time sync.
 
-## Prerequisites
-- A running Kubernetes cluster.
-- Access to pull the `ardoin/ntpsec:latest` image.
+## Key Points
 
-## Overview of Manifests
+- **NTS Key Exchange**: TCP 4460 (TLS)
+- **Actual time samples**: UDP 123 (this port is **mandatory** even when using NTS)
+- Server certificate + key is mounted from the `my-tls-cert` Secret (in `freeradius` namespace)
+- Clients must trust the cert via `ntstrustedcerts`
 
-1. **ntpsec-config.yaml**: A `ConfigMap` holding the `/etc/ntpsec/ntp.conf` file. By default, it syncs with `time.cloudflare.com` and `ntp.ubuntu.com`. You can configure Network Time Security (NTS) by uncommenting the relevant lines.
-2. **deploy.yaml**: A `Deployment` object that runs the `ardoin/ntpsec` container. It mounts the config map and exposes UDP port 123.
-3. **service.yaml**: A `LoadBalancer` service to expose your NTPsec server externally.
+**Critical**: Closing UDP 123 will break time synchronization on clients. NTS-KE succeeds on 4460, but the actual authenticated NTP packets still use UDP 123.
 
-## How to Deploy
+## Manifests
 
-Apply the manifests to your Kubernetes cluster:
+| File                        | Purpose |
+|-----------------------------|---------|
+| `deploy.yaml`               | Deployment + container using custom chrony NTS image |
+| `ntpsec-config.yaml`        | Startup script that generates chrony.conf + enables `ntsserverkey` / `ntsservercert` |
+| `ntpsec-internal-service.yaml` | ClusterIP `ntpsec-server` (for in-cluster clients, avoids LB hairpin) |
+| `ntpsec-ipv4.yaml`          | External LoadBalancer (IPv4) exposing 123/UDP + 4460/TCP |
+| `ntpsec-ipv6.yaml`          | External LoadBalancers (IPv6) - split UDP and TCP services sharing IP |
+| `network-policy.yaml`       | Allows ingress on 123/UDP and 4460/TCP to the pods |
+| `tls-cert-jio-indradhanus-com.yaml` | The TLS Secret (`my-tls-cert`) containing server cert + key |
+
+## Deploy
 
 ```bash
-kubectl apply -f ntpsec-config.yaml
-kubectl apply -f deploy.yaml
-kubectl apply -f service.yaml
+kubectl apply -f .
 ```
 
-## Configuring a specific LoadBalancer IP
+## Client Config Example (Chrony)
 
-If you need the NTPsec server to bind to a specific external IP (like `49.44.219.77` used in the legacy setup), edit `service.yaml` and uncomment the `loadBalancerIP` field.
-
-```yaml
-spec:
-  loadBalancerIP: '49.44.219.77'
+```conf
+server time.jio.indradhanus.com iburst nts
+ntstrustedcerts /path/to/tls.crt
+nocerttimecheck 1
 ```
+
+For in-cluster test pods, prefer `server ntpsec-server iburst nts` (uses the internal Service).
+
+## Important Notes
+
+- You must distribute the `tls.crt` (or a CA) to all NTS clients.
+- UDP 123 **must** be reachable from clients.
+- The server itself syncs upstream without NTS (see NTP_SERVERS env in deploy.yaml).
+
+## Image
+
+Uses a custom image based on `cturra/ntp` (chrony) with added openssl + startup script that turns it into an NTS server.
 
 ## References
-- [NTPsec Documentation](https://docs.ntpsec.org/latest/NTS-QuickStart.html)
-- [NTPsec Docker Image (ardoin/ntpsec)](https://hub.docker.com/r/ardoin/ntpsec)
-- [Mirrored Git Repo](https://github.com/rouing/docker-ntpsec/)
+- Chrony NTS: https://chrony-project.org/doc/devel/nts.html
+- How NTS works: Key exchange on TLS, then NTP over UDP with cookies.

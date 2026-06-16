@@ -7,17 +7,21 @@ data:
   run-tests.sh: |
     #!/bin/sh
     # =========================================================================
-    # EDIT THIS IP ADDRESS WHENEVER YOU NEED TO TEST A NEW SERVER ON THE GO!
-    # We use the internal Kubernetes Service name 'ntpsec-server' to bypass 
-    # LoadBalancer UDP Hairpin NAT issues, and because it perfectly matches 
-    # the DNS SAN in our certificate!
+    # NTS Test Client (Chrony + NTS)
+    #
+    # - Uses internal Service 'ntpsec-server' for the actual time sync.
+    #   This avoids LoadBalancer UDP hairpin problems and matches the cert SAN.
+    # - We still test external DNS resolution for time.jio.indradhanus.com
+    #   (the public LoadBalancer name) using dig AAAA.
+    # - IMPORTANT: Even with NTS (TCP 4460 for key exchange), the actual
+    #   authenticated time samples travel over UDP 123. You MUST allow UDP 123.
     # =========================================================================
-    TARGET_IP="time.jio.indradhanus.com"
+
+    PUBLIC_TARGET="time.jio.indradhanus.com"
+    INTERNAL_SERVER="ntpsec-server"
     
-    # We use the raw IP. Because we added the IP to the SAN in the new Dockerfile,
-    # Chrony will validate it perfectly!
     cat <<EOF > /tmp/chrony-test.conf
-    server $TARGET_IP iburst nts
+    server $INTERNAL_SERVER iburst nts
     ntstrustedcerts /etc/chrony/certs/tls.crt
     nocerttimecheck 1
     logdir /var/log/chrony
@@ -28,8 +32,8 @@ data:
     cat /tmp/chrony-test.conf
     echo "================================================="
     
-    echo "Testing DNS resolution for $TARGET_IP..."
-    dig AAAA $TARGET_IP +short || echo "DNS resolution FAILED!"
+    echo "Testing DNS resolution for public name $PUBLIC_TARGET (AAAA)..."
+    dig AAAA $PUBLIC_TARGET +short || echo "DNS resolution FAILED!"
     echo "================================================="
     
     echo "Ensuring no previous chronyd is running..."

@@ -29,12 +29,14 @@ spec:
             - name: TZ
               value: Asia/Calcutta
           ports:
-            - containerPort: 123
-              protocol: UDP
-              name: ntp-udp
+            # NTS Key Exchange (TLS) - clients need this for nts auth
             - containerPort: 4460
               protocol: TCP
               name: nts-tcp
+            # Actual authenticated time sync (MANDATORY even with NTS)
+            - containerPort: 123
+              protocol: UDP
+              name: ntp-udp
           securityContext:
             capabilities:
               add:

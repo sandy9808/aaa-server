@@ -6,6 +6,7 @@ metadata:
 spec:
   template:
     spec:
+      serviceAccountName: freeradius-sa
       containers:
       - name: nts-tester
         # We use the standard image now and mount the certificate secret directly!
@@ -17,14 +18,12 @@ spec:
             echo "Starting NTS Validation Test"
             echo "================================================="
             
-            # Since we are using the custom image, the self-signed cert generated
-            # during the docker build is already present at /etc/chrony/certs/nts-server.crt.
-            # We explicitly trust it so Chrony allows the NTS connection!
-            
-            # We connect to 'ntpsec-server' instead of the raw IP so the NTS certificate 
-            # name validation succeeds (the cert CN is 'ntpsec-server')
+            # Uses internal ClusterIP service 'ntpsec-server' (avoids LB hairpin + matches cert).
+            # The certificate is mounted from the 'my-tls-cert' secret.
+            # NOTE: NTS Key Exchange happens on TCP 4460, but actual time sync still
+            # requires UDP port 123 (this is how NTS works - 123 is mandatory).
             cat <<EOF > /tmp/chrony-test.conf
-            server time.jio.indradhanus.com iburst nts
+            server ntpsec-server iburst nts
             ntstrustedcerts /etc/chrony/certs/tls.crt
             nocerttimecheck 1
             logdir /var/log/chrony

@@ -87,6 +87,10 @@ data:
       echo "# Act as an NTS Server"
       echo "ntsserverkey /etc/chrony/certs/tls.key"
       echo "ntsservercert /etc/chrony/certs/tls.crt"
+      echo
+      echo "# NOTE: NTS Key Exchange runs on TCP 4460, but the actual time synchronization"
+      echo "# still uses classic NTP on UDP 123. Clients MUST be able to reach UDP 123."
+      echo "# Blocking 123 will cause 'chronyc sources' to show no sync even if NTS-KE worked."
     } >> ${CHRONY_CONF_FILE}
 
     ## startup chronyd in the foreground

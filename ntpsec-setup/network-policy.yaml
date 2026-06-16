@@ -11,7 +11,9 @@ spec:
     - Ingress
   ingress:
     - ports:
+        # UDP 123 is REQUIRED for actual time sync (NTS does not replace it)
         - port: 123
           protocol: UDP
+        # TCP 4460 is for NTS Key Exchange (TLS)
         - port: 4460
           protocol: TCP
