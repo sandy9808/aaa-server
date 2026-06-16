@@ -15,7 +15,7 @@ spec:
       labels:
         app: ntpsec
     spec:
-      serviceAccountName: ntp
+      serviceAccountName: freeradius-sa
       restartPolicy: Always
       containers:
         - name: ntpsec

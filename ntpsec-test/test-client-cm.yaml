@@ -29,7 +29,7 @@ data:
     echo "================================================="
     
     echo "Testing DNS resolution for $TARGET_IP..."
-    ping -c 1 $TARGET_IP || echo "DNS resolution FAILED!"
+    dig AAAA $TARGET_IP +short || echo "DNS resolution FAILED!"
     echo "================================================="
     
     echo "Ensuring no previous chronyd is running..."
