@@ -26,4 +26,8 @@ spec:
       port: 1813
       targetPort: 1813
       protocol: UDP
+    - name: metrics
+      port: {{ .Values.apisix.metricsPort | default 9080 }}
+      targetPort: {{ .Values.apisix.metricsPort | default 9080 }}
+      protocol: TCP
 {{- end }}

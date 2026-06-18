@@ -1,0 +1,17 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+{{- range $dep := .Values.podDisruptionBudget.deployments }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $dep.name }}-pdb
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ include "radius-apisix.name" $ }}
+spec:
+  minAvailable: {{ $dep.minAvailable | default 1 }}
+  selector:
+    matchLabels:
+      app: {{ $dep.appLabel }}
+{{- end }}
+{{- end }}

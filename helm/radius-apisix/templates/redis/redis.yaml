@@ -1,0 +1,56 @@
+{{- if .Values.redis.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.redis.service.name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: radius-redis
+    app.kubernetes.io/name: {{ include "radius-apisix.name" . }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ .Values.redis.service.port }}
+      targetPort: 6379
+      name: redis
+  selector:
+    app: radius-redis
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: radius-redis
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: radius-redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: radius-redis
+  template:
+    metadata:
+      labels:
+        app: radius-redis
+    spec:
+{{- include "radius-apisix.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: redis
+          image: "{{ .Values.redis.image.repository }}:{{ .Values.redis.image.tag }}"
+          imagePullPolicy: {{ .Values.redis.image.pullPolicy }}
+          ports:
+            - containerPort: 6379
+          resources:
+            {{- toYaml .Values.redis.resources | nindent 12 }}
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 15
+            periodSeconds: 20
+{{- end }}

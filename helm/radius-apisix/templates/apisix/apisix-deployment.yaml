@@ -17,12 +17,27 @@ spec:
     metadata:
       labels:
         app: apisix-radius-lb
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.apisix.metricsPort | default 9080 | quote }}
+        prometheus.io/path: "/radius/metrics"
     spec:
 {{- include "radius-apisix.imagePullSecrets" . | nindent 6 }}
-      serviceAccountName: {{ .Values.serviceAccount.name }}
+      serviceAccountName: {{ if .Values.apisix.scaling.enabled }}{{ .Values.serviceAccount.name }}-apisix-scaler{{ else }}{{ .Values.serviceAccount.name }}{{ end }}
       hostNetwork: {{ .Values.apisix.hostNetwork }}
       dnsPolicy: {{ include "radius-apisix.apisixDnsPolicy" . }}
       terminationGracePeriodSeconds: 30
+      {{- if .Values.apisix.podAntiAffinity }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: apisix-radius-lb
+                topologyKey: kubernetes.io/hostname
+      {{- end }}
       containers:
         - name: apisix
           image: "{{ .Values.apisix.image.repository }}:{{ .Values.apisix.image.tag }}"
@@ -30,6 +45,20 @@ spec:
           ports:
             - containerPort: 1813
               protocol: UDP
+              name: radius-udp
+            - containerPort: {{ .Values.apisix.metricsPort | default 9080 }}
+              protocol: TCP
+              name: metrics
+          readinessProbe:
+            tcpSocket:
+              port: metrics
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: metrics
+            initialDelaySeconds: 30
+            periodSeconds: 30
           resources:
             {{- toYaml .Values.apisix.resources | nindent 12 }}
           {{- if .Values.apisix.privileged }}
@@ -43,6 +72,17 @@ spec:
             - name: apisix-route
               mountPath: /usr/local/apisix/conf/apisix.yaml
               subPath: apisix.yaml
+            {{- if .Values.apisix.scaling.enabled }}
+            - name: apisix-lua-plugins
+              mountPath: /usr/local/apisix/custom-plugins/radius-traffic-metrics.lua
+              subPath: radius-traffic-metrics.lua
+            - name: apisix-lua-plugins
+              mountPath: /usr/local/apisix/apisix/plugins/radius-traffic-metrics.lua
+              subPath: radius-traffic-metrics.lua
+            - name: apisix-lua-plugins
+              mountPath: /usr/local/apisix/apisix/plugins/radius-metrics-endpoint.lua
+              subPath: radius-metrics-endpoint.lua
+            {{- end }}
       volumes:
         - name: apisix-config
           configMap:
@@ -50,4 +90,9 @@ spec:
         - name: apisix-route
           configMap:
             name: apisix-route
+        {{- if .Values.apisix.scaling.enabled }}
+        - name: apisix-lua-plugins
+          configMap:
+            name: apisix-lua-plugins
+        {{- end }}
 {{- end }}

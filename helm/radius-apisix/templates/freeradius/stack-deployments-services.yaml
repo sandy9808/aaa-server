@@ -323,7 +323,7 @@ metadata:
   namespace: {{ .Release.Namespace }}
 spec:
   progressDeadlineSeconds: 600
-  replicas: 1
+  replicas: {{ .Values.freeradius.stack.proxy.replicas | default 2 }}
   revisionHistoryLimit: 10
   selector:
     matchLabels:
@@ -337,6 +337,10 @@ spec:
     metadata:
       labels:
         app: radius-proxy
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9812"
+        prometheus.io/path: "/metrics"
     spec:
       containers:
       - command:

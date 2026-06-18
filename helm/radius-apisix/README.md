@@ -92,7 +92,17 @@ If you are unsure which service name to use:
 kubectl get svc -A | grep -i prometheus
 ```
 
-### Dashboard panels
+### Provisioned dashboards (Grafana folder: RADIUS AAA)
+
+| Dashboard | UID | Covers |
+|-----------|-----|--------|
+| **RADIUS AAA - Full Operations** | `radius-aaa-operations` | Proxy, enterprise backends, APISIX — TPS, CPU, memory, network, TLS errors |
+| **APISIX RADIUS Load Balancer & Auto-Scaling** | `apisix-radius-scaling` | Ingress PPS, APISIX Lua scaler desired vs actual replicas |
+| **TRex RADIUS Load Test Overview** | `trex-radius-loadtest` | 500 TPS target gauge, realm TPS, drop/overflow |
+| **Kafka RADIUS Accounting Pipeline** | `kafka-radius-accounting` | Kafka broker health, CPU, memory, throughput |
+| **NTPsec / NTS Server Operations** | `ntpsec-nts-operations` | NTPsec pod health, CPU, memory, NTP/NTS network |
+
+### Dashboard panels (Full Operations)
 
 | Row | What you see during TRex load |
 |-----|-------------------------------|
@@ -102,3 +112,20 @@ kubectl get svc -A | grep -i prometheus
 | **Memory** | Working-set bytes per container for all four deployments |
 | **Network** | Rx/Tx bytes per second per pod (inbound TRex load → outbound responses) |
 | **FreeRADIUS** | TLS handshake errors, backend connection pool fill, request drop/overflow rate |
+
+## APISIX Lua auto-scaling (no KEDA)
+
+APISIX counts every UDP :1813 packet and scales `radius-proxy` via in-cluster K8s API:
+
+```
+desired_replicas = ceil(PPS / 170)   # clamped to min=2, max=10
+```
+
+Disable with `--set apisix.scaling.enabled=false`.
+
+## Quick deploy
+
+```bash
+./scripts/deploy.sh
+./scripts/register-backends.sh
+```

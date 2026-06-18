@@ -1,0 +1,47 @@
+{
+  "title": "TRex RADIUS Load Test Overview",
+  "uid": "trex-radius-loadtest",
+  "tags": ["trex", "radius", "load-test", "500tps"],
+  "timezone": "utc",
+  "editable": true,
+  "refresh": "10s",
+  "time": { "from": "now-30m", "to": "now" },
+  "panels": [
+    { "id": 1, "title": "End-to-End Accounting TPS", "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps", "min": 0,
+        "thresholds": { "steps": [{"color": "red"}, {"color": "green", "value": 450}, {"color": "blue", "value": 500}]}}},
+      "targets": [
+        { "expr": "sum(rate(freeradius_acct_requests_total{component=\"radius-proxy\"}[1m]))", "legendFormat": "proxy-acct-tps" },
+        { "expr": "radius_packets_per_second", "legendFormat": "apisix-ingress-pps" }
+      ]
+    },
+    { "id": 2, "title": "TPS by Realm (Called-Station-Id)", "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }},
+      "targets": [
+        { "expr": "sum(rate(freeradius_acct_requests_total{component=\"radius-proxy\"}[1m])) by (called_station_id)", "legendFormat": "{{called_station_id}}" }
+      ]
+    },
+    { "id": 3, "title": "500 TPS Target Gauge", "type": "gauge",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps", "min": 0, "max": 600,
+        "thresholds": { "steps": [{"color": "red"}, {"color": "yellow", "value": 400}, {"color": "green", "value": 480}]}}},
+      "targets": [
+        { "expr": "sum(rate(freeradius_acct_requests_total{component=\"radius-proxy\"}[1m]))", "legendFormat": "current-tps" }
+      ]
+    },
+    { "id": 4, "title": "Proxy Drop / Overflow Rate", "type": "timeseries",
+      "gridPos": { "h": 6, "w": 18, "x": 6, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "cps" }},
+      "targets": [
+        { "expr": "rate(freeradius_queue_overflow_total{component=\"radius-proxy\"}[1m])", "legendFormat": "overflow" },
+        { "expr": "rate(freeradius_proxy_dropped_requests_total{component=\"radius-proxy\"}[1m])", "legendFormat": "dropped" }
+      ]
+    }
+  ]
+}

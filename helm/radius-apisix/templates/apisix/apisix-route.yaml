@@ -14,11 +14,31 @@ data:
           id: 1
           server_port: 1813
           upstream_id: 1
+          {{- if .Values.apisix.scaling.enabled }}
+          plugins:
+            radius-traffic-metrics:
+              target_deployment: radius-proxy
+              target_namespace: {{ .Release.Namespace }}
+              tps_per_replica: {{ .Values.apisix.scaling.tpsPerReplica }}
+              min_replicas: {{ .Values.apisix.scaling.minReplicas }}
+              max_replicas: {{ .Values.apisix.scaling.maxReplicas }}
+              scale_cooldown: {{ .Values.apisix.scaling.cooldownSeconds }}
+              kafka_enabled: {{ .Values.kafka.enabled }}
+              kafka_broker: {{ include "radius-apisix.kafkaBroker" . | quote }}
+              kafka_topic: {{ .Values.kafka.topics.accounting }}
+          {{- end }}
     upstreams:
         -
           id: 1
           nodes:
               "radius-proxy.{{ .Release.Namespace }}.svc.cluster.local:1813": 1
           type: roundrobin
+    {{- if .Values.apisix.scaling.enabled }}
+    routes:
+        -
+          uri: /radius/metrics
+          plugins:
+            radius-metrics-endpoint: {}
+    {{- end }}
     #END
 {{- end }}

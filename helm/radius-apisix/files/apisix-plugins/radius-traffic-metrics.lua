@@ -1,0 +1,162 @@
+-- APISIX stream plugin: count RADIUS UDP packets and scale FreeRADIUS proxy.
+-- No KEDA — APISIX is the sole autoscaler via in-cluster K8s API.
+
+local core = require("apisix.core")
+local http = require("resty.http")
+local cjson = require("cjson.safe")
+
+local plugin_name = "radius-traffic-metrics"
+
+local schema = {
+    type = "object",
+    properties = {
+        target_deployment = { type = "string", default = "radius-proxy" },
+        target_namespace  = { type = "string", default = "freeradius" },
+        tps_per_replica   = { type = "number", default = 170 },
+        min_replicas      = { type = "integer", default = 2 },
+        max_replicas      = { type = "integer", default = 10 },
+        scale_cooldown    = { type = "integer", default = 30 },
+        window_seconds    = { type = "integer", default = 60 },
+        kafka_enabled     = { type = "boolean", default = false },
+        kafka_broker      = { type = "string", default = "" },
+        kafka_topic       = { type = "string", default = "radius-accounting-events" },
+    },
+}
+
+local _M = {
+    version  = 0.2,
+    priority = 100,
+    name     = plugin_name,
+    schema   = schema,
+}
+
+local dict = ngx.shared.radius_metrics
+
+local function record_packet()
+    local now = ngx.time()
+    local bucket = dict:get("bucket") or now
+    if now - bucket >= 1 then
+        local prev_count = dict:get("count") or 0
+        dict:set("prev_bucket", bucket)
+        dict:set("prev_count", prev_count)
+        dict:set("bucket", now)
+        dict:set("count", 1)
+    else
+        dict:incr("count", 1, 0)
+    end
+    dict:incr("total_packets", 1, 0)
+end
+
+local function sliding_window_pps(conf)
+    local now = ngx.time()
+    local samples = {}
+    for i = 0, conf.window_seconds - 1 do
+        local t = now - i
+        local key = "pps:" .. t
+        local v = dict:get(key)
+        if v then
+            samples[#samples + 1] = v
+        end
+    end
+    local current = dict:get("count") or 0
+    dict:set("pps:" .. now, current, conf.window_seconds + 5)
+
+    local total = current
+    for _, v in ipairs(samples) do
+        total = total + v
+    end
+    return total / conf.window_seconds
+end
+
+local function get_current_replicas(conf)
+    local httpc = http.new()
+    httpc:set_timeout(5000)
+    local token_path = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+    local f = io.open(token_path, "r")
+    if not f then
+        return conf.min_replicas
+    end
+    local token = f:read("*a")
+    f:close()
+
+    local host = os.getenv("KUBERNETES_SERVICE_HOST") or "kubernetes.default.svc"
+    local port = os.getenv("KUBERNETES_SERVICE_PORT") or "443"
+    local url = string.format(
+        "https://%s:%s/apis/apps/v1/namespaces/%s/deployments/%s",
+        host, port, conf.target_namespace, conf.target_deployment
+    )
+
+    local res, err = httpc:request_uri(url, {
+        method = "GET",
+        headers = { Authorization = "Bearer " .. token },
+        ssl_verify = false,
+    })
+    if not res or res.status ~= 200 then
+        core.log.warn("scale: GET deployment failed: ", err or res and res.status)
+        return conf.min_replicas
+    end
+    local body = cjson.decode(res.body)
+    return (body and body.spec and body.spec.replicas) or conf.min_replicas
+end
+
+local function scale_deployment(conf, desired)
+    desired = math.max(conf.min_replicas, math.min(conf.max_replicas, desired))
+    local last = dict:get("last_scale_time") or 0
+    if ngx.time() - last < conf.scale_cooldown then
+        return
+    end
+
+    local current = get_current_replicas(conf)
+    if current == desired then
+        return
+    end
+
+    local httpc = http.new()
+    httpc:set_timeout(5000)
+    local token_path = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+    local f = io.open(token_path, "r")
+    if not f then return end
+    local token = f:read("*a")
+    f:close()
+
+    local host = os.getenv("KUBERNETES_SERVICE_HOST") or "kubernetes.default.svc"
+    local port = os.getenv("KUBERNETES_SERVICE_PORT") or "443"
+    local url = string.format(
+        "https://%s:%s/apis/apps/v1/namespaces/%s/deployments/%s/scale",
+        host, port, conf.target_namespace, conf.target_deployment
+    )
+
+    local body = cjson.encode({
+        spec = { replicas = desired }
+    })
+    local res, err = httpc:request_uri(url, {
+        method = "PATCH",
+        body = body,
+        headers = {
+            Authorization = "Bearer " .. token,
+            ["Content-Type"] = "application/merge-patch+json",
+        },
+        ssl_verify = false,
+    })
+    if res and (res.status == 200 or res.status == 201) then
+        dict:set("last_scale_time", ngx.time())
+        dict:set("desired_replicas", desired)
+        core.log.warn("radius-scaler: ", current, " -> ", desired, " replicas")
+    else
+        core.log.warn("scale PATCH failed: ", err or res and res.status)
+    end
+end
+
+function _M.preread(conf, ctx)
+    record_packet()
+end
+
+function _M.log(conf, ctx)
+    local pps = sliding_window_pps(conf)
+    dict:set("radius_packets_per_second", pps)
+
+    local desired = math.ceil(pps / conf.tps_per_replica)
+    scale_deployment(conf, desired)
+end
+
+return _M

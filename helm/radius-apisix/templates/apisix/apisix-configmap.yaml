@@ -13,17 +13,30 @@ data:
       enable_ipv6: true
       proxy_mode: "stream"
       enable_reuseport: true
+      node_listen:
+        - port: {{ .Values.apisix.metricsPort | default 9080 }}
+          enable_http2: false
+      extra_lua_path: "/usr/local/apisix/custom-plugins/?.lua"
       stream_proxy:
         udp:
           - "[::]:1813"
+      {{- if .Values.apisix.scaling.enabled }}
+      plugins:
+        - radius-metrics-endpoint
+      stream_plugins:
+        - radius-traffic-metrics
+      {{- end }}
     deployment:
       role: data_plane
       role_data_plane:
         config_provider: yaml
     nginx_config:
-      worker_processes: 4
+      worker_processes: {{ .Values.apisix.workerProcesses | default 4 }}
       event:
         worker_connections: 65535
+      http:
+        lua_shared_dict:
+          radius_metrics: 20m
       stream:
         proxy_responses: 1
         proxy_timeout: 5s
@@ -39,6 +52,7 @@ data:
           lrucache-lock-stream: 10m
           worker-events-stream: 10m
           tars-stream: 1m
+          radius_metrics: 20m
       error_log_level: warn
       error_log: /dev/stderr
 {{- end }}

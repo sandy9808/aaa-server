@@ -1,3 +1,21 @@
+# IoT AAA Proxy — RADIUS 500 TPS System
+
+Production-grade RADIUS accounting path: **TRex → APISIX → FreeRADIUS Proxy → RadSec backends**, with full observability via Grafana dashboards and APISIX Lua auto-scaling.
+
+**Revert point:** `git checkout base-pre-observability` (commit `477cce9`)
+
+| Component | Path |
+|-----------|------|
+| TRex load generator | `trex/trex_radius_runner.py` |
+| PCAP profile extractor | `trex/extract_pcap_profile.py` |
+| Helm chart (APISIX + FreeRADIUS + Grafana) | `helm/radius-apisix/` |
+| One-command deploy | `scripts/deploy.sh` |
+| NTPsec / NTS | `ntpsec-setup/` |
+
+All container images use `devopsartifact.jio.com/docker-virtual-all`.
+
+---
+
 # TRex RADIUS 500 TPS Load Test — Technical Reference
 
 **Script:** `trex/trex_radius_runner.py`  
@@ -171,6 +189,25 @@ Both sides share a common Trust Root (`ca.pem`). Pinned TLS 1.2, explicit cipher
 
 ## 7. Running the Test
 
+### PCAP-realistic packet profile
+
+Traffic is aligned with `atp-42_23062022.pcap` and production analysis:
+
+- **3 APNs:** `OLA.Electric`, `Ather.Motors`, `JIOCIOT2` (Start + Stop each)
+- **Dual-stack:** Framed-Interface-Id (96) + Framed-IPv6-Prefix (97)
+- **MCC-MNC:** SGSN `405861`, GGSN `405874`, RAT `405864`
+
+```bash
+# Extract profile from your PCAP (optional refresh)
+python3 trex/extract_pcap_profile.py /path/to/atp-42_23062022.pcap
+
+# Run with profile
+python3 trex/trex_radius_runner.py \
+  --profile-file trex/pcap_profile.json \
+  --target <APISIX_VIP_IP> \
+  --pps 500 --duration 300
+```
+
 ### Step 1: Start TRex Daemon (Terminal 1)
 ```bash
 cd /opt/trex/v3.06
@@ -180,11 +217,32 @@ sudo ./t-rex-64 -i -c 4 --cfg /etc/trex_cfg_radius.yaml
 ### Step 2: Launch the 6-Hour Endurance Test (Terminal 2)
 ```bash
 python3 trex/trex_radius_runner.py \
+  --profile-file trex/pcap_profile.json \
   --target <APISIX_VIP_IP> \
   --secret testing123 \
   --pps 500 \
   --duration 21600
 ```
+
+## 7b. Observability & Grafana Dashboards
+
+Five dashboards ship with the Helm chart (folder: **RADIUS AAA**):
+
+| Dashboard | What it shows |
+|-----------|---------------|
+| RADIUS AAA - Full Operations | TPS/realm, pod health, CPU, memory, network, TLS errors |
+| APISIX RADIUS Load Balancer & Auto-Scaling | Ingress PPS, desired vs actual `radius-proxy` replicas |
+| TRex RADIUS Load Test Overview | 500 TPS gauge, realm breakdown, drops |
+| Kafka RADIUS Accounting Pipeline | Kafka broker health and throughput |
+| NTPsec / NTS Server Operations | NTPsec deployment metrics |
+
+```bash
+./scripts/deploy.sh
+kubectl port-forward -n freeradius svc/radius-apisix-grafana 3000:3000
+open http://localhost:3000   # admin / admin
+```
+
+APISIX Lua auto-scales `radius-proxy` (no KEDA): `desired = ceil(PPS / 170)`, min 2, max 10.
 
 ---
 
@@ -219,23 +277,22 @@ kubectl logs -n radius-system deployment/ola-electric-data -f
 ## 10. File Structure
 
 ```
-radius-500tps-system/
-├── README.md                              # This document
-├── ARCHITECTURE.md                        # High Level Architecture Design
-│
+aaa-server/
+├── README.md                    # This document
+├── ARCHITECTURE.md              # High-level architecture
+├── scripts/
+│   ├── deploy.sh                # Helm install + observability
+│   └── register-backends.sh     # Redis backend registry
 ├── trex/
-│   ├── trex_radius_runner.py              # RADIUS load test runner script
-│   ├── trex_cfg.yaml                      # TRex daemon config
-│   ├── radius-client.txt                  # Reference client templates
-│   └── pcap_replay.sh                     # Raw pcap replayer script
-│
-└── helm/
-    └── radius-apisix/                     # Unified Helm Chart
-        ├── Chart.yaml                     # Helm Metadata
-        ├── values.yaml                    # System configuration values
-        ├── docs/
-        │   └── TRAFFIC-FLOW.md            # Packet-flow sequence document
-        └── templates/
-            ├── apisix/                    # APISIX Load Balancer resources
-            └── freeradius/                # FreeRADIUS Proxy & Backend resources
+│   ├── trex_radius_runner.py    # PCAP-realistic TRex runner
+│   ├── radius_packet_profile.py # Shared packet builder (PCAP-derived)
+│   ├── extract_pcap_profile.py  # PCAP → JSON profile
+│   ├── pcap_profile.json        # Generated from atp-42_23062022.pcap
+│   └── trex_cfg.yaml
+├── ntpsec-setup/                # NTS time server deployment
+└── helm/radius-apisix/          # APISIX + FreeRADIUS + Grafana + Kafka + Redis
+    ├── values.yaml
+    ├── files/dashboards/        # 5 Grafana dashboards
+    ├── files/apisix-plugins/    # Lua scaler + metrics endpoint
+    └── templates/
 ```

@@ -2,7 +2,7 @@ apiVersion: v2
 name: radius-apisix
 description: APISIX stream UDP/1813 RADIUS LB with Redis sticky routing and FreeRADIUS backends (scalable)
 type: application
-version: 0.4.0
+version: 0.5.0
 appVersion: "3.11"
 keywords:
   - apisix

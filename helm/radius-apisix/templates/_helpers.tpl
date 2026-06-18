@@ -22,3 +22,7 @@ imagePullSecrets:
 {{- define "radius-apisix.apisixDnsPolicy" -}}
 {{- if .Values.apisix.dnsPolicy }}{{ .Values.apisix.dnsPolicy }}{{- else if .Values.apisix.hostNetwork }}ClusterFirstWithHostNet{{- else }}ClusterFirst{{- end }}
 {{- end }}
+
+{{- define "radius-apisix.kafkaBroker" -}}
+{{- printf "%s.%s.svc.cluster.local:%d" .Values.kafka.service.name .Release.Namespace (.Values.kafka.service.port | int) -}}
+{{- end }}

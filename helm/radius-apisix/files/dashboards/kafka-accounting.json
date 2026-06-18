@@ -1,0 +1,43 @@
+{
+  "title": "Kafka RADIUS Accounting Pipeline",
+  "uid": "kafka-radius-accounting",
+  "tags": ["kafka", "radius", "accounting", "pipeline"],
+  "timezone": "utc",
+  "editable": true,
+  "refresh": "15s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    { "id": 1, "title": "Kafka Broker Pod Health", "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "count(kube_pod_status_phase{pod=~\"radius-kafka.*\",phase=\"Running\"})", "legendFormat": "running" }
+      ]
+    },
+    { "id": 2, "title": "Kafka CPU", "type": "timeseries",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "cores" }},
+      "targets": [
+        { "expr": "rate(container_cpu_usage_seconds_total{pod=~\"radius-kafka.*\",container!=\"\",container!=\"POD\"}[5m])", "legendFormat": "{{pod}}" }
+      ]
+    },
+    { "id": 3, "title": "Kafka Memory", "type": "timeseries",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "bytes" }},
+      "targets": [
+        { "expr": "container_memory_working_set_bytes{pod=~\"radius-kafka.*\",container!=\"\",container!=\"POD\"}", "legendFormat": "{{pod}}" }
+      ]
+    },
+    { "id": 4, "title": "Kafka Network Throughput", "type": "timeseries",
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 11 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "Bps" }},
+      "targets": [
+        { "expr": "rate(container_network_receive_bytes_total{pod=~\"radius-kafka.*\"}[5m])", "legendFormat": "rx" },
+        { "expr": "rate(container_network_transmit_bytes_total{pod=~\"radius-kafka.*\"}[5m])", "legendFormat": "tx" }
+      ]
+    }
+  ]
+}

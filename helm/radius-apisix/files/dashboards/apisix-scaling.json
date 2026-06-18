@@ -1,0 +1,44 @@
+{
+  "title": "APISIX RADIUS Load Balancer & Auto-Scaling",
+  "uid": "apisix-radius-scaling",
+  "tags": ["radius", "apisix", "scaling", "trex"],
+  "timezone": "utc",
+  "editable": true,
+  "refresh": "10s",
+  "time": { "from": "now-30m", "to": "now" },
+  "panels": [
+    { "id": 1, "title": "RADIUS PPS at APISIX Ingress", "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps", "min": 0,
+        "thresholds": { "mode": "absolute", "steps": [
+          {"color": "green"}, {"color": "orange", "value": 170}, {"color": "red", "value": 500}
+        ]}}},
+      "targets": [
+        { "expr": "radius_packets_per_second", "legendFormat": "ingress-pps" }
+      ]
+    },
+    { "id": 2, "title": "Desired radius-proxy Replicas (APISIX Lua)", "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0 }},
+      "targets": [
+        { "expr": "radius_desired_replicas", "legendFormat": "desired" },
+        { "expr": "count(kube_pod_status_phase{pod=~\"radius-proxy.*\",phase=\"Running\"})", "legendFormat": "actual-running" }
+      ]
+    },
+    { "id": 3, "title": "Cumulative Packets", "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "radius_packets_total", "legendFormat": "total" }]
+    },
+    { "id": 4, "title": "APISIX CPU", "type": "timeseries",
+      "gridPos": { "h": 8, "w": 18, "x": 6, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "cores", "min": 0 }},
+      "targets": [
+        { "expr": "sum(rate(container_cpu_usage_seconds_total{pod=~\"apisix-radius-lb.*\",container!=\"\",container!=\"POD\"}[5m])) by (pod)", "legendFormat": "{{pod}}" }
+      ]
+    }
+  ]
+}
