@@ -40,6 +40,9 @@ git checkout base-pre-observability -- .
 | `5cce06b` | Fix `ModuleNotFoundError: radius_packet_profile` on TRex host; add `install-trex-load.sh` |
 | `a3dea29` | Consolidate TRex load test into single self-contained `radload.py` |
 | `013fefb` | Remove obsolete `trex/` utilities (`extract_pcap_profile.py`, `pcap_profile.json`, `pcap_replay.sh`) |
+| `b402ebb` | Minikube-validated Kafka stack (IPv4, APISIX exec probes, arm64 image) |
+| `ec55ae8` | `minikube-helm-charts/` directory + prod fixes from local testing |
+| `9424f4c` | Minikube TRex pod (`trexcisco/trex`) + data-flow documentation |
 
 ---
 
@@ -113,8 +116,13 @@ Build locally with `REGISTRY=docker.io` if Jio registry TLS fails; cluster still
 | `radload.py` | **Single self-contained script** — packet builder + TRex STL runner + built-in PCAP profile (no extra modules or JSON files) |
 | `trex_cfg.yaml` | TRex server NIC config for indrahost (Mellanox `a2:00.0` / `a2:00.1`) |
 | `scripts/install-trex-load.sh` | Copies only `radload.py` to `/opt/trex/v3.06/` on the TRex host |
+| `--udp-direct` | Fallback — same packet builder, raw UDP socket (no TRex server) |
+| `trex_cfg.minikube.yaml` | TRex cfg for `trexcisco/trex` pod (`eth0`, `low_end`) |
+| `minikube-helm-charts/trex-pod.yaml` | Pod `trex-radius-load` using **`trexcisco/trex:latest`** |
+| `minikube-helm-charts/trex-entrypoint.sh` | Starts `./t-rex-64 -i`, then `radload.py` STL to APISIX LB |
+| `minikube-helm-charts/run-trex-load.sh` | Pull/load image, ConfigMap, apply pod |
 | **Removed** | `trex_radius_runner.py`, `radius_packet_profile.py`, `pcap_profile.json`, `extract_pcap_profile.py`, `pcap_replay.sh` (merged into or superseded by `radload.py`) |
-| **Bug fix** | Resolved `ModuleNotFoundError: No module named 'radius_packet_profile'` when running `python3 radload.py` on indrahost — caused by copying only the runner script without its dependency modules |
+| **Bug fix** | Resolved `ModuleNotFoundError: No module named 'radius_packet_profile'` when running `python3 radload.py` on indrahost |
 
 Traffic is **Accounting-Request only** (Start / Stop) across 3 APNs — no Access-Request / auth path in the load profile.
 
@@ -129,6 +137,25 @@ cp trex/trex_cfg.yaml /etc/trex_cfg_radius.yaml
 ./scripts/install-trex-load.sh
 cd /opt/trex/v3.06
 python3 radload.py --pps 500 --duration 300
+```
+
+**Minikube load test (official TRex Docker image):**
+
+```bash
+./minikube-helm-charts/deploy.sh
+./minikube-helm-charts/run-trex-load.sh          # pulls trexcisco/trex, loads into minikube
+PPS=100 DURATION=300 ./minikube-helm-charts/run-trex-load.sh
+kubectl logs -n freeradius trex-radius-load -f
+```
+
+Image: [trexcisco/trex](https://hub.docker.com/r/trexcisco/trex) — privileged pod, TRex STL interactive mode (`-i`), `radload.py` connects to `127.0.0.1:4501`.
+
+**Bare metal (full TRex STL):**
+
+```bash
+./scripts/install-trex-load.sh
+/opt/trex/v3.06/t-rex-64 -i -c 4 --cfg /etc/trex_cfg_radius.yaml   # terminal 1
+python3 /opt/trex/v3.06/radload.py --pps 500 --duration 300        # terminal 2
 ```
 
 ### 6. Documentation cleanup
@@ -173,15 +200,12 @@ FreeRADIUS answers with `Accounting-Response` — a lightweight ACK. **No accept
 
 ### Concrete flow in this deployment
 
-1. TRex (or live NAS) sends Accounting-Request to APISIX `:1813`.
-2. `radius-proxy` proxies to enterprise backends (OLA Electric, Ather Motors) **and** runs `rlm_kafka` in the accounting section.
-3. `rlm_kafka` emits JSON to `radius-accounting-events`:
+1. TRex / `radload.py` (or live NAS) sends RADIUS **Accounting-Request** UDP to APISIX stream LB on port **1813**.
+2. APISIX forwards the **same UDP datagram** (unchanged payload) to `radius-proxy:1813`.
+3. `radius-proxy` (FreeRADIUS + `rlm_kafka`) ACKs with **Accounting-Response** and publishes JSON to Kafka topic `radius-accounting-events`.
+4. Per-APN enterprise deployments (`ola-electric-data`, `ather-motors-data`, `jiociot2-data`) consume from Kafka and filter by `Called-Station-Id` / `apn` in the JSON.
 
-   - **start** — session opened, subscriber, NAS IPv6, framed IP
-   - **interim** — periodic usage snapshot
-   - **stop** — final octets and session time (billing anchor)
-
-4. Consumers (not in this repo) subscribe without touching FreeRADIUS config again.
+There is **no synchronous RadSec/stunnel hop** to enterprise backends in Kafka mode — enterprises receive data from Kafka, not from a second RADIUS proxy leg.
 
 ### Why this matters for IoT AAA Proxy
 
@@ -203,8 +227,9 @@ Without Kafka, those records live only in FreeRADIUS detail logs or synchronous 
 | FreeRADIUS + Kafka | `devopsartifact.jio.com/docker-virtual-all/sandy007x/freeradius-kafka` | `3.2.4-kafka` |
 | Docker Hub (push target) | `docker.io/sandy007x/freeradius-kafka` | `3.2.4-kafka` |
 | APISIX | `devopsartifact.jio.com/docker-virtual-all/apache/apisix` | `3.11.0-debian` |
-| Kafka | `devopsartifact.jio.com/docker-virtual-all/bitnami/kafka` | `3.7.0` |
+| Kafka broker + APN consumers | `devopsartifact.jio.com/docker-virtual-all/bitnamilegacy/kafka` | `3.9.0` |
 | Grafana | `devopsartifact.jio.com/docker-virtual-all/grafana/grafana` | `10.0.3` |
+| TRex (minikube load) | `trexcisco/trex` | `latest` |
 
 ---
 
@@ -221,13 +246,153 @@ docker push docker.io/sandy007x/freeradius-kafka:3.2.4-kafka
 
 # Load test (on TRex host after install-trex-load.sh)
 python3 /opt/trex/v3.06/radload.py --pps 500 --duration 300
+
+# Load test (minikube — trexcisco/trex pod)
+./minikube-helm-charts/run-trex-load.sh
+```
+
+---
+
+## Exact data transfer path (APISIX LB → Kafka → APN clients)
+
+This section answers: *when I hit the APISIX load balancer, how does data move through the stack, and how are Kafka modules used?*
+
+### End-to-end diagram
+
+```mermaid
+sequenceDiagram
+    participant Gen as TRex / radload.py pod
+    participant LB as apisix-radius-lb :1813 UDP
+    participant APX as APISIX stream proxy
+    participant FR as radius-proxy (freeradius-kafka)
+    participant K as Kafka radius-kafka:9092
+    participant OLA as ola-electric-data
+    participant ATH as ather-motors-data
+
+    Gen->>LB: UDP RADIUS Accounting-Request (code=4)
+    LB->>APX: kube proxy to APISIX pod
+    APX->>FR: stream route upstream radius-proxy:1813
+    FR->>Gen: UDP Accounting-Response (code=5) ACK
+    Note over FR: accounting { kafka } in sites-enabled/default
+    FR->>K: rlm_kafka produce JSON keyed by Acct-Unique-Session-Id
+    K-->>OLA: consumer group ola-electric-apn-consumer
+    K-->>ATH: consumer group ather-motors-apn-consumer
+    Note over OLA,ATH: shell filter on "apn":"OLA.Electric" etc.
+```
+
+### Step 1 — Traffic generation hits APISIX
+
+| Source | Target in minikube | Target in prod |
+|--------|-------------------|----------------|
+| `trex-radius-load` pod | `apisix-radius-lb.freeradius.svc.cluster.local:1813` | Same pattern in `freeradius` namespace |
+| `radload.py` bare metal | IPv6 LB in front of APISIX (from PCAP) | APISIX `hostNetwork` + stream listener |
+
+The generator sends **UDP port 1813** payloads. Each datagram is a RADIUS **Accounting-Request** (code 4) with attributes including:
+
+- `User-Name`, `Called-Station-Id` (APN: `OLA.Electric`, `Ather.Motors`, `JIOCIOT2`)
+- `Acct-Status-Type` (Start=1, Stop=2, Interim-Update=3)
+- `Acct-Session-Id`, 3GPP VSAs, framed IPv6 prefix (PCAP-realistic profile)
+
+Shared secret: `testing123` (matches `clients.conf` on `radius-proxy`).
+
+### Step 2 — APISIX stream load balancer (no HTTP, no Lua on the hot path)
+
+APISIX runs in **stream mode** only for RADIUS. Config (`helm/.../apisix-route.yaml`):
+
+- **Stream route** `id: 1` listens on **server_port 1813** (UDP).
+- **Upstream** `id: 1` points to `radius-proxy.<namespace>.svc.cluster.local:1813` (round-robin).
+- Service **`apisix-radius-lb`** exposes port 1813/UDP (NodePort in minikube, hostNetwork in prod).
+
+APISIX does **not** parse RADIUS. It is a **transparent UDP reverse proxy** — the RADIUS packet bytes are forwarded as-is. Optional `radius-traffic-metrics` plugin (when scaling is enabled) counts packets for autoscaling; it does not alter accounting records.
+
+### Step 3 — radius-proxy (only component using freeradius-kafka image)
+
+Deployment: `helm/.../kafka/radius-proxy.yaml`
+
+| Property | Value |
+|----------|-------|
+| Image | `sandy007x/freeradius-kafka:3.2.4-kafka` (prod: Jio virtual-all mirror) |
+| Role | Accounting-only FreeRADIUS listener on **1813/UDP** |
+| Kafka integration | Vendored **`rlm_kafka`** C module (thebinary/rlm_kafka) |
+
+FreeRADIUS processing (`radius-proxy-config.yaml`):
+
+1. **preacct** — `preprocess`, `acct_unique`, `suffix`, `files`
+2. **accounting** — **`kafka`** module runs here, then `attr_filter.accounting_response`
+3. Returns **Accounting-Response** to the client immediately after publish attempt
+
+The proxy does **not** forward accounting to OLA/Ather RadSec backends in this mode.
+
+### Step 4 — How rlm_kafka / Kafka module is used
+
+Two config layers:
+
+**A. Module definition** (`kafka-config.yaml` → mounted as `mods-enabled/kafka`):
+
+```text
+kafka {
+  bootstrap-servers = "radius-kafka.<namespace>.svc.cluster.local:9092"
+  topic = "radius-accounting-events"
+  $INCLUDE mods-config/kafka/messages.conf
+}
+```
+
+**B. Message templates** (`messages.conf` in same ConfigMap) — JSON per `Acct-Status-Type`:
+
+| Acct-Status-Type | JSON `status` field | Key fields |
+|------------------|---------------------|------------|
+| Start | `start` | `apn`, `username`, `called_station`, `session_id`, `nas_ipv6`, `framed_ip` |
+| Interim-Update | `interim` | `apn`, `username`, `session_id`, `session_time` |
+| Stop | `stop` | `apn`, `username`, `session_id`, `session_time`, `input_octets`, `output_octets` |
+
+`rlm_kafka` uses **`Acct-Unique-Session-Id`** as the Kafka message key for ordering per session.
+
+**C. In-cluster broker** (`kafka/kafka.yaml`): Bitnami Kafka deployment, topic `radius-accounting-events`, 72h retention, 3 partitions.
+
+### Step 5 — OLA / Ather / JIOCIOT2 “APN clients” — which Docker image?
+
+**Important:** OLA and Ather enterprise deployments do **NOT** use the `freeradius-kafka` image.
+
+| Deployment | Image | What it actually runs |
+|------------|-------|----------------------|
+| `radius-proxy` | **`freeradius-kafka`** | FreeRADIUS + **rlm_kafka publisher** |
+| `ola-electric-data` | **`bitnamilegacy/kafka:3.9.0`** | `kafka-console-consumer.sh` + shell filter for `OLA.Electric` |
+| `ather-motors-data` | **`bitnamilegacy/kafka:3.9.0`** | Same, filter for `Ather.Motors` |
+| `jiociot2-data` | **`bitnamilegacy/kafka:3.9.0`** | Same, filter for `JIOCIOT2` |
+
+Template: `helm/.../kafka/enterprise-consumers.yaml`
+
+Each enterprise pod:
+
+1. Subscribes to topic `radius-accounting-events` with its own **consumer group** (`ola-electric-apn-consumer`, etc.).
+2. Reads **all** messages on the topic (Kafka does not filter by APN at the broker).
+3. **Client-side filter** in `consume.sh` prints only lines matching `"apn":"<APN>"` or `"called_station":"<APN>"`.
+
+In production, these consumer deployments stand in for each enterprise’s billing/analytics pipeline. You would replace the `kafka-console-consumer` shell with a real application (Flink, Spark, custom microservice) using the same consumer group and JSON schema — still **not** FreeRADIUS.
+
+### Quick verification commands (minikube)
+
+```bash
+# 1. Deploy stack
+./minikube-helm-charts/deploy.sh
+
+# 2. Run load pod (hits APISIX LB)
+./minikube-helm-charts/run-trex-load.sh
+
+# 3. Confirm Ather consumer saw JSON events
+kubectl logs -n freeradius -l app=ather-motors-data --tail=20
+
+# 4. Direct smoke test (bypasses APISIX, still hits radius-proxy)
+kubectl run radtest -n freeradius --rm -i --restart=Never \
+  --image=freeradius/freeradius-server:latest --image-pull-policy=IfNotPresent -- \
+  sh -c 'echo "User-Name=test, Acct-Status-Type=Start, Called-Station-Id=Ather.Motors, Acct-Session-Id=smoke-1, NAS-IP-Address=127.0.0.1" | radclient radius-proxy.freeradius.svc.cluster.local:1813 acct testing123'
 ```
 
 ---
 
 ## Files added / removed (summary)
 
-**Added:** `freeradius/`, `scripts/build-freeradius-kafka.sh`, `scripts/deploy.sh`, `scripts/install-trex-load.sh`, `trex/radload.py`, `trex/trex_cfg.yaml`, Kafka/Grafana/APISIX templates, dashboard JSONs, Lua metric plugins, this reference doc.
+**Added:** `freeradius/`, `scripts/build-freeradius-kafka.sh`, `scripts/deploy.sh`, `scripts/install-trex-load.sh`, `trex/radload.py`, `trex/trex_cfg.yaml`, `trex/trex_cfg.minikube.yaml`, `minikube-helm-charts/`, Kafka/Grafana/APISIX templates, dashboard JSONs, Lua metric plugins, this reference doc.
 
 **Removed:** Redis artifacts, dummy FreeRADIUS trees, stunnel samples, split TRex scripts (`trex_radius_runner.py`, `radius_packet_profile.py`, `pcap_profile.json`, `extract_pcap_profile.py`, `pcap_replay.sh`), large TRex report/capture clutter, redundant README/architecture markdown.
 
@@ -250,7 +415,7 @@ python3 /opt/trex/v3.06/radload.py --pps 500 --duration 300
 | Image | Role | What it runs |
 |-------|------|--------------|
 | `freeradius-kafka:3.2.4-kafka` | **Producer** (hot path) | FreeRADIUS daemon on UDP 1812/1813; `rlm_kafka` **publishes** accounting JSON to Kafka |
-| `bitnami/kafka:3.7.0` | **Consumer** (cold path) | `kafka-console-consumer.sh` **reads** from Kafka topic |
+| `bitnamilegacy/kafka:3.9.0` | **Consumer** (cold path) | `kafka-console-consumer.sh` **reads** from Kafka topic |
 
 `rlm_kafka` is a producer-only C module — it writes to a topic; it does not subscribe, filter by consumer group, or forward to enterprise backends. The `freeradius-kafka` image has no `kafka-console-consumer.sh`. Running FreeRADIUS in consumer pods would waste resources, open unnecessary UDP ports, and couple enterprise delivery to the wrong runtime.
 
@@ -331,8 +496,9 @@ Hot path (UDP → ACK) and cold path (Kafka → enterprise) scale independently.
 |-----------|-------|---------|
 | APISIX | `apache/apisix:3.11.0-debian` | UDP :1813 stream LB to `radius-proxy` |
 | radius-proxy | `sandy007x/freeradius-kafka:3.2.4-kafka` | RADIUS proxy + Kafka producer |
-| Kafka broker | `bitnami/kafka:3.7.0` | In-cluster event bus |
-| Enterprise consumers | `bitnami/kafka:3.7.0` | Per-APN Kafka readers (demo shell filter) |
+| Kafka broker | `bitnamilegacy/kafka:3.9.0` | In-cluster event bus |
+| Enterprise consumers | `bitnamilegacy/kafka:3.9.0` | Per-APN Kafka readers (demo shell filter) |
+| TRex (minikube load) | `trexcisco/trex` | Official TRex STL server + `radload.py` client |
 | Grafana | `grafana/grafana:10.0.3` | 5 operational dashboards |
 
 Cluster pull path: `devopsartifact.jio.com/docker-virtual-all/...`
@@ -342,8 +508,8 @@ Cluster pull path: `devopsartifact.jio.com/docker-virtual-all/...`
 ### Q8. What is the end-to-end traffic path during a load test?
 
 ```
-indrahost TRex (radload.py)
-  → APISIX LoadBalancer/NodePort (:1813 UDP, IPv6)
+TRex (radload.py on indrahost or trex-radius-load pod in minikube)
+  → APISIX LoadBalancer/NodePort (:1813 UDP)
     → radius-proxy pods (FreeRADIUS + rlm_kafka)
       → Kafka topic: radius-accounting-events
         → ola-electric-data / ather-motors-data / jiociot2-data (filter by APN → logs)

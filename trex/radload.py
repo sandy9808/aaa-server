@@ -43,27 +43,31 @@ import time
 from dataclasses import dataclass, field
 from typing import List, Tuple
 
-# ── TRex client library ──────────────────────────────────────────
-_TREX_PATHS = [
-    os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                 "automation", "trex_control_plane", "interactive"),
-    "/opt/trex/v3.06/automation/trex_control_plane/interactive",
-    "/opt/trex/automation/trex_control_plane/interactive",
-]
-for _path in _TREX_PATHS:
-    if os.path.isdir(_path):
-        sys.path.insert(0, _path)
-        break
-else:
-    print("[!] TRex client library not found. Start the TRex server first:")
-    print("    /opt/trex/v3.06/t-rex-64 -i -c 4 --cfg /etc/trex_cfg_radius.yaml")
-    print("[!] Searched:")
-    for _path in _TREX_PATHS:
-        print(f"    {_path}")
-    sys.exit(1)
+_USE_UDP_DIRECT = "--udp-direct" in sys.argv
 
-from trex.stl.api import *  # noqa: E402,F403
-from scapy.all import Dot1Q  # noqa: E402
+# ── TRex client library (STL mode only) ──────────────────────────
+if not _USE_UDP_DIRECT:
+    _TREX_PATHS = [
+        os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                     "automation", "trex_control_plane", "interactive"),
+        "/opt/trex/v3.06/automation/trex_control_plane/interactive",
+        "/opt/trex/automation/trex_control_plane/interactive",
+    ]
+    for _path in _TREX_PATHS:
+        if os.path.isdir(_path):
+            sys.path.insert(0, _path)
+            break
+    else:
+        print("[!] TRex client library not found. Start the TRex server first:")
+        print("    /opt/trex/v3.06/t-rex-64 -i -c 4 --cfg /etc/trex_cfg_radius.yaml")
+        print("[!] Or use --udp-direct for minikube (no TRex server required).")
+        print("[!] Searched:")
+        for _path in _TREX_PATHS:
+            print(f"    {_path}")
+        sys.exit(1)
+
+    from trex.stl.api import *  # noqa: E402,F403
+    from scapy.all import Dot1Q  # noqa: E402
 
 # ── RADIUS packet profile (from atp-42_23062022.pcap) ───────────
 VENDOR_3GPP = 0x000028AF
@@ -107,6 +111,11 @@ OFF_IPV6 = 18
 OFF_UDP = 58
 OFF_IPV6_SRC = 38
 OFF_UDP_SPORT = 58
+# Ether(14) / IPv4(20) / UDP(8) / RADIUS
+OFF_IPV4 = 14
+OFF_IPV4_SRC = 26
+OFF_UDP_IPV4 = 34
+OFF_UDP_SPORT_IPV4 = 34
 
 
 @dataclass
@@ -263,22 +272,35 @@ def load_profile(path: str = "") -> PacketProfile:
 
 
 def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
-                       vlan_id, pps_total, shared_secret, profile, no_vlan):
+                       vlan_id, pps_total, shared_secret, profile, no_vlan,
+                       use_ipv4=False):
     stream_configs = profile.streams or DEFAULT_STREAMS
     weights = profile.stream_weights
     if len(weights) != len(stream_configs):
         weights = [1] * len(stream_configs)
 
-    vm = STLScVmRaw([
-        STLVmFlowVar(name="src_suffix", min_value=1, max_value=500,
-                     size=4, op="inc"),
-        STLVmWrFlowVar(fv_name="src_suffix", pkt_offset=OFF_IPV6_SRC),
-        STLVmFlowVar(name="sport", min_value=1025, max_value=65000,
-                     size=2, op="random"),
-        STLVmWrFlowVar(fv_name="sport", pkt_offset=OFF_UDP_SPORT),
-        STLVmFixChecksumHw(l3_offset=OFF_IPV6, l4_offset=OFF_UDP,
-                           l4_type=CTRexVmInsFixHwCs.L4_TYPE_UDP),
-    ])
+    if use_ipv4:
+        vm = STLScVmRaw([
+            STLVmFlowVar(name="src_suffix", min_value=1, max_value=500,
+                         size=4, op="inc"),
+            STLVmWrFlowVar(fv_name="src_suffix", pkt_offset=OFF_IPV4_SRC),
+            STLVmFlowVar(name="sport", min_value=1025, max_value=65000,
+                         size=2, op="random"),
+            STLVmWrFlowVar(fv_name="sport", pkt_offset=OFF_UDP_SPORT_IPV4),
+            STLVmFixChecksumHw(l3_offset=OFF_IPV4, l4_offset=OFF_UDP_IPV4,
+                               l4_type=CTRexVmInsFixHwCs.L4_TYPE_UDP),
+        ])
+    else:
+        vm = STLScVmRaw([
+            STLVmFlowVar(name="src_suffix", min_value=1, max_value=500,
+                         size=4, op="inc"),
+            STLVmWrFlowVar(fv_name="src_suffix", pkt_offset=OFF_IPV6_SRC),
+            STLVmFlowVar(name="sport", min_value=1025, max_value=65000,
+                         size=2, op="random"),
+            STLVmWrFlowVar(fv_name="sport", pkt_offset=OFF_UDP_SPORT),
+            STLVmFixChecksumHw(l3_offset=OFF_IPV6, l4_offset=OFF_UDP,
+                               l4_type=CTRexVmInsFixHwCs.L4_TYPE_UDP),
+        ])
 
     total_weight = sum(weights)
     streams = []
@@ -289,7 +311,11 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
         l2 = Ether(src=src_mac, dst=dst_mac)
         if not no_vlan and profile.include_vlan:
             l2 = l2 / Dot1Q(vlan=vlan_id)
-        base_pkt = l2 / IPv6(src=src_ip, dst=target_ip) / UDP(sport=1024 + pg_id, dport=1813)
+        if use_ipv4:
+            from scapy.all import IP  # noqa: WPS433
+            base_pkt = l2 / IP(src=src_ip, dst=target_ip) / UDP(sport=1024 + pg_id, dport=1813)
+        else:
+            base_pkt = l2 / IPv6(src=src_ip, dst=target_ip) / UDP(sport=1024 + pg_id, dport=1813)
 
         for rid in range(256):
             payload = build_radius_accounting_request(
@@ -312,6 +338,65 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
               f"pg_id={pg_id}  {pps_per_stream:.0f} PPS  {len(pkt)}B")
 
     return streams
+
+
+def _weighted_stream_choice(stream_configs, weights):
+    total = sum(weights)
+    pick = random.uniform(0, total)
+    acc = 0.0
+    for idx, cfg in enumerate(stream_configs):
+        acc += weights[idx]
+        if pick <= acc:
+            return cfg
+    return stream_configs[-1]
+
+
+def run_udp_direct_load_test(args) -> int:
+    """Minikube/k8s mode: send RADIUS Accounting UDP payloads without TRex STL."""
+    import socket
+
+    profile = load_profile(args.profile_file)
+    secret = args.secret.encode()
+    stream_configs = profile.streams or DEFAULT_STREAMS
+    weights = profile.stream_weights
+    if len(weights) != len(stream_configs):
+        weights = [1] * len(stream_configs)
+
+    target_port = 1813
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    interval = 1.0 / max(args.pps, 1)
+    end_at = time.time() + args.duration
+    sent = 0
+    t0 = time.time()
+
+    print(f"\n[*] UDP-direct mode → {args.target}:{target_port}")
+    print(f"[*] {len(stream_configs)} streams, {args.pps} PPS, {args.duration}s\n")
+
+    try:
+        while time.time() < end_at:
+            name, apn, status_type, _pg_id = _weighted_stream_choice(stream_configs, weights)
+            payload = build_radius_accounting_request(
+                called_station=apn,
+                acct_status_type=status_type,
+                shared_secret=secret,
+                identifier=random.randint(0, 255),
+                profile=profile,
+            )
+            sock.sendto(payload, (args.target, target_port))
+            sent += 1
+            if sent % (args.pps * 2) == 0:
+                elapsed = time.time() - t0
+                print(f"  {elapsed:6.0f}s │ sent={sent:,d}  last={name}")
+            time.sleep(interval)
+    except KeyboardInterrupt:
+        print("\n[!] Interrupted")
+    finally:
+        sock.close()
+
+    dur = time.time() - t0
+    print(f"\n[✓] UDP-direct complete: {sent:,d} packets in {dur:.1f}s "
+          f"(avg {sent / dur:.0f} PPS)" if dur else "")
+    return 0
 
 
 def run_radius_load_test(args) -> int:
@@ -338,6 +423,7 @@ def run_radius_load_test(args) -> int:
             shared_secret=secret,
             profile=profile,
             no_vlan=args.no_vlan,
+            use_ipv4=args.ipv4,
         )
 
         client.remove_all_streams(ports=[args.port])
@@ -438,11 +524,20 @@ def main():
                         help="Optional JSON profile override (built-in PCAP profile used by default)")
     parser.add_argument("--no-vlan", action="store_true",
                         help="Omit 802.1Q tag (match untagged production captures)")
+    parser.add_argument("--ipv4", action="store_true",
+                        help="Use IPv4 L3 in STL streams (minikube / IPv4 clusters)")
+    parser.add_argument("--udp-direct", action="store_true",
+                        help="Send RADIUS UDP payloads directly (minikube pod, no TRex server)")
     args = parser.parse_args()
+
+    if args.udp_direct and args.ipv4:
+        args.src_ip = args.src_ip if args.src_ip != "2405:200:5f02:b392:200::33" else "10.0.0.33"
 
     print("╔═══════════════════════════════════════════════════════╗")
     print("║  RADIUS 500 TPS — PCAP-Realistic TRex Generator      ║")
     print("╚═══════════════════════════════════════════════════════╝")
+    mode = "UDP-direct" if args.udp_direct else "TRex STL"
+    print(f"  Mode       : {mode}")
     print(f"  Target     : [{args.target}]:1813")
     print(f"  Streams    : {len(DEFAULT_STREAMS)} (3 APNs × Start/Stop)")
     print(f"  Rate       : {args.pps} PPS")
@@ -452,6 +547,8 @@ def main():
     else:
         print("  Profile    : built-in (atp-42_23062022.pcap)")
 
+    if args.udp_direct:
+        sys.exit(run_udp_direct_load_test(args))
     sys.exit(run_radius_load_test(args))
 
 

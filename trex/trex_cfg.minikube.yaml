@@ -1,0 +1,9 @@
+# TRex config for trexcisco/trex in a Kubernetes pod (interactive / low_end mode).
+# Uses the pod eth0 interface so STL traffic can reach cluster services (APISIX LB).
+- port_limit: 1
+  version: 2
+  low_end: true
+  interfaces: ["eth0"]
+  port_info:
+    - ip: 0.0.0.0
+      default_gw: 0.0.0.0

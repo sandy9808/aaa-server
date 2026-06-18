@@ -1,0 +1,49 @@
+# TRex RADIUS load pod for minikube — official trexcisco/trex image + radload.py STL.
+# Apply: ./minikube-helm-charts/run-trex-load.sh
+apiVersion: v1
+kind: Pod
+metadata:
+  name: trex-radius-load
+  namespace: freeradius
+  labels:
+    app: trex-radius-load
+    app.kubernetes.io/component: traffic-generator
+spec:
+  restartPolicy: Never
+  serviceAccountName: freeradius-sa
+  securityContext:
+    runAsUser: 0
+  containers:
+    - name: trex
+      image: trexcisco/trex:latest
+      imagePullPolicy: IfNotPresent
+      securityContext:
+        privileged: true
+        capabilities:
+          add: ["ALL"]
+      env:
+        - name: RADIUS_TARGET
+          value: apisix-radius-lb.freeradius.svc.cluster.local
+        - name: RADIUS_PPS
+          value: "50"
+        - name: RADIUS_DURATION
+          value: "120"
+        - name: RADIUS_SECRET
+          value: testing123
+      command: ["/bin/bash", "/scripts/trex-entrypoint.sh"]
+      volumeMounts:
+        - name: trex-scripts
+          mountPath: /scripts
+          readOnly: true
+      resources:
+        requests:
+          cpu: 250m
+          memory: 512Mi
+        limits:
+          cpu: "2"
+          memory: 1Gi
+  volumes:
+    - name: trex-scripts
+      configMap:
+        name: trex-radload
+        defaultMode: 0755

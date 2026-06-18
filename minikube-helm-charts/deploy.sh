@@ -34,3 +34,7 @@ echo "    --image=freeradius/freeradius-server:latest --image-pull-policy=IfNotP
 echo "    sh -c 'echo \"User-Name=test, Acct-Status-Type=Start, Called-Station-Id=Ather.Motors, Acct-Session-Id=smoke-1, NAS-IP-Address=127.0.0.1\" | radclient radius-proxy.${NAMESPACE}.svc.cluster.local:1813 acct testing123'"
 echo ""
 echo "Check consumer: kubectl logs -n ${NAMESPACE} -l app=ather-motors-data --tail=5"
+echo ""
+echo "TRex load pod (radload.py → APISIX LB → radius-proxy → Kafka):"
+echo "  ./minikube-helm-charts/run-trex-load.sh"
+echo "  PPS=100 DURATION=300 ./minikube-helm-charts/run-trex-load.sh"
