@@ -1,10 +1,27 @@
 #!/usr/bin/env bash
-# Build FreeRADIUS image with rlm_kafka module (vendored in freeradius/rlm_kafka/)
+# Build freeradius-kafka for linux/amd64, tag for Docker Hub + Jio Artifactory virtual-all.
 set -euo pipefail
 
-IMAGE="${IMAGE:-devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/aaa/freeradius/freeradius-kafka:latest}"
+TAG="${TAG:-3.2.4-kafka}"
+DOCKER_USER="${DOCKER_USER:-sandy007x}"
+PLATFORM="${PLATFORM:-linux/amd64}"
+# Use docker.io for build if Jio registry TLS fails locally; override: REGISTRY=devopsartifact.jio.com/docker-virtual-all
+REGISTRY="${REGISTRY:-docker.io}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-docker build -t "${IMAGE}" "${ROOT}/freeradius"
-echo "[✓] Built ${IMAGE}"
-echo "    Push to registry, then helm upgrade with freeradius.kafkaImage.repository/tag"
+DOCKERHUB_IMAGE="docker.io/${DOCKER_USER}/freeradius-kafka:${TAG}"
+JIO_IMAGE="devopsartifact.jio.com/docker-virtual-all/${DOCKER_USER}/freeradius-kafka:${TAG}"
+
+docker build \
+  --platform "${PLATFORM}" \
+  --build-arg REGISTRY="${REGISTRY}" \
+  --build-arg IMAGE_TAG="${TAG}" \
+  -t "${DOCKERHUB_IMAGE}" \
+  -t "${JIO_IMAGE}" \
+  "${ROOT}/freeradius"
+
+echo "[✓] Built ${DOCKERHUB_IMAGE}"
+echo "[✓] Tagged ${JIO_IMAGE}"
+echo ""
+echo "Push to Docker Hub:"
+echo "  docker push ${DOCKERHUB_IMAGE}"

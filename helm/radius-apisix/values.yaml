@@ -13,13 +13,12 @@ freeradius:
     proxy:
       replicas: 2
   image:
-    repository: devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/aaa/freeradius/freeradius-server
+    repository: devopsartifact.jio.com/docker-virtual-all/freeradius/freeradius-server
     tag: latest
     pullPolicy: IfNotPresent
-  # Build with freeradius/Dockerfile (includes rlm_kafka from freeradius/rlm_kafka/)
   kafkaImage:
-    repository: devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/aaa/freeradius/freeradius-kafka
-    tag: latest
+    repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/freeradius-kafka
+    tag: "3.2.4-kafka"
 
 apisix:
   enabled: true

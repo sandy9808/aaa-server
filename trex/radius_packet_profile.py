@@ -1,6 +1,6 @@
 """
 Production RADIUS packet profile derived from atp-42_23062022.pcap and
-test_rad_MUM_211125.pcap analysis (see pcap_vs_script_comparison.md).
+test_rad_MUM_211125.pcap analysis.
 
 Shared by trex_radius_runner.py and generate_dummy_packets.py.
 """
