@@ -17,5 +17,6 @@ spec:
       port: 4460
       targetPort: 4460
   type: LoadBalancer
+  externalTrafficPolicy: Local
   selector:
     app: ntpsec

@@ -15,6 +15,7 @@ spec:
       port: 123
       targetPort: 123
   type: LoadBalancer
+  externalTrafficPolicy: Local
   selector:
     app: ntpsec
 ---
@@ -35,5 +36,6 @@ spec:
       port: 4460
       targetPort: 4460
   type: LoadBalancer
+  externalTrafficPolicy: Local
   selector:
     app: ntpsec
