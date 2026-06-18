@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: apisix-radius-lb
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
   labels:
     app: apisix-radius-lb
     app.kubernetes.io/name: {{ include "radius-apisix.name" . }}

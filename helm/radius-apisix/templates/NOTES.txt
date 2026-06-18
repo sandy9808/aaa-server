@@ -1,14 +1,14 @@
-Installed {{ .Chart.Name }} in namespace {{ .Release.Namespace }}.
+Installed {{ .Chart.Name }} in namespace {{ include "radius-apisix.namespace" . }}.
 
 Prerequisites (manual):
-  kubectl create namespace {{ .Release.Namespace }}
-  kubectl create serviceaccount {{ .Values.serviceAccount.name }} -n {{ .Release.Namespace }}
+  kubectl create namespace {{ include "radius-apisix.namespace" . }}
+  kubectl create serviceaccount {{ .Values.serviceAccount.name }} -n {{ include "radius-apisix.namespace" . }}
 
 Build FreeRADIUS+rlm_kafka image before deploy:
   ./scripts/build-freeradius-kafka.sh
 
 APISIX VIP:
-  kubectl -n {{ .Release.Namespace }} get svc apisix-radius-lb
+  kubectl -n {{ include "radius-apisix.namespace" . }} get svc apisix-radius-lb
 
 Grafana:
-  kubectl port-forward -n {{ .Release.Namespace }} svc/radius-apisix-grafana 3000:3000
+  kubectl port-forward -n {{ include "radius-apisix.namespace" . }} svc/radius-apisix-grafana 3000:3000

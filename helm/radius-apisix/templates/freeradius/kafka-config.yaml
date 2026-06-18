@@ -4,7 +4,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: freeradius-kafka
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
 data:
   kafka: |
     kafka {

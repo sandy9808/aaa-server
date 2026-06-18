@@ -5,7 +5,7 @@ apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   name: {{ $dep.name }}-pdb
-  namespace: {{ $.Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" $ }}
   labels:
     app.kubernetes.io/name: {{ include "radius-apisix.name" $ }}
 spec:

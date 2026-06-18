@@ -1,3 +1,7 @@
+{{- define "radius-apisix.namespace" -}}
+{{- .Values.namespace | default .Release.Namespace -}}
+{{- end }}
+
 {{- define "radius-apisix.name" -}}
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
 {{- end }}
@@ -24,7 +28,7 @@ imagePullSecrets:
 {{- end }}
 
 {{- define "radius-apisix.kafkaBroker" -}}
-{{- printf "%s.%s.svc.cluster.local:%d" .Values.kafka.service.name .Release.Namespace (.Values.kafka.service.port | int) -}}
+{{- printf "%s.%s.svc.cluster.local:%d" .Values.kafka.service.name (include "radius-apisix.namespace" .) (.Values.kafka.service.port | int) -}}
 {{- end }}
 
 {{- define "radius-apisix.freeradiusBackendImage" -}}

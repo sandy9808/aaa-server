@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-NAMESPACE="${NAMESPACE:-freeradius}"
+NAMESPACE="${NAMESPACE:-freeradius}"  # keep in sync with helm/radius-apisix/values.yaml namespace
 SA="${SA:-freeradius-sa}"
 CHART_DIR="$(cd "$(dirname "$0")/../helm/radius-apisix" && pwd)"
 
@@ -10,6 +10,7 @@ kubectl get serviceaccount "${SA}" -n "${NAMESPACE}" >/dev/null 2>&1 || \
   kubectl create serviceaccount "${SA}" -n "${NAMESPACE}"
 
 helm upgrade --install radius "${CHART_DIR}" -n "${NAMESPACE}" \
+  --set namespace="${NAMESPACE}" \
   --set serviceAccount.name="${SA}" \
   --wait --timeout 10m
 

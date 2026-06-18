@@ -6,7 +6,7 @@ metadata:
   labels:
     app: ather-motors-data
   name: ather-motors-data
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
 spec:
   progressDeadlineSeconds: 600
   replicas: 1
@@ -180,7 +180,7 @@ metadata:
   labels:
     app: ola-electric-data
   name: ola-electric-data
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
 spec:
   progressDeadlineSeconds: 600
   replicas: 1
@@ -354,7 +354,7 @@ metadata:
   labels:
     app: radius-proxy
   name: radius-proxy
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
 spec:
   progressDeadlineSeconds: 600
   replicas: {{ .Values.freeradius.stack.proxy.replicas | default 2 }}
@@ -586,7 +586,7 @@ metadata:
   name: radius-et2
   labels:
     app: ather-motors-data
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
 spec:
   internalTrafficPolicy: Cluster
   ipFamilies:
@@ -621,7 +621,7 @@ metadata:
   name: radius-et1
   labels:
     app: ola-electric-data
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
 spec:
   internalTrafficPolicy: Cluster
   ipFamilies:
@@ -656,7 +656,7 @@ metadata:
   name: radius-proxy
   labels:
     app: radius-proxy
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
 spec:
   internalTrafficPolicy: Cluster
   ipFamilies:
@@ -683,7 +683,7 @@ metadata:
   name: radius-proxy-lb
   labels:
     app: radius-proxy
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
 spec:
   allocateLoadBalancerNodePorts: true
   externalTrafficPolicy: Cluster
@@ -712,7 +712,7 @@ metadata:
   name: radius-proxy-service
   labels:
     app: radius-proxy
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
 spec:
   externalTrafficPolicy: Cluster
   internalTrafficPolicy: Cluster
@@ -739,7 +739,7 @@ metadata:
   name: radius-proxy-headless
   labels:
     app: radius-proxy
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
 spec:
   clusterIP: None
   ipFamilies:

@@ -7,7 +7,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "radius-apisix.name" . }}-grafana-datasources
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
   labels:
     app.kubernetes.io/name: {{ include "radius-apisix.name" . }}-grafana
     app.kubernetes.io/instance: {{ .Release.Name }}
@@ -43,7 +43,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "radius-apisix.name" . }}-grafana-dashboards-provider
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
   labels:
     app.kubernetes.io/name: {{ include "radius-apisix.name" . }}-grafana
     app.kubernetes.io/instance: {{ .Release.Name }}

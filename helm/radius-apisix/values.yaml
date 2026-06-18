@@ -1,6 +1,10 @@
 nameOverride: ""
 fullnameOverride: ""
 
+# Target Kubernetes namespace for all chart resources.
+# Must match `helm upgrade --install -n <namespace>` and scripts/deploy.sh NAMESPACE.
+namespace: freeradius
+
 serviceAccount:
   name: freeradius-sa
 
@@ -80,6 +84,10 @@ grafana:
   bearerTokenAuth: true
   dashboards:
     enabled: true
+    # Empty = use top-level `namespace` above
+    namespace: ""
+    labelKey: grafana_dashboard
+    labelValue: "1"
 
 podDisruptionBudget:
   enabled: true

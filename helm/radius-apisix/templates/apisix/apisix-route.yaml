@@ -3,7 +3,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: apisix-route
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
   labels:
     app.kubernetes.io/name: {{ include "radius-apisix.name" . }}
     app.kubernetes.io/instance: {{ .Release.Name }}
@@ -18,7 +18,7 @@ data:
           plugins:
             radius-traffic-metrics:
               target_deployment: radius-proxy
-              target_namespace: {{ .Release.Namespace }}
+              target_namespace: {{ include "radius-apisix.namespace" . }}
               tps_per_replica: {{ .Values.apisix.scaling.tpsPerReplica }}
               min_replicas: {{ .Values.apisix.scaling.minReplicas }}
               max_replicas: {{ .Values.apisix.scaling.maxReplicas }}
@@ -28,7 +28,7 @@ data:
         -
           id: 1
           nodes:
-              "radius-proxy.{{ .Release.Namespace }}.svc.cluster.local:1813": 1
+              "radius-proxy.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:1813": 1
           type: roundrobin
     {{- if .Values.apisix.scaling.enabled }}
     routes:

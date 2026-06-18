@@ -4,7 +4,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "radius-apisix.name" . }}-grafana
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
   labels:
     app.kubernetes.io/name: {{ include "radius-apisix.name" . }}-grafana
     app.kubernetes.io/instance: {{ .Release.Name }}
@@ -147,7 +147,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: {{ include "radius-apisix.name" . }}-grafana
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "radius-apisix.namespace" . }}
   labels:
     app.kubernetes.io/name: {{ include "radius-apisix.name" . }}-grafana
     app.kubernetes.io/instance: {{ .Release.Name }}

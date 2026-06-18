@@ -1,5 +1,5 @@
 {{- if .Values.grafana.dashboards.enabled }}
-{{- $ns  := .Values.grafana.dashboards.namespace | default .Release.Namespace }}
+{{- $ns  := .Values.grafana.dashboards.namespace | default (include "radius-apisix.namespace" .) }}
 {{- $lk  := .Values.grafana.dashboards.labelKey | default "grafana_dashboard" }}
 {{- $lv  := .Values.grafana.dashboards.labelValue | default "1" }}
 ---
