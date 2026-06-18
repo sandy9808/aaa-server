@@ -39,7 +39,26 @@ else:
 from trex.stl.api import *  # noqa: E402,F403
 from scapy.all import Dot1Q  # noqa: E402
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+_PROFILE_DIRS = [
+    _SCRIPT_DIR,
+    os.path.join(_SCRIPT_DIR, "trex"),
+    "/opt/trex/v3.06",
+    "/opt/trex/v3.06/trex",
+    "/opt/trex",
+]
+for _d in _PROFILE_DIRS:
+    if os.path.isfile(os.path.join(_d, "radius_packet_profile.py")):
+        sys.path.insert(0, _d)
+        break
+else:
+    print("[!] radius_packet_profile.py not found. Searched:")
+    for _d in _PROFILE_DIRS:
+        print(f"    {_d}")
+    print("[!] Copy trex/radius_packet_profile.py next to radload.py, e.g.:")
+    print("    cp trex/radius_packet_profile.py /opt/trex/v3.06/")
+    sys.exit(1)
+
 from radius_packet_profile import (  # noqa: E402
     PacketProfile,
     build_radius_accounting_request,
@@ -264,6 +283,13 @@ def main():
                         help="Omit 802.1Q tag (match untagged production captures)")
 
     args = parser.parse_args()
+
+    if not args.profile_file:
+        for _d in _PROFILE_DIRS:
+            _candidate = os.path.join(_d, "pcap_profile.json")
+            if os.path.isfile(_candidate):
+                args.profile_file = _candidate
+                break
 
     n_streams = len(DEFAULT_STREAMS)
     print("╔═══════════════════════════════════════════════════════╗")
