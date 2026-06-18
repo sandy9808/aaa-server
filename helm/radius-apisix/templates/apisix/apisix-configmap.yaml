@@ -10,16 +10,20 @@ metadata:
 data:
   config.yaml: |
     apisix:
-      enable_ipv6: true
+      enable_ipv6: {{ .Values.apisix.enableIpv6 }}
+      enable_http2: false
       proxy_mode: "stream"
       enable_reuseport: true
       node_listen:
         - port: {{ .Values.apisix.metricsPort | default 9080 }}
-          enable_http2: false
       extra_lua_path: "/usr/local/apisix/custom-plugins/?.lua"
       stream_proxy:
         udp:
+          {{- if .Values.apisix.enableIpv6 }}
           - "[::]:1813"
+          {{- else }}
+          - "0.0.0.0:1813"
+          {{- end }}
       {{- if .Values.apisix.scaling.enabled }}
       plugins:
         - radius-metrics-endpoint

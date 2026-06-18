@@ -12,10 +12,28 @@ global:
   imagePullSecrets: []
 
 freeradius:
+  configDir: /etc/freeradius
+  libDir: /usr/lib/freeradius
+  installPrefix: /usr
+  listen:
+    ipaddr: ""
+    ipv6addr: "::"
+  clients:
+    ipv6addr: "::/0"
+    ipaddr: ""
+  radiusdCommand:
+    - freeradius
+    - -f
+    - -l
+    - stdout
   stack:
     enabled: true
     proxy:
       replicas: 2
+  service:
+    ipFamilies:
+      - IPv6
+    ipFamilyPolicy: SingleStack
   image:
     repository: devopsartifact.jio.com/docker-virtual-all/freeradius/freeradius-server
     tag: latest
@@ -25,6 +43,9 @@ freeradius:
     tag: "3.2.4-kafka"
 
 apisix:
+  enableIpv6: true
+  probes:
+    enabled: true
   enabled: true
   image:
     repository: devopsartifact.jio.com/docker-virtual-all/apache/apisix

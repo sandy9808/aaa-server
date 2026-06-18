@@ -1,0 +1,56 @@
+# Local minikube overrides — docker.io images, no Jio registry
+namespace: freeradius
+
+freeradius:
+  configDir: /opt/freeradius/etc/raddb
+  libDir: /opt/freeradius/lib
+  installPrefix: /opt/freeradius
+  listen:
+    ipaddr: "*"
+    ipv6addr: ""
+  clients:
+    ipaddr: "0.0.0.0/0"
+    ipv6addr: ""
+  radiusdCommand:
+    - /opt/freeradius/sbin/radiusd
+    - -f
+  stack:
+    proxy:
+      replicas: 1
+  service:
+    ipFamilies:
+      - IPv4
+    ipFamilyPolicy: SingleStack
+  kafkaImage:
+    repository: sandy007x/freeradius-kafka
+    tag: "3.2.4-kafka-arm64-native"
+  image:
+    repository: freeradius/freeradius-server
+    tag: latest
+    pullPolicy: IfNotPresent
+
+apisix:
+  enableIpv6: false
+  probes:
+    enabled: false
+  hostNetwork: false
+  replicas: 1
+  image:
+    repository: apache/apisix
+    tag: "3.11.0-debian"
+    pullPolicy: IfNotPresent
+
+kafka:
+  image:
+    repository: bitnamilegacy/kafka
+    tag: "3.9.0"
+    pullPolicy: IfNotPresent
+
+grafana:
+  enabled: false
+
+service:
+  apisixLb:
+    type: NodePort
+    ipFamilies:
+      - IPv4

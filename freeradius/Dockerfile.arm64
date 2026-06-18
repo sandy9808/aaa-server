@@ -1,0 +1,35 @@
+# arm64/minikube — build and install FreeRADIUS + rlm_kafka from same source tree
+ARG REGISTRY=docker.io
+ARG FR_TAG=release_3_2_4
+ARG FR_DIR=freeradius-server-release_3_2_4
+
+FROM ${REGISTRY}/debian:bookworm-slim AS builder
+ARG FR_TAG
+ARG FR_DIR
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential wget ca-certificates \
+    libssl-dev libtalloc-dev libpcre2-dev libkrb5-dev \
+    librdkafka-dev && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+RUN wget -q "https://github.com/FreeRADIUS/freeradius-server/archive/refs/tags/${FR_TAG}.tar.gz" \
+    && tar xzf "${FR_TAG}.tar.gz"
+COPY rlm_kafka /src/${FR_DIR}/src/modules/rlm_kafka
+WORKDIR /src/${FR_DIR}
+RUN ./configure --with-modules=rlm_kafka --prefix=/opt/freeradius \
+    && make -j"$(nproc)" \
+    && make install
+
+FROM ${REGISTRY}/debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libssl3 libtalloc2 libpcre2-8-0 libkrb5-3 librdkafka1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -r -M -s /usr/sbin/nologin freerad
+COPY --from=builder /opt/freeradius /opt/freeradius
+COPY rlm_kafka/raddb/mods-available/kafka /opt/freeradius/etc/raddb/mods-available/kafka
+COPY rlm_kafka/raddb/mods-config/kafka /opt/freeradius/etc/raddb/mods-config/kafka
+RUN ln -sf /opt/freeradius/etc/raddb/mods-available/kafka /opt/freeradius/etc/raddb/mods-enabled/kafka \
+    && chown -R freerad:freerad /opt/freeradius /var/log/freeradius 2>/dev/null || mkdir -p /var/log/freeradius && chown -R freerad:freerad /opt/freeradius /var/log/freeradius
+ENV PATH="/opt/freeradius/sbin:/opt/freeradius/bin:${PATH}"
+USER freerad
+EXPOSE 1812/udp 1813/udp
+CMD ["/opt/freeradius/sbin/radiusd", "-f"]

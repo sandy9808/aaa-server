@@ -8,23 +8,28 @@ metadata:
 data:
   clients.conf: |
     client all {
-        ipv6addr = ::/0
+        {{- if .Values.freeradius.clients.ipv6addr }}
+        ipv6addr = {{ .Values.freeradius.clients.ipv6addr }}
+        {{- end }}
+        {{- if .Values.freeradius.clients.ipaddr }}
+        ipaddr   = {{ .Values.freeradius.clients.ipaddr }}
+        {{- end }}
         secret   = testing123
     }
   radiusd.conf: |
-    prefix = /usr
-    exec_prefix = /usr
+    prefix = {{ .Values.freeradius.installPrefix }}
+    exec_prefix = {{ .Values.freeradius.installPrefix }}
     sysconfdir = /etc
     localstatedir = /var
     sbindir = ${exec_prefix}/sbin
     logdir = /var/log/freeradius
-    raddbdir = /etc/freeradius
+    raddbdir = {{ .Values.freeradius.configDir }}
     radacctdir = ${logdir}/radacct
     name = radiusd
     confdir = ${raddbdir}
     modconfdir = ${confdir}/mods-config
     run_dir = ${localstatedir}/run/${name}
-    libdir = /usr/lib/freeradius
+    libdir = {{ .Values.freeradius.libDir }}
     certdir = ${confdir}/certs
     cadir   = ${confdir}/certs
     max_requests = 16384
@@ -72,12 +77,22 @@ data:
         listen {
             type     = acct
             port     = 1813
-            ipv6addr = ::
+            {{- if .Values.freeradius.listen.ipv6addr }}
+            ipv6addr = {{ .Values.freeradius.listen.ipv6addr }}
+            {{- end }}
+            {{- if .Values.freeradius.listen.ipaddr }}
+            ipaddr   = {{ .Values.freeradius.listen.ipaddr }}
+            {{- end }}
         }
         listen {
             type     = auth
             port     = 1812
-            ipv6addr = ::
+            {{- if .Values.freeradius.listen.ipv6addr }}
+            ipv6addr = {{ .Values.freeradius.listen.ipv6addr }}
+            {{- end }}
+            {{- if .Values.freeradius.listen.ipaddr }}
+            ipaddr   = {{ .Values.freeradius.listen.ipaddr }}
+            {{- end }}
         }
 
         preacct {

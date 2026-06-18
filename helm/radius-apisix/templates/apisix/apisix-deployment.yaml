@@ -49,6 +49,7 @@ spec:
             - containerPort: {{ .Values.apisix.metricsPort | default 9080 }}
               protocol: TCP
               name: metrics
+          {{- if .Values.apisix.probes.enabled }}
           readinessProbe:
             tcpSocket:
               port: metrics
@@ -59,6 +60,7 @@ spec:
               port: metrics
             initialDelaySeconds: 30
             periodSeconds: 30
+          {{- end }}
           resources:
             {{- toYaml .Values.apisix.resources | nindent 12 }}
           {{- if .Values.apisix.privileged }}

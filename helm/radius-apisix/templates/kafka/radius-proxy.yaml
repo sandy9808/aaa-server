@@ -31,10 +31,7 @@ spec:
           image: {{ include "radius-apisix.freeradiusProxyImage" . }}
           imagePullPolicy: {{ .Values.freeradius.image.pullPolicy }}
           command:
-            - freeradius
-            - -f
-            - -l
-            - stdout
+            {{- toYaml .Values.freeradius.radiusdCommand | nindent 12 }}
           ports:
             - containerPort: 1812
               protocol: UDP
@@ -49,22 +46,22 @@ spec:
               memory: 1Gi
           volumeMounts:
             - name: radius-config
-              mountPath: /etc/freeradius/radiusd.conf
+              mountPath: {{ .Values.freeradius.configDir }}/radiusd.conf
               subPath: radiusd.conf
             - name: radius-config
-              mountPath: /etc/freeradius/clients.conf
+              mountPath: {{ .Values.freeradius.configDir }}/clients.conf
               subPath: clients.conf
             - name: radius-config
-              mountPath: /etc/freeradius/sites-enabled/default
+              mountPath: {{ .Values.freeradius.configDir }}/sites-enabled/default
               subPath: default
             - name: kafka-config
-              mountPath: /etc/freeradius/mods-available/kafka
+              mountPath: {{ .Values.freeradius.configDir }}/mods-available/kafka
               subPath: kafka
             - name: kafka-config
-              mountPath: /etc/freeradius/mods-enabled/kafka
+              mountPath: {{ .Values.freeradius.configDir }}/mods-enabled/kafka
               subPath: kafka
             - name: kafka-config
-              mountPath: /etc/freeradius/mods-config/kafka/messages.conf
+              mountPath: {{ .Values.freeradius.configDir }}/mods-config/kafka/messages.conf
               subPath: messages.conf
       volumes:
         - name: radius-config
@@ -84,8 +81,8 @@ metadata:
 spec:
   type: ClusterIP
   ipFamilies:
-    - IPv6
-  ipFamilyPolicy: SingleStack
+    {{- toYaml .Values.freeradius.service.ipFamilies | nindent 4 }}
+  ipFamilyPolicy: {{ .Values.freeradius.service.ipFamilyPolicy | default "SingleStack" }}
   ports:
     - name: auth
       port: 1812
@@ -108,8 +105,8 @@ metadata:
 spec:
   type: LoadBalancer
   ipFamilies:
-    - IPv6
-  ipFamilyPolicy: SingleStack
+    {{- toYaml .Values.freeradius.service.ipFamilies | nindent 4 }}
+  ipFamilyPolicy: {{ .Values.freeradius.service.ipFamilyPolicy | default "SingleStack" }}
   ports:
     - name: auth
       port: 1812
@@ -132,8 +129,8 @@ metadata:
 spec:
   type: NodePort
   ipFamilies:
-    - IPv6
-  ipFamilyPolicy: SingleStack
+    {{- toYaml .Values.freeradius.service.ipFamilies | nindent 4 }}
+  ipFamilyPolicy: {{ .Values.freeradius.service.ipFamilyPolicy | default "SingleStack" }}
   ports:
     - name: auth
       port: 1812
@@ -156,8 +153,8 @@ metadata:
 spec:
   clusterIP: None
   ipFamilies:
-    - IPv6
-  ipFamilyPolicy: SingleStack
+    {{- toYaml .Values.freeradius.service.ipFamilies | nindent 4 }}
+  ipFamilyPolicy: {{ .Values.freeradius.service.ipFamilyPolicy | default "SingleStack" }}
   ports:
     - name: auth
       port: 1812
