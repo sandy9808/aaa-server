@@ -1,1 +1,3 @@
 trex/test_rad_MUM_211125.pcap
+__pycache__/
+*.pyc
