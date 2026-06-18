@@ -50,6 +50,7 @@ spec:
               protocol: TCP
               name: metrics
           {{- if .Values.apisix.probes.enabled }}
+          {{- if eq (.Values.apisix.probes.type | default "exec") "tcp" }}
           readinessProbe:
             tcpSocket:
               port: metrics
@@ -60,6 +61,24 @@ spec:
               port: metrics
             initialDelaySeconds: 30
             periodSeconds: 30
+          {{- else }}
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - pgrep -x nginx >/dev/null || pgrep -x openresty >/dev/null
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - pgrep -x nginx >/dev/null || pgrep -x openresty >/dev/null
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          {{- end }}
           {{- end }}
           resources:
             {{- toYaml .Values.apisix.resources | nindent 12 }}

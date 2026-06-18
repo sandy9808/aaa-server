@@ -46,6 +46,8 @@ apisix:
   enableIpv6: true
   probes:
     enabled: true
+    # exec = stream-only APISIX (no :9080 listener); tcp = when HTTP metrics port is up
+    type: exec
   enabled: true
   image:
     repository: devopsartifact.jio.com/docker-virtual-all/apache/apisix
@@ -73,8 +75,9 @@ apisix:
 kafka:
   enabled: true
   image:
-    repository: devopsartifact.jio.com/docker-virtual-all/bitnami/kafka
-    tag: "3.7.0"
+    # bitnami/kafka moved to bitnamilegacy on Docker Hub; Jio virtual-all mirrors both
+    repository: devopsartifact.jio.com/docker-virtual-all/bitnamilegacy/kafka
+    tag: "3.9.0"
     pullPolicy: IfNotPresent
   service:
     name: radius-kafka

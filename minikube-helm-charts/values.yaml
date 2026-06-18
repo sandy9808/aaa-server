@@ -1,4 +1,5 @@
-# Local minikube overrides — docker.io images, no Jio registry
+# Minikube overrides for helm/radius-apisix (validated E2E on arm64 Mac + docker driver).
+# Usage: ./minikube-helm-charts/deploy.sh
 namespace: freeradius
 
 freeradius:
@@ -24,15 +25,15 @@ freeradius:
   kafkaImage:
     repository: sandy007x/freeradius-kafka
     tag: "3.2.4-kafka-arm64-native"
+    pullPolicy: IfNotPresent
   image:
-    repository: freeradius/freeradius-server
-    tag: latest
     pullPolicy: IfNotPresent
 
 apisix:
   enableIpv6: false
   probes:
-    enabled: false
+    enabled: true
+    type: exec
   hostNetwork: false
   replicas: 1
   image:
