@@ -43,17 +43,21 @@ git checkout base-pre-observability -- .
 
 ### 1. Architecture
 
-**Before (base):** TRex → APISIX → FreeRADIUS proxy → enterprise backends. No Kafka, no accounting event bus, Redis referenced in older designs.
+**Before (base):** TRex → APISIX → FreeRADIUS proxy → enterprise backends via stunnel/RadSec. No Kafka.
 
-**After:** TRex → APISIX (UDP `:1813`) → `radius-proxy` → enterprise backends **and** Kafka via `rlm_kafka`.
+**After (Kafka mode):** TRex → APISIX → `radius-proxy` (rlm_kafka publisher) → Kafka topic → per-APN enterprise consumer deployments.
 
 ```
 TRex (Accounting-Request)
     → APISIX stream LB (:1813)
-        → radius-proxy (FreeRADIUS + rlm_kafka)
-            → ola-electric-data / ather-motors-data (proxy backends)
+        → radius-proxy (freeradius-kafka image, accounting-only)
             → Kafka topic: radius-accounting-events
+                → ola-electric-data   (consumer group: ola-electric-apn-consumer, APN: OLA.Electric)
+                → ather-motors-data   (consumer group: ather-motors-apn-consumer, APN: Ather.Motors)
+                → jiociot2-data       (consumer group: jiociot2-apn-consumer, APN: JIOCIOT2)
 ```
+
+All stack deployments live under `helm/radius-apisix/templates/kafka/`. Stunnel/socat RadSec proxy path removed.
 
 Kafka is **optional** (`kafka.enabled` in `values.yaml`) but enabled by default.
 

@@ -1,0 +1,172 @@
+{{- if and .Values.freeradius.stack.enabled .Values.kafka.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: radius-proxy
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app: radius-proxy
+    app.kubernetes.io/component: radius-proxy
+spec:
+  replicas: {{ .Values.freeradius.stack.proxy.replicas | default 2 }}
+  selector:
+    matchLabels:
+      app: radius-proxy
+  template:
+    metadata:
+      labels:
+        app: radius-proxy
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9812"
+        prometheus.io/path: "/metrics"
+    spec:
+{{- include "radius-apisix.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      securityContext:
+        fsGroup: 101
+      containers:
+        - name: freeradius
+          image: {{ include "radius-apisix.freeradiusProxyImage" . }}
+          imagePullPolicy: {{ .Values.freeradius.image.pullPolicy }}
+          command:
+            - freeradius
+            - -f
+            - -l
+            - stdout
+          ports:
+            - containerPort: 1812
+              protocol: UDP
+            - containerPort: 1813
+              protocol: UDP
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+          volumeMounts:
+            - name: radius-config
+              mountPath: /etc/freeradius/radiusd.conf
+              subPath: radiusd.conf
+            - name: radius-config
+              mountPath: /etc/freeradius/clients.conf
+              subPath: clients.conf
+            - name: radius-config
+              mountPath: /etc/freeradius/sites-enabled/default
+              subPath: default
+            - name: kafka-config
+              mountPath: /etc/freeradius/mods-available/kafka
+              subPath: kafka
+            - name: kafka-config
+              mountPath: /etc/freeradius/mods-enabled/kafka
+              subPath: kafka
+            - name: kafka-config
+              mountPath: /etc/freeradius/mods-config/kafka/messages.conf
+              subPath: messages.conf
+      volumes:
+        - name: radius-config
+          configMap:
+            name: radius-proxy-kafka
+        - name: kafka-config
+          configMap:
+            name: freeradius-kafka
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: radius-proxy
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app: radius-proxy
+spec:
+  type: ClusterIP
+  ipFamilies:
+    - IPv6
+  ipFamilyPolicy: SingleStack
+  ports:
+    - name: auth
+      port: 1812
+      protocol: UDP
+      targetPort: 1812
+    - name: acct
+      port: 1813
+      protocol: UDP
+      targetPort: 1813
+  selector:
+    app: radius-proxy
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: radius-proxy-lb
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app: radius-proxy
+spec:
+  type: LoadBalancer
+  ipFamilies:
+    - IPv6
+  ipFamilyPolicy: SingleStack
+  ports:
+    - name: auth
+      port: 1812
+      protocol: UDP
+      targetPort: 1812
+    - name: acct
+      port: 1813
+      protocol: UDP
+      targetPort: 1813
+  selector:
+    app: radius-proxy
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: radius-proxy-service
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app: radius-proxy
+spec:
+  type: NodePort
+  ipFamilies:
+    - IPv6
+  ipFamilyPolicy: SingleStack
+  ports:
+    - name: auth
+      port: 1812
+      protocol: UDP
+      targetPort: 1812
+    - name: acct
+      port: 1813
+      protocol: UDP
+      targetPort: 1813
+  selector:
+    app: radius-proxy
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: radius-proxy-headless
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app: radius-proxy
+spec:
+  clusterIP: None
+  ipFamilies:
+    - IPv6
+  ipFamilyPolicy: SingleStack
+  ports:
+    - name: auth
+      port: 1812
+      protocol: UDP
+      targetPort: 1812
+    - name: acct
+      port: 1813
+      protocol: UDP
+      targetPort: 1813
+  selector:
+    app: radius-proxy
+{{- end }}

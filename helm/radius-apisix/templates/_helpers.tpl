@@ -40,5 +40,9 @@ imagePullSecrets:
 {{- end }}
 
 {{- define "radius-apisix.freeradiusProxyImage" -}}
+{{- if .Values.kafka.enabled -}}
+{{- printf "%s:%s" .Values.freeradius.kafkaImage.repository .Values.freeradius.kafkaImage.tag -}}
+{{- else -}}
 {{- printf "%s:%s" .Values.freeradius.image.repository .Values.freeradius.image.tag -}}
+{{- end -}}
 {{- end }}

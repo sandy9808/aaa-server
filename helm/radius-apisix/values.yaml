@@ -69,6 +69,34 @@ kafka:
     limits:
       cpu: "2"
       memory: "2Gi"
+  consumerResources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+  # Per-APN enterprise deployments — each runs an independent Kafka consumer group
+  # and filters accounting events for its Called-Station-Id (APN).
+  enterprises:
+    - name: ola-electric
+      apn: OLA.Electric
+      deployment: ola-electric-data
+      service: radius-et1
+      consumerGroup: ola-electric-apn-consumer
+      replicas: 1
+    - name: ather-motors
+      apn: Ather.Motors
+      deployment: ather-motors-data
+      service: radius-et2
+      consumerGroup: ather-motors-apn-consumer
+      replicas: 1
+    - name: jiociot2
+      apn: JIOCIOT2
+      deployment: jiociot2-data
+      service: radius-et3
+      consumerGroup: jiociot2-apn-consumer
+      replicas: 1
 
 grafana:
   enabled: true

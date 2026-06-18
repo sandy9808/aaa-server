@@ -1,0 +1,78 @@
+{{- if and .Values.freeradius.stack.enabled .Values.kafka.enabled }}
+{{- range .Values.kafka.enterprises }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .deployment }}-consumer
+  namespace: {{ include "radius-apisix.namespace" $ }}
+  labels:
+    app: {{ .deployment }}
+    apn: {{ .apn | replace "." "-" | lower }}
+    app.kubernetes.io/component: kafka-consumer
+data:
+  consume.sh: |
+    #!/bin/sh
+    set -eu
+    BROKER="{{ include "radius-apisix.kafkaBroker" $ }}"
+    TOPIC="{{ $.Values.kafka.topics.accounting }}"
+    GROUP="{{ .consumerGroup }}"
+    APN="{{ .apn }}"
+    echo "[*] ${GROUP} consuming ${TOPIC} for APN=${APN} via ${BROKER}"
+    /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
+      --bootstrap-server "${BROKER}" \
+      --topic "${TOPIC}" \
+      --group "${GROUP}" \
+      --property print.timestamp=true \
+    | while IFS= read -r line; do
+        case "${line}" in
+          *"\"apn\":\"${APN}\""*|*"\"called_station\":\"${APN}\""*)
+            echo "[$(date -Iseconds)] [${GROUP}] ${line}"
+            ;;
+        esac
+      done
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .deployment }}
+  namespace: {{ include "radius-apisix.namespace" $ }}
+  labels:
+    app: {{ .deployment }}
+    apn: {{ .apn | replace "." "-" | lower }}
+    app.kubernetes.io/component: kafka-consumer
+spec:
+  replicas: {{ .replicas | default 1 }}
+  selector:
+    matchLabels:
+      app: {{ .deployment }}
+  template:
+    metadata:
+      labels:
+        app: {{ .deployment }}
+        apn: {{ .apn | replace "." "-" | lower }}
+    spec:
+{{- include "radius-apisix.imagePullSecrets" $ | nindent 6 }}
+      serviceAccountName: {{ $.Values.serviceAccount.name }}
+      containers:
+        - name: kafka-consumer
+          image: "{{ $.Values.kafka.image.repository }}:{{ $.Values.kafka.image.tag }}"
+          imagePullPolicy: {{ $.Values.kafka.image.pullPolicy }}
+          command: ["/bin/sh", "/scripts/consume.sh"]
+          env:
+            - name: APN
+              value: {{ .apn | quote }}
+            - name: CONSUMER_GROUP
+              value: {{ .consumerGroup | quote }}
+          resources:
+            {{- toYaml (.resources | default $.Values.kafka.consumerResources) | nindent 12 }}
+          volumeMounts:
+            - name: consumer-script
+              mountPath: /scripts
+      volumes:
+        - name: consumer-script
+          configMap:
+            name: {{ .deployment }}-consumer
+            defaultMode: 0755
+{{- end }}
+{{- end }}

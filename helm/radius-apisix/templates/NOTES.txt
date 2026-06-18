@@ -7,6 +7,13 @@ Prerequisites (manual):
 Build FreeRADIUS+rlm_kafka image before deploy:
   ./scripts/build-freeradius-kafka.sh
 
+Architecture (Kafka mode):
+  APISIX :1813 -> radius-proxy (rlm_kafka publisher)
+  Topic {{ .Values.kafka.topics.accounting }} -> per-APN enterprise consumers:
+{{- range .Values.kafka.enterprises }}
+    {{ .apn }} -> {{ .deployment }} (group: {{ .consumerGroup }})
+{{- end }}
+
 APISIX VIP:
   kubectl -n {{ include "radius-apisix.namespace" . }} get svc apisix-radius-lb
 
