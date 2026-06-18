@@ -16,4 +16,4 @@ helm upgrade --install radius "${CHART_DIR}" -n "${NAMESPACE}" \
 
 echo ""
 echo "Grafana: kubectl port-forward -n ${NAMESPACE} svc/radius-apisix-grafana 3000:3000"
-echo "TRex:    python3 trex/trex_radius_runner.py --profile-file trex/pcap_profile.json --pps 500"
+echo "TRex:    ./scripts/install-trex-load.sh && python3 /opt/trex/v3.06/radload.py --pps 500"

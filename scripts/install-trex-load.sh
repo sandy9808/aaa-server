@@ -1,32 +1,24 @@
 #!/usr/bin/env bash
-# Install TRex RADIUS load-test scripts onto a TRex host.
+# Copy the single-file TRex RADIUS load test to a TRex host.
 set -euo pipefail
 
 TREX_DIR="${TREX_DIR:-/opt/trex/v3.06}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TREX_SRC="${REPO_ROOT}/trex"
+SRC="${REPO_ROOT}/trex/radload.py"
 
-required=(
-  radload.py
-  trex_radius_runner.py
-  radius_packet_profile.py
-  pcap_profile.json
-)
-
-echo "Installing TRex RADIUS load test files to ${TREX_DIR}"
-for f in "${required[@]}"; do
-  if [[ ! -f "${TREX_SRC}/${f}" ]]; then
-    echo "[!] Missing ${TREX_SRC}/${f}" >&2
-    exit 1
-  fi
-done
+if [[ ! -f "${SRC}" ]]; then
+  echo "[!] Missing ${SRC}" >&2
+  exit 1
+fi
 
 mkdir -p "${TREX_DIR}"
-cp "${required[@]/#/${TREX_SRC}/}" "${TREX_DIR}/"
-chmod +x "${TREX_DIR}/radload.py" "${TREX_DIR}/trex_radius_runner.py"
+cp "${SRC}" "${TREX_DIR}/radload.py"
+chmod +x "${TREX_DIR}/radload.py"
 
-echo "[✓] Installed:"
-ls -1 "${TREX_DIR}"/{radload.py,trex_radius_runner.py,radius_packet_profile.py,pcap_profile.json}
+echo "[✓] Installed ${TREX_DIR}/radload.py"
 echo
-echo "Run:"
-echo "  cd ${TREX_DIR} && python3 radload.py --profile-file pcap_profile.json --pps 500"
+echo "Step 1 — Start TRex server:"
+echo "  /opt/trex/v3.06/t-rex-64 -i -c 4 --cfg /etc/trex_cfg_radius.yaml"
+echo
+echo "Step 2 — Run load test:"
+echo "  cd ${TREX_DIR} && python3 radload.py --pps 500 --duration 300"
