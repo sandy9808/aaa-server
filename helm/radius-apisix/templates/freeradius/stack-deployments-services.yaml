@@ -107,8 +107,8 @@ spec:
         - -l
         - stdout
         - -x
-        image: devopsartifact.jio.com/docker-virtual-all/freeradius/freeradius-server:latest
-        imagePullPolicy: Always
+        image: {{ include "radius-apisix.freeradiusBackendImage" . }}
+        imagePullPolicy: {{ .Values.freeradius.image.pullPolicy }}
         name: freeradius
         ports:
         - containerPort: 1812
@@ -134,6 +134,17 @@ spec:
         - mountPath: /etc/freeradius/sites-enabled/default
           name: radius-config
           subPath: default
+        {{- if .Values.kafka.enabled }}
+        - mountPath: /etc/freeradius/mods-available/kafka
+          name: kafka-config
+          subPath: kafka
+        - mountPath: /etc/freeradius/mods-enabled/kafka
+          name: kafka-config
+          subPath: kafka
+        - mountPath: /etc/freeradius/mods-config/kafka/messages.conf
+          name: kafka-config
+          subPath: messages.conf
+        {{- end }}
       dnsPolicy: ClusterFirst
       restartPolicy: Always
       schedulerName: default-scheduler
@@ -147,6 +158,12 @@ spec:
           defaultMode: 420
           name: et-dummy-1
         name: radius-config
+      {{- if .Values.kafka.enabled }}
+      - configMap:
+          defaultMode: 420
+          name: freeradius-kafka
+        name: kafka-config
+      {{- end }}
       - name: et2-certs
         secret:
           defaultMode: 292
@@ -264,8 +281,8 @@ spec:
         - -l
         - stdout
         - -x
-        image: devopsartifact.jio.com/docker-virtual-all/freeradius/freeradius-server:latest
-        imagePullPolicy: Always
+        image: {{ include "radius-apisix.freeradiusBackendImage" . }}
+        imagePullPolicy: {{ .Values.freeradius.image.pullPolicy }}
         name: freeradius
         ports:
         - containerPort: 1812
@@ -291,6 +308,17 @@ spec:
         - mountPath: /etc/freeradius/sites-enabled/default
           name: radius-config
           subPath: default
+        {{- if .Values.kafka.enabled }}
+        - mountPath: /etc/freeradius/mods-available/kafka
+          name: kafka-config
+          subPath: kafka
+        - mountPath: /etc/freeradius/mods-enabled/kafka
+          name: kafka-config
+          subPath: kafka
+        - mountPath: /etc/freeradius/mods-config/kafka/messages.conf
+          name: kafka-config
+          subPath: messages.conf
+        {{- end }}
       dnsPolicy: ClusterFirst
       restartPolicy: Always
       schedulerName: default-scheduler
@@ -304,6 +332,12 @@ spec:
           defaultMode: 420
           name: et-dummy
         name: radius-config
+      {{- if .Values.kafka.enabled }}
+      - configMap:
+          defaultMode: 420
+          name: freeradius-kafka
+        name: kafka-config
+      {{- end }}
       - name: et1-certs
         secret:
           defaultMode: 292
@@ -489,8 +523,8 @@ spec:
         - -l
         - stdout
         - -x
-        image: devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/aaa/freeradius/freeradius-server:latest
-        imagePullPolicy: Always
+        image: {{ include "radius-apisix.freeradiusProxyImage" . }}
+        imagePullPolicy: {{ .Values.freeradius.image.pullPolicy }}
         name: freeradius
         ports:
         - containerPort: 1812

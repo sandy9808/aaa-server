@@ -1,0 +1,41 @@
+{
+  "title": "RADIUS AAA Operations",
+  "uid": "radius-aaa-operations",
+  "tags": ["radius", "aaa", "freeradius", "apisix"],
+  "timezone": "utc",
+  "refresh": "10s",
+  "time": { "from": "now-30m", "to": "now" },
+  "panels": [
+    { "id": 1, "title": "Accounting TPS", "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps", "min": 0 }},
+      "targets": [
+        { "expr": "sum(rate(container_network_receive_bytes_total{pod=~\"radius-proxy.*\"}[1m]))", "legendFormat": "proxy-rx" }
+      ]
+    },
+    { "id": 2, "title": "Running Pods", "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "count(kube_pod_status_phase{pod=~\"(radius-proxy|apisix-radius-lb).*\",phase=\"Running\"})" }
+      ]
+    },
+    { "id": 3, "title": "CPU - radius-proxy", "type": "timeseries",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "cores" }},
+      "targets": [
+        { "expr": "sum(rate(container_cpu_usage_seconds_total{pod=~\"radius-proxy.*\",container!=\"\",container!=\"POD\"}[5m])) by (container)" }
+      ]
+    },
+    { "id": 4, "title": "Memory - backends", "type": "timeseries",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "bytes" }},
+      "targets": [
+        { "expr": "container_memory_working_set_bytes{pod=~\"(ola-electric-data|ather-motors-data).*\",container!=\"\",container!=\"POD\"}" }
+      ]
+    }
+  ]
+}

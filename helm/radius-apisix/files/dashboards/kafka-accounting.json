@@ -19,7 +19,7 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "cores" }},
       "targets": [
-        { "expr": "rate(container_cpu_usage_seconds_total{pod=~\"radius-kafka.*\",container!=\"\",container!=\"POD\"}[5m])", "legendFormat": "{{pod}}" }
+        { "expr": "rate(container_cpu_usage_seconds_total{pod=~\"radius-kafka.*\",container!=\"\",container!=\"POD\"}[5m])", "legendFormat": "__auto" }
       ]
     },
     { "id": 3, "title": "Kafka Memory", "type": "timeseries",
@@ -27,7 +27,7 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "bytes" }},
       "targets": [
-        { "expr": "container_memory_working_set_bytes{pod=~\"radius-kafka.*\",container!=\"\",container!=\"POD\"}", "legendFormat": "{{pod}}" }
+        { "expr": "container_memory_working_set_bytes{pod=~\"radius-kafka.*\",container!=\"\",container!=\"POD\"}", "legendFormat": "__auto" }
       ]
     },
     { "id": 4, "title": "Kafka Network Throughput", "type": "timeseries",

@@ -17,9 +17,6 @@ local schema = {
         max_replicas      = { type = "integer", default = 10 },
         scale_cooldown    = { type = "integer", default = 30 },
         window_seconds    = { type = "integer", default = 60 },
-        kafka_enabled     = { type = "boolean", default = false },
-        kafka_broker      = { type = "string", default = "" },
-        kafka_topic       = { type = "string", default = "radius-accounting-events" },
     },
 }
 

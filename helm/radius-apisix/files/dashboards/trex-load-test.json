@@ -22,7 +22,7 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "reqps" }},
       "targets": [
-        { "expr": "sum(rate(freeradius_acct_requests_total{component=\"radius-proxy\"}[1m])) by (called_station_id)", "legendFormat": "{{called_station_id}}" }
+        { "expr": "sum(rate(freeradius_acct_requests_total{component=\"radius-proxy\"}[1m])) by (called_station_id)", "legendFormat": "__auto" }
       ]
     },
     { "id": 3, "title": "500 TPS Target Gauge", "type": "gauge",

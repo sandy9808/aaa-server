@@ -37,7 +37,7 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "cores", "min": 0 }},
       "targets": [
-        { "expr": "sum(rate(container_cpu_usage_seconds_total{pod=~\"apisix-radius-lb.*\",container!=\"\",container!=\"POD\"}[5m])) by (pod)", "legendFormat": "{{pod}}" }
+        { "expr": "sum(rate(container_cpu_usage_seconds_total{pod=~\"apisix-radius-lb.*\",container!=\"\",container!=\"POD\"}[5m])) by (pod)", "legendFormat": "__auto" }
       ]
     }
   ]

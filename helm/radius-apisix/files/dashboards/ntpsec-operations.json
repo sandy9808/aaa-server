@@ -29,7 +29,7 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "cores" }},
       "targets": [
-        { "expr": "rate(container_cpu_usage_seconds_total{pod=~\"ntpsec-server.*\",container!=\"\",container!=\"POD\"}[5m])", "legendFormat": "{{pod}}" }
+        { "expr": "rate(container_cpu_usage_seconds_total{pod=~\"ntpsec-server.*\",container!=\"\",container!=\"POD\"}[5m])", "legendFormat": "__auto" }
       ]
     },
     { "id": 4, "title": "NTPsec Memory", "type": "timeseries",
@@ -37,7 +37,7 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "bytes" }},
       "targets": [
-        { "expr": "container_memory_working_set_bytes{pod=~\"ntpsec-server.*\",container!=\"\",container!=\"POD\"}", "legendFormat": "{{pod}}" }
+        { "expr": "container_memory_working_set_bytes{pod=~\"ntpsec-server.*\",container!=\"\",container!=\"POD\"}", "legendFormat": "__auto" }
       ]
     },
     { "id": 5, "title": "NTP UDP 123 / NTS TCP 4460 Network", "type": "timeseries",
@@ -45,8 +45,8 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "Bps" }},
       "targets": [
-        { "expr": "rate(container_network_receive_bytes_total{pod=~\"ntpsec-server.*\"}[5m])", "legendFormat": "rx-{{pod}}" },
-        { "expr": "rate(container_network_transmit_bytes_total{pod=~\"ntpsec-server.*\"}[5m])", "legendFormat": "tx-{{pod}}" }
+        { "expr": "rate(container_network_receive_bytes_total{pod=~\"ntpsec-server.*\"}[5m])", "legendFormat": "rx" },
+        { "expr": "rate(container_network_transmit_bytes_total{pod=~\"ntpsec-server.*\"}[5m])", "legendFormat": "tx" }
       ]
     }
   ]

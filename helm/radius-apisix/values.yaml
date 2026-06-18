@@ -1,10 +1,3 @@
-# ============================================================
-# RADIUS APISIX Proxy - Helm Values (500 TPS Production)
-# ============================================================
-# All images use devopsartifact.jio.com/docker-virtual-all
-# Revert base: git checkout base-pre-observability
-# ============================================================
-
 nameOverride: ""
 fullnameOverride: ""
 
@@ -13,29 +6,21 @@ serviceAccount:
 
 global:
   imagePullSecrets: []
-  imageRegistry: devopsartifact.jio.com/docker-virtual-all
 
-# ============================================================
-# FreeRADIUS Stack (upstream FreeRADIUS + RadSec proxy)
-# ============================================================
 freeradius:
   stack:
     enabled: true
     proxy:
       replicas: 2
-      resources:
-        requests:
-          cpu: "250m"
-          memory: "512Mi"
-        limits:
-          cpu: "2"
-          memory: "1Gi"
-    enterprise:
-      replicas: 1
+  image:
+    repository: devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/aaa/freeradius/freeradius-server
+    tag: latest
+    pullPolicy: IfNotPresent
+  # Build with freeradius/Dockerfile (includes rlm_kafka from freeradius/rlm_kafka/)
+  kafkaImage:
+    repository: devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/aaa/freeradius/freeradius-kafka
+    tag: latest
 
-# ============================================================
-# APISIX UDP Stream Proxy + Lua Auto-Scaler
-# ============================================================
 apisix:
   enabled: true
   image:
@@ -44,11 +29,7 @@ apisix:
     pullPolicy: IfNotPresent
   hostNetwork: true
   replicas: 2
-  workerProcesses: 4
   metricsPort: 9080
-  podAntiAffinity: true
-  dnsPolicy: ""
-  privileged: false
   resources:
     requests:
       cpu: "500m"
@@ -59,35 +40,12 @@ apisix:
   accessLog:
     enabled: false
   scaling:
-    enabled: true
+    enabled: false
     tpsPerReplica: 170
     minReplicas: 2
     maxReplicas: 10
     cooldownSeconds: 30
 
-# ============================================================
-# Redis — backend registry for sticky UDP routing
-# ============================================================
-redis:
-  enabled: true
-  image:
-    repository: devopsartifact.jio.com/docker-virtual-all/redis
-    tag: "7.2-alpine"
-    pullPolicy: IfNotPresent
-  service:
-    name: radius-redis
-    port: 6379
-  resources:
-    requests:
-      cpu: "100m"
-      memory: "128Mi"
-    limits:
-      cpu: "500m"
-      memory: "256Mi"
-
-# ============================================================
-# Kafka — optional accounting event pipeline
-# ============================================================
 kafka:
   enabled: true
   image:
@@ -99,7 +57,7 @@ kafka:
     port: 9092
   topics:
     accounting: radius-accounting-events
-  partitions: 6
+  partitions: 3
   retentionHours: 72
   resources:
     requests:
@@ -109,9 +67,6 @@ kafka:
       cpu: "2"
       memory: "2Gi"
 
-# ============================================================
-# Grafana + Dashboards (all deployments)
-# ============================================================
 grafana:
   enabled: true
   image:
@@ -126,23 +81,7 @@ grafana:
   bearerTokenAuth: true
   dashboards:
     enabled: true
-    namespace: ""
-    labelKey: grafana_dashboard
-    labelValue: "1"
 
-# ============================================================
-# Prometheus Operator integration
-# ============================================================
-monitoring:
-  serviceMonitor:
-    enabled: false
-    namespace: ""
-    interval: 15s
-    labels: {}
-
-# ============================================================
-# Reliability — PodDisruptionBudgets
-# ============================================================
 podDisruptionBudget:
   enabled: true
   deployments:
@@ -152,16 +91,7 @@ podDisruptionBudget:
     - name: apisix
       appLabel: apisix-radius-lb
       minAvailable: 1
-    - name: ola-electric
-      appLabel: ola-electric-data
-      minAvailable: 1
-    - name: ather-motors
-      appLabel: ather-motors-data
-      minAvailable: 1
 
-# ============================================================
-# Services
-# ============================================================
 service:
   apisixLb:
     enabled: true

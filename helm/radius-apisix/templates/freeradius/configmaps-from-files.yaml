@@ -379,36 +379,15 @@ data:
 
         accounting {
             detail
-            unix
-            -sql
-            exec
+{{- if $.Values.kafka.enabled }}
+            kafka
+{{- end }}
             attr_filter.accounting_response
         }
-      
 
-        # authorize {
-        #     preprocess
-        #     update control {
-        #         Auth-Type := Accept
-        #     }
-        # }
-
-        # authenticate {
-        #     Auth-Type PAP {
-        #         pap
-        #     }
-        # }
-
-        # post-auth {
-        #     Post-Auth-Type REJECT {
-        #         attr_filter.access_reject
-        #     }
-        # }
       authorize {
           preprocess
 
-          # Class IS forwarded — control attributes are NOT
-          # So read Class here and set Auth-Type accordingly
           if ("%{Class}" == "SUCCESS") {
               update control {
                   Auth-Type := Accept
@@ -483,30 +462,12 @@ data:
 
         accounting {
             detail
-            unix
-            -sql
-            exec
+{{- if $.Values.kafka.enabled }}
+            kafka
+{{- end }}
             attr_filter.accounting_response
         }
 
-        # authorize {
-        #     preprocess
-        #     update control {
-        #         Auth-Type := Accept
-        #     }
-        # }
-
-        # authenticate {
-        #     Auth-Type PAP {
-        #         pap
-        #     }
-        # }
-
-        # post-auth {
-        #     Post-Auth-Type REJECT {
-        #         attr_filter.access_reject
-        #     }
-        # }
       authorize {
           preprocess
 

@@ -26,3 +26,15 @@ imagePullSecrets:
 {{- define "radius-apisix.kafkaBroker" -}}
 {{- printf "%s.%s.svc.cluster.local:%d" .Values.kafka.service.name .Release.Namespace (.Values.kafka.service.port | int) -}}
 {{- end }}
+
+{{- define "radius-apisix.freeradiusBackendImage" -}}
+{{- if .Values.kafka.enabled -}}
+{{- printf "%s:%s" .Values.freeradius.kafkaImage.repository .Values.freeradius.kafkaImage.tag -}}
+{{- else -}}
+{{- printf "%s:%s" .Values.freeradius.image.repository .Values.freeradius.image.tag -}}
+{{- end -}}
+{{- end }}
+
+{{- define "radius-apisix.freeradiusProxyImage" -}}
+{{- printf "%s:%s" .Values.freeradius.image.repository .Values.freeradius.image.tag -}}
+{{- end }}
