@@ -218,7 +218,8 @@ spec:
               [radius-out]
               client = yes
               accept = 127.0.0.1:18134
-              connect = example-backend:1813   # configure per APN outgoing target
+              # configure per APN outgoing target (replace example-backend with actual target)
+              connect = example-backend:1813
               verifyChain = yes
               EOC2
               if [ -s "$CERT_DIR/client.crt" ]; then
