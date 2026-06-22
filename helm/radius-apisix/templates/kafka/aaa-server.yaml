@@ -108,7 +108,7 @@ spec:
             - -c
             - |
               set -eu
-              CERT_DIR=/etc/stunnel/certs
+              CERT_DIR=/tmp/stunnel-certs
               mkdir -p "$CERT_DIR"
               # Copy from mounted secret volume if present and non-empty (prod provided certs)
               for f in ca.crt client.crt client.key; do
