@@ -133,7 +133,7 @@ data:
     policy {
         $INCLUDE ${confdir}/policy.d/
     }
-  mods-enabled/eap: |
+  eap: |
     # EAP module is deliberately disabled for this accounting-only APN receiver pod.
     # The full EAP module from the image expects 'Auth-Type EAP' sections
     # (for 802.1X / WiFi auth) which are not present in our minimal accounting site.
