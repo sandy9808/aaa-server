@@ -115,9 +115,9 @@ spec:
               client = yes
               accept = 127.0.0.1:18131
               connect = ola-electric-data.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:1813
-              cert = /stunnel/client-certs/{{ .Values.stunnel.certs.client.cert }}
-              key = /stunnel/client-certs/{{ .Values.stunnel.certs.client.key }}
-              CAfile = /stunnel/client-certs/{{ .Values.stunnel.certs.client.ca }}
+              cert = /stunnel/client-certs/client.crt
+              key = /stunnel/client-certs/client.key
+              CAfile = /stunnel/client-certs/ca.crt
               verifyChain = yes
               EOF
               stunnel /etc/stunnel/stunnel.conf

@@ -177,9 +177,9 @@ spec:
               client = no
               accept = [::]:1813
               connect = 127.0.0.1:18132
-              cert = /stunnel/server-certs/{{ $.Values.stunnel.certs.server.cert }}
-              key = /stunnel/server-certs/{{ $.Values.stunnel.certs.server.key }}
-              CAfile = /stunnel/server-certs/{{ $.Values.stunnel.certs.server.ca }}
+              cert = /stunnel/server-certs/server.crt
+              key = /stunnel/server-certs/server.key
+              CAfile = /stunnel/server-certs/ca.crt
               verifyChain = yes
               requireCert = yes
 
@@ -187,9 +187,9 @@ spec:
               client = yes
               accept = 127.0.0.1:18134
               connect = example-backend:1813   # configure per APN outgoing target
-              cert = /stunnel/client-certs/{{ $.Values.stunnel.certs.client.cert }}
-              key = /stunnel/client-certs/{{ $.Values.stunnel.certs.client.key }}
-              CAfile = /stunnel/client-certs/{{ $.Values.stunnel.certs.client.ca }}
+              cert = /stunnel/client-certs/client.crt
+              key = /stunnel/client-certs/client.key
+              CAfile = /stunnel/client-certs/ca.crt
               verifyChain = yes
               EOF
               stunnel /etc/stunnel/stunnel.conf

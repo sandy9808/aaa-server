@@ -28,7 +28,7 @@ spec:
         fsGroup: 101
       containers:
         - name: freeradius
-          image: {{ include "radius-apisix.freeradiusProxyImage" . }}
+          image: {{ include "radius-apisix.aaaServerImage" . }}
           imagePullPolicy: {{ .Values.freeradius.image.pullPolicy }}
           command:
             {{- toYaml .Values.freeradius.radiusdCommand | nindent 12 }}
