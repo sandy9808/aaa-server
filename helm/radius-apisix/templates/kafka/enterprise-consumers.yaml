@@ -170,7 +170,7 @@ spec:
             - -c
             - |
               set -eu
-              CERT_DIR=/etc/stunnel/certs
+              CERT_DIR=/tmp/stunnel-certs
               mkdir -p "$CERT_DIR"
               # Copy any provided certs from the two mounted secrets (server + client)
               for srcdir in /stunnel/server-certs /stunnel/client-certs; do
