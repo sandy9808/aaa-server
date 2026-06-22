@@ -203,7 +203,7 @@ spec:
 
               [radius-acct-in]
               client = no
-              accept = [::]:1813
+              accept = 0.0.0.0:1813
               connect = 127.0.0.1:18132
               verifyChain = yes
               requireCert = yes
