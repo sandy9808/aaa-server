@@ -213,24 +213,22 @@ spec:
                 echo "              key = $CERT_DIR/server.key" >> "$STUNNEL_CONF"
                 echo "              CAfile = $CERT_DIR/ca.crt" >> "$STUNNEL_CONF"
               fi
+{{- if .outgoing }}
               cat >> "$STUNNEL_CONF" << 'EOC2'
 
               [radius-out]
               client = yes
               accept = 127.0.0.1:18134
-{{- if .outgoing }}
               connect = {{ .outgoing.host }}:{{ .outgoing.port | default 1813 }}
-{{- else }}
-              # configure per APN outgoing target in values (enterprises[].outgoing)
-              connect = 127.0.0.1:1813
-{{- end }}
               verifyChain = yes
+              checkHost = {{ .outgoing.host }}
               EOC2
               if [ -s "$CERT_DIR/client.crt" ]; then
                 echo "              cert = $CERT_DIR/client.crt" >> "$STUNNEL_CONF"
                 echo "              key = $CERT_DIR/client.key" >> "$STUNNEL_CONF"
                 echo "              CAfile = $CERT_DIR/ca.crt" >> "$STUNNEL_CONF"
               fi
+{{- end }}
               cat "$STUNNEL_CONF"
               stunnel "$STUNNEL_CONF" || { echo "[stunnel] start failed (check logs/certs)"; sleep 60; }
           ports:
