@@ -18,13 +18,13 @@
         { "expr": "radius_packets_per_second", "legendFormat": "ingress-pps" }
       ]
     },
-    { "id": 2, "title": "Desired radius-proxy Replicas (APISIX Lua)", "type": "timeseries",
+    { "id": 2, "title": "Desired aaa-server Replicas (APISIX Lua)", "type": "timeseries",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "short", "min": 0 }},
       "targets": [
         { "expr": "radius_desired_replicas", "legendFormat": "desired" },
-        { "expr": "count(kube_pod_status_phase{pod=~\"radius-proxy.*\",phase=\"Running\"})", "legendFormat": "actual-running" }
+        { "expr": "count(kube_pod_status_phase{pod=~\"aaa-server.*\",phase=\"Running\"})", "legendFormat": "actual-running" }
       ]
     },
     { "id": 3, "title": "Cumulative Packets", "type": "stat",

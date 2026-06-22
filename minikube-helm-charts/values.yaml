@@ -1,57 +1,69 @@
-# Minikube overrides for helm/radius-apisix (validated E2E on arm64 Mac + docker driver).
-# Usage: ./minikube-helm-charts/deploy.sh
-namespace: freeradius
+# Values for umbrella chart radius-minikube → subchart radius-apisix
+radius-apisix:
+  namespace: freeradius
 
-freeradius:
-  configDir: /opt/freeradius/etc/raddb
-  libDir: /opt/freeradius/lib
-  installPrefix: /opt/freeradius
-  listen:
-    ipaddr: "*"
-    ipv6addr: ""
-  clients:
-    ipaddr: "0.0.0.0/0"
-    ipv6addr: ""
-  radiusdCommand:
-    - /opt/freeradius/sbin/radiusd
-    - -f
-  stack:
-    proxy:
-      replicas: 1
-  service:
-    ipFamilies:
-      - IPv4
-    ipFamilyPolicy: SingleStack
-  kafkaImage:
-    repository: sandy007x/freeradius-kafka
-    tag: "3.2.4-kafka-arm64-native"
-    pullPolicy: IfNotPresent
-  image:
-    pullPolicy: IfNotPresent
+  freeradius:
+    configDir: /opt/freeradius/etc/raddb
+    libDir: /opt/freeradius/lib
+    installPrefix: /opt/freeradius
+    listen:
+      ipaddr: "*"
+      ipv6addr: ""
+    clients:
+      ipaddr: "0.0.0.0/0"
+      ipv6addr: ""
+    radiusdCommand:
+      - /opt/freeradius/sbin/radiusd
+      - -f
+      - -l
+      - stdout
+    stack:
+      proxy:
+        replicas: 1
+    service:
+      ipFamilies:
+        - IPv4
+      ipFamilyPolicy: SingleStack
+    kafkaImage:
+      repository: sandy007x/freeradius-kafka
+      tag: "3.2.4-kafka-arm64-native"
+      pullPolicy: IfNotPresent
+    image:
+      pullPolicy: IfNotPresent
 
-apisix:
-  enableIpv6: false
-  probes:
+  apisix:
+    enableIpv6: false
+    probes:
+      enabled: true
+      type: exec
+    hostNetwork: false
+    replicas: 1
+    accessLog:
+      enabled: true
+      path: /dev/stdout
+    image:
+      repository: apache/apisix
+      tag: "3.11.0-debian"
+      pullPolicy: IfNotPresent
+
+  kafka:
+    image:
+      repository: bitnamilegacy/kafka
+      tag: "3.9.0"
+      pullPolicy: IfNotPresent
+
+  grafana:
+    enabled: false
+
+  loadGenerator:
     enabled: true
-    type: exec
-  hostNetwork: false
-  replicas: 1
-  image:
-    repository: apache/apisix
-    tag: "3.11.0-debian"
-    pullPolicy: IfNotPresent
+    image:
+      repository: sandy007x/radius-load
+      tag: minikube
+      pullPolicy: IfNotPresent
 
-kafka:
-  image:
-    repository: bitnamilegacy/kafka
-    tag: "3.9.0"
-    pullPolicy: IfNotPresent
-
-grafana:
-  enabled: false
-
-service:
-  apisixLb:
-    type: NodePort
-    ipFamilies:
-      - IPv4
+  service:
+    apisixLb:
+      type: NodePort
+      ipFamilies:
+        - IPv4

@@ -24,12 +24,19 @@ data:
           {{- else }}
           - "0.0.0.0:1813"
           {{- end }}
+    {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled }}
+    {{- if .Values.apisix.scaling.enabled }}
+    plugins:
+      - radius-metrics-endpoint
+    {{- end }}
+    stream_plugins:
       {{- if .Values.apisix.scaling.enabled }}
-      plugins:
-        - radius-metrics-endpoint
-      stream_plugins:
-        - radius-traffic-metrics
+      - radius-traffic-metrics
       {{- end }}
+      {{- if .Values.apisix.accessLog.enabled }}
+      - radius-stream-access-log
+      {{- end }}
+    {{- end }}
     deployment:
       role: data_plane
       role_data_plane:
@@ -46,7 +53,7 @@ data:
         proxy_timeout: 5s
         {{- if .Values.apisix.accessLog.enabled }}
         enable_access_log: true
-        access_log: logs/access.log
+        access_log: {{ .Values.apisix.accessLog.path | default "/dev/stdout" }}
         access_log_format: |
           [$time_local] | Client IP: $remote_addr | Upstream IP: $upstream_addr | Protocol: $protocol | Status Code: $status | Session Time: $session_time sec
         access_log_format_escape: default

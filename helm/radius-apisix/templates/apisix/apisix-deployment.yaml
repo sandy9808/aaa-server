@@ -67,7 +67,7 @@ spec:
               command:
                 - /bin/sh
                 - -c
-                - pgrep -x nginx >/dev/null || pgrep -x openresty >/dev/null
+                - test -f /usr/local/apisix/logs/nginx.pid
             initialDelaySeconds: 15
             periodSeconds: 10
           livenessProbe:
@@ -75,7 +75,7 @@ spec:
               command:
                 - /bin/sh
                 - -c
-                - pgrep -x nginx >/dev/null || pgrep -x openresty >/dev/null
+                - test -f /usr/local/apisix/logs/nginx.pid
             initialDelaySeconds: 30
             periodSeconds: 30
           {{- end }}
@@ -93,16 +93,20 @@ spec:
             - name: apisix-route
               mountPath: /usr/local/apisix/conf/apisix.yaml
               subPath: apisix.yaml
+            {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled }}
             {{- if .Values.apisix.scaling.enabled }}
             - name: apisix-lua-plugins
-              mountPath: /usr/local/apisix/custom-plugins/radius-traffic-metrics.lua
-              subPath: radius-traffic-metrics.lua
-            - name: apisix-lua-plugins
-              mountPath: /usr/local/apisix/apisix/plugins/radius-traffic-metrics.lua
+              mountPath: /usr/local/apisix/apisix/stream/plugins/radius-traffic-metrics.lua
               subPath: radius-traffic-metrics.lua
             - name: apisix-lua-plugins
               mountPath: /usr/local/apisix/apisix/plugins/radius-metrics-endpoint.lua
               subPath: radius-metrics-endpoint.lua
+            {{- end }}
+            {{- if .Values.apisix.accessLog.enabled }}
+            - name: apisix-lua-plugins
+              mountPath: /usr/local/apisix/apisix/stream/plugins/radius-stream-access-log.lua
+              subPath: radius-stream-access-log.lua
+            {{- end }}
             {{- end }}
       volumes:
         - name: apisix-config
@@ -111,7 +115,7 @@ spec:
         - name: apisix-route
           configMap:
             name: apisix-route
-        {{- if .Values.apisix.scaling.enabled }}
+        {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled }}
         - name: apisix-lua-plugins
           configMap:
             name: apisix-lua-plugins

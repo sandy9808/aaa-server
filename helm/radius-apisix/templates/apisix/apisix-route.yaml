@@ -14,21 +14,26 @@ data:
           id: 1
           server_port: 1813
           upstream_id: 1
-          {{- if .Values.apisix.scaling.enabled }}
+          {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled }}
           plugins:
+            {{- if .Values.apisix.accessLog.enabled }}
+            radius-stream-access-log: {}
+            {{- end }}
+            {{- if .Values.apisix.scaling.enabled }}
             radius-traffic-metrics:
-              target_deployment: radius-proxy
+              target_deployment: aaa-server
               target_namespace: {{ include "radius-apisix.namespace" . }}
               tps_per_replica: {{ .Values.apisix.scaling.tpsPerReplica }}
               min_replicas: {{ .Values.apisix.scaling.minReplicas }}
               max_replicas: {{ .Values.apisix.scaling.maxReplicas }}
               scale_cooldown: {{ .Values.apisix.scaling.cooldownSeconds }}
+            {{- end }}
           {{- end }}
     upstreams:
         -
           id: 1
           nodes:
-              "radius-proxy.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:1813": 1
+              "aaa-server.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:1813": 1
           type: roundrobin
     {{- if .Values.apisix.scaling.enabled }}
     routes:

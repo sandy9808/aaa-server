@@ -15,5 +15,10 @@ helm upgrade --install radius "${CHART_DIR}" -n "${NAMESPACE}" \
   --wait --timeout 10m
 
 echo ""
-echo "Grafana: kubectl port-forward -n ${NAMESPACE} svc/radius-apisix-grafana 3000:3000"
-echo "TRex:    ./scripts/install-trex-load.sh && python3 /opt/trex/v3.06/radload.py --pps 500"
+echo "Grafana:  kubectl port-forward -n ${NAMESPACE} svc/radius-apisix-grafana 3000:3000"
+echo "APISIX:   kubectl -n ${NAMESPACE} get svc apisix-radius-lb"
+echo "Logs:     kubectl logs -n ${NAMESPACE} deploy/aaa-server -f"
+echo ""
+echo "Load test (radius-load Deployment sleeps; exec on demand):"
+echo "  ./scripts/run-radius-load.sh"
+echo "  PPS=20 REPEAT=10 ./scripts/run-radius-load.sh"

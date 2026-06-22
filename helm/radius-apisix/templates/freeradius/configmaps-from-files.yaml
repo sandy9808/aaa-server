@@ -2,6 +2,6 @@
   Legacy stunnel/proxy-dummy ConfigMaps removed.
   Kafka-mode configs live under templates/kafka/:
     - kafka-config.yaml
-    - radius-proxy-config.yaml
+    - aaa-server-config.yaml
     - enterprise-consumers.yaml (per-enterprise consumer scripts)
 */}}

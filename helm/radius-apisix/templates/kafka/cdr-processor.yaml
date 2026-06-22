@@ -1,0 +1,111 @@
+{{- if and (hasKey .Values "cdr") .Values.cdr.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cdr-processor
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app: cdr-processor
+    app.kubernetes.io/component: cdr
+data:
+  cdr-correlator.sh: |
+{{ $.Files.Get "files/kafka/cdr-correlator.sh" | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cdr-processor
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app: cdr-processor
+    app.kubernetes.io/component: cdr
+spec:
+  replicas: {{ (.Values.cdr).replicas | default 1 }}
+  selector:
+    matchLabels:
+      app: cdr-processor
+  template:
+    metadata:
+      labels:
+        app: cdr-processor
+        app.kubernetes.io/component: cdr
+    spec:
+{{- include "radius-apisix.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: cdr-correlator
+          image: "{{ .Values.kafka.image.repository }}:{{ .Values.kafka.image.tag }}"
+          imagePullPolicy: {{ .Values.kafka.image.pullPolicy }}
+          command: ["/bin/sh", "/scripts/cdr-correlator.sh"]
+          env:
+            - name: BROKER
+              value: "{{ include "radius-apisix.kafkaBroker" . }}"
+            - name: TOPIC
+              value: "{{ .Values.kafka.topics.accounting }}"
+            - name: GROUP
+              value: "{{ (.Values.cdr).consumerGroup | default "cdr-correlator" }}"
+            - name: CDR_DIR
+              value: "{{ ((.Values.cdr).storage).localDir | default "/cdrs" }}"
+            - name: SFTP_ENABLED
+              value: '{{ ((.Values.cdr).sftp).enabled | default false }}'
+            - name: SFTP_HOST
+              value: "{{ ((.Values.cdr).sftp).host | default "" }}"
+            - name: SFTP_PORT
+              value: "{{ ((.Values.cdr).sftp).port | default 22 }}"
+            - name: SFTP_USER
+              value: "{{ ((.Values.cdr).sftp).user | default "" }}"
+            - name: SFTP_REMOTE_DIR
+              value: "{{ ((.Values.cdr).sftp).remoteDir | default "/upload/cdrs" }}"
+            - name: SFTP_PASS
+              value: "{{ ((.Values.cdr).sftp).password | default "" }}"
+            - name: SFTP_KEY
+              value: "/sftp/{{ ((.Values.cdr).sftp).key | default "id_rsa" }}"
+          resources:
+            {{- toYaml ((.Values.cdr).resources | default dict) | nindent 12 }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+{{- if ((.Values.cdr).storage).enabled }}
+            - name: cdr-storage
+              mountPath: {{ ((.Values.cdr).storage).localDir | default "/cdrs" }}
+{{- end }}
+{{- if ((.Values.cdr).sftp).keySecret }}
+            - name: sftp-key
+              mountPath: /sftp
+              readOnly: true
+{{- end }}
+      volumes:
+        - name: scripts
+          configMap:
+            name: cdr-processor
+            defaultMode: 0755
+{{- if ((.Values.cdr).storage).enabled }}
+        - name: cdr-storage
+          {{- if ((.Values.cdr).storage).storageClassName }}
+          persistentVolumeClaim:
+            claimName: cdr-storage
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+{{- end }}
+{{- if ((.Values.cdr).sftp).keySecret }}
+        - name: sftp-key
+          secret:
+            secretName: {{ ((.Values.cdr).sftp).keySecret }}
+            defaultMode: 0400
+{{- end }}
+{{- if and (((.Values.cdr).storage).enabled) (((.Values.cdr).storage).storageClassName) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cdr-storage
+  namespace: {{ include "radius-apisix.namespace" . }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: {{ ((.Values.cdr).storage).storageClassName | quote }}
+  resources:
+    requests:
+      storage: {{ ((.Values.cdr).storage).size | default "2Gi" }}
+{{- end }}
+{{- end }}

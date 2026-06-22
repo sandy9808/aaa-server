@@ -1,0 +1,40 @@
+{{- if .Values.loadGenerator.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: radius-load
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app: radius-load
+    app.kubernetes.io/component: load-generator
+spec:
+  replicas: {{ .Values.loadGenerator.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app: radius-load
+  template:
+    metadata:
+      labels:
+        app: radius-load
+        app.kubernetes.io/component: load-generator
+    spec:
+{{- include "radius-apisix.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      containers:
+        - name: radius-load
+          image: "{{ .Values.loadGenerator.image.repository }}:{{ .Values.loadGenerator.image.tag }}"
+          imagePullPolicy: {{ .Values.loadGenerator.image.pullPolicy }}
+          command: ["/bin/sh", "-c", "sleep infinity"]
+          env:
+            - name: RADIUS_TARGET
+              value: {{ .Values.loadGenerator.radiusTarget | default (printf "apisix-radius-lb.%s.svc.cluster.local" (include "radius-apisix.namespace" .)) | quote }}
+            - name: RADIUS_SECRET
+              value: {{ .Values.loadGenerator.secret | default "testing123" | quote }}
+            - name: PPS
+              value: {{ .Values.loadGenerator.pps | default "10" | quote }}
+            - name: REPEAT
+              value: {{ .Values.loadGenerator.repeat | default "1" | quote }}
+          resources:
+            {{- toYaml (.Values.loadGenerator.resources | default dict) | nindent 12 }}
+{{- end }}
