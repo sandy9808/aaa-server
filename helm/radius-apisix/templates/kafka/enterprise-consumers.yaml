@@ -133,6 +133,14 @@ data:
     policy {
         $INCLUDE ${confdir}/policy.d/
     }
+  mods-enabled/eap: |
+    # EAP module is deliberately disabled for this accounting-only APN receiver pod.
+    # The full EAP module from the image expects 'Auth-Type EAP' sections
+    # (for 802.1X / WiFi auth) which are not present in our minimal accounting site.
+    # This stub prevents the "Failed to find 'Auth-Type EAP'" instantiation error.
+    eap {
+        # Intentionally empty / disabled
+    }
   clients.conf: |
     client aaa-server {
         ipv6addr = ::/0
@@ -346,6 +354,9 @@ spec:
             - name: enterprise-config
               mountPath: {{ $.Values.freeradius.configDir }}/sites-enabled/default
               subPath: default
+            - name: enterprise-config
+              mountPath: {{ $.Values.freeradius.configDir }}/mods-enabled/eap
+              subPath: eap
 {{- end }}
       volumes:
         - name: consumer-script
