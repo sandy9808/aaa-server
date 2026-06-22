@@ -1,0 +1,6 @@
+dependencies:
+- name: radius-apisix
+  repository: file://../helm/radius-apisix
+  version: 0.6.0
+digest: sha256:3a00739f1323c1cd8ff7d2d0b2c2ea291c495a718caf7b3242719790d27756d7
+generated: "2026-06-19T11:43:08.027198+05:30"

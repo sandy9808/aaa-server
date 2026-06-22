@@ -6,8 +6,9 @@ metadata:
   name: {{ .Values.kafka.service.name }}
   namespace: {{ include "radius-apisix.namespace" . }}
   labels:
-    app: radius-kafka
+    app: kafka-broker
     app.kubernetes.io/name: {{ include "radius-apisix.name" . }}
+    app.kubernetes.io/component: kafka-broker
 spec:
   type: ClusterIP
   ports:
@@ -15,24 +16,26 @@ spec:
       targetPort: 9092
       name: kafka
   selector:
-    app: radius-kafka
+    app: kafka-broker
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: radius-kafka
+  name: kafka-broker
   namespace: {{ include "radius-apisix.namespace" . }}
   labels:
-    app: radius-kafka
+    app: kafka-broker
+    app.kubernetes.io/component: kafka-broker
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: radius-kafka
+      app: kafka-broker
   template:
     metadata:
       labels:
-        app: radius-kafka
+        app: kafka-broker
+        app.kubernetes.io/component: kafka-broker
       annotations:
         prometheus.io/scrape: "true"
         prometheus.io/port: "9308"

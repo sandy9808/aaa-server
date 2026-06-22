@@ -11,7 +11,7 @@
       "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
-        { "expr": "count(kube_pod_status_phase{pod=~\"radius-kafka.*\",phase=\"Running\"})", "legendFormat": "running" }
+        { "expr": "count(kube_pod_status_phase{pod=~\"kafka-broker.*\",phase=\"Running\"})", "legendFormat": "running" }
       ]
     },
     { "id": 2, "title": "Kafka CPU", "type": "timeseries",
@@ -19,7 +19,7 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "cores" }},
       "targets": [
-        { "expr": "rate(container_cpu_usage_seconds_total{pod=~\"radius-kafka.*\",container!=\"\",container!=\"POD\"}[5m])", "legendFormat": "__auto" }
+        { "expr": "rate(container_cpu_usage_seconds_total{pod=~\"kafka-broker.*\",container!=\"\",container!=\"POD\"}[5m])", "legendFormat": "__auto" }
       ]
     },
     { "id": 3, "title": "Kafka Memory", "type": "timeseries",
@@ -27,7 +27,7 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "bytes" }},
       "targets": [
-        { "expr": "container_memory_working_set_bytes{pod=~\"radius-kafka.*\",container!=\"\",container!=\"POD\"}", "legendFormat": "__auto" }
+        { "expr": "container_memory_working_set_bytes{pod=~\"kafka-broker.*\",container!=\"\",container!=\"POD\"}", "legendFormat": "__auto" }
       ]
     },
     { "id": 4, "title": "Kafka Network Throughput", "type": "timeseries",
@@ -35,8 +35,8 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "Bps" }},
       "targets": [
-        { "expr": "rate(container_network_receive_bytes_total{pod=~\"radius-kafka.*\"}[5m])", "legendFormat": "rx" },
-        { "expr": "rate(container_network_transmit_bytes_total{pod=~\"radius-kafka.*\"}[5m])", "legendFormat": "tx" }
+        { "expr": "rate(container_network_receive_bytes_total{pod=~\"kafka-broker.*\"}[5m])", "legendFormat": "rx" },
+        { "expr": "rate(container_network_transmit_bytes_total{pod=~\"kafka-broker.*\"}[5m])", "legendFormat": "tx" }
       ]
     }
   ]

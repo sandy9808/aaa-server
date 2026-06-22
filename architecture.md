@@ -1,60 +1,64 @@
 # IoT AAA Proxy — Architecture
 
-RADIUS **Accounting-only** stack with async event delivery via Kafka. Namespace default: `freeradius`.
+RADIUS **Accounting-only** stack with async event delivery via Kafka. Default namespace: `freeradius`.
 
 ---
 
-## End-to-end data flow (with Kafka)
+## End-to-end data flow
 
 ```mermaid
 flowchart TB
     subgraph source["Traffic source"]
-        TRex["TRex / NAS / PGW<br/>radload.py on indrahost"]
+        LOAD["radius-load / NAS / PGW<br/>radclient or live accounting"]
     end
 
     subgraph ingress["Ingress layer"]
-        LB["apisix-radius-lb<br/>LoadBalancer :1813/UDP IPv6"]
+        LB["apisix-radius-lb<br/>:1813/UDP"]
         APISIX["APISIX stream proxy<br/>round-robin upstream"]
     end
 
     subgraph hotpath["Hot path — synchronous UDP"]
-        RP["radius-proxy pods<br/>freeradius-kafka:3.2.4-kafka<br/>UDP :1813"]
+        AAA["aaa-server pods<br/>freeradius-kafka:3.2.4-kafka<br/>UDP :1813"]
         FR["FreeRADIUS accounting section"]
         RLM["rlm_kafka module<br/>PRODUCER"]
+        DETAIL["detail module → stdout<br/>cleartext ops logs"]
     end
 
     subgraph bus["Event bus — asynchronous"]
-        K["radius-kafka:9092<br/>topic: radius-accounting-events<br/>3 partitions · 72h retention"]
+        K["kafka-broker:9092<br/>topic: radius-accounting-events<br/>3 partitions · 72h retention"]
     end
 
     subgraph coldpath["Cold path — per-APN consumers"]
-        OLA["ola-electric-data<br/>group: ola-electric-apn-consumer<br/>filter: OLA.Electric"]
-        ATH["ather-motors-data<br/>group: ather-motors-apn-consumer<br/>filter: Ather.Motors"]
-        JIO["jiociot2-data<br/>group: jiociot2-apn-consumer<br/>filter: JIOCIOT2"]
+        OLA["ola-electric-data<br/>group: ola-electric-apn-consumer"]
+        ATH["ather-motors-data<br/>group: ather-motors-apn-consumer"]
+        JIO["jiociot2-data<br/>group: jiociot2-apn-consumer"]
+        MASK["format-accounting-detail.sh<br/>mask PII at print time"]
     end
 
     subgraph observe["Observability"]
-        G["Grafana dashboards<br/>AAA ops · Kafka · APISIX · TRex"]
+        G["Grafana dashboards<br/>AAA ops · Kafka · APISIX"]
     end
 
-    TRex -->|"Accounting-Request UDP"| LB
+    LOAD -->|"Accounting-Request UDP"| LB
     LB --> APISIX
-    APISIX -->|"stream route → radius-proxy:1813"| RP
-    RP --> FR
+    APISIX -->|"stream route → aaa-server:1813"| AAA
+    AAA --> FR
+    FR --> DETAIL
     FR -->|"parse RADIUS attrs"| RLM
-    RLM -->|"JSON publish (librdkafka)"| K
+    RLM -->|"JSON publish (cleartext)"| K
     FR -->|"Accounting-Response UDP ACK"| APISIX
-    APISIX --> TRex
+    APISIX --> LOAD
 
-    K -->|"read full topic"| OLA
-    K -->|"read full topic"| ATH
-    K -->|"read full topic"| JIO
+    K --> OLA
+    K --> ATH
+    K --> JIO
 
-    OLA -->|"matched APN → pod logs<br/>(future: billing API)"| OLA_OUT["OLA Electric backend"]
-    ATH --> ATH_OUT["Ather Motors backend"]
-    JIO --> JIO_OUT["JIOCIOT2 backend"]
+    OLA --> MASK
+    ATH --> MASK
+    JIO --> MASK
+    MASK -->|"masked kubectl logs"| OLA_OUT["Enterprise / partner view"]
 
-    RP -.-> G
+    AAA -.-> G
     APISIX -.-> G
     K -.-> G
 ```
@@ -65,33 +69,33 @@ flowchart TB
 
 ```mermaid
 sequenceDiagram
-    participant C as Client (TRex / NAS)
+    participant C as Client (radius-load / NAS)
     participant A as APISIX :1813
-    participant P as radius-proxy
+    participant S as aaa-server
     participant FR as FreeRADIUS
     participant K as rlm_kafka
-    participant B as Kafka broker
+    participant B as kafka-broker
     participant T as topic radius-accounting-events
     participant E as Enterprise consumer pod
 
-    C->>A: Accounting-Request (UDP)<br/>Acct-Status-Type Start/Stop<br/>Called-Station-Id = APN
-    A->>P: Forward UDP (round-robin)
-    P->>FR: Receive on :1813
+    C->>A: Accounting-Request (UDP)
+    A->>S: Forward UDP (round-robin)
+    S->>FR: Receive on :1813
     FR->>FR: preacct: preprocess, acct_unique
-    FR->>K: accounting { kafka }
-    K->>K: Build JSON from RADIUS attrs<br/>key = Acct-Unique-Session-Id
+    FR->>FR: accounting { detail, kafka }
+    FR->>K: Build JSON from RADIUS attrs
     K->>B: Produce message (acks=1)
     B->>T: Append to partition
-    FR->>P: Accounting-Response ACK
-    P->>A: UDP response
+    FR->>S: Accounting-Response ACK
+    S->>A: UDP response
     A->>C: Accounting-Response
 
     Note over B,T: Hot path complete — client already has ACK
 
     E->>B: Subscribe (consumer group per APN)
-    B->>E: Deliver all messages in topic
-    E->>E: Filter: keep if apn == OLA.Electric / Ather.Motors / JIOCIOT2
-    E->>E: Log (demo) or forward to enterprise (production)
+    B->>E: Deliver messages
+    E->>E: Filter by apn / called_station
+    E->>E: format_accounting_detail + mask PII → stdout
 ```
 
 ---
@@ -103,49 +107,67 @@ sequenceDiagram
 | Field | Source | Used for |
 |-------|--------|----------|
 | `Acct-Status-Type` | Packet | start / stop / interim routing in `rlm_kafka` |
-| `Called-Station-Id` | Packet (APN) | JSON `apn` and `called_station` — **APN filter key** |
+| `Called-Station-Id` | Packet (APN) | JSON `apn` — **APN filter key** (never masked in enterprise logs) |
 | `User-Name` | Packet | JSON `username` |
 | `Calling-Station-Id` | Packet | JSON `calling_station` (IMSI) |
 | `Acct-Session-Id` | Packet | JSON `session_id`; Kafka message key |
+| `NAS-IP-Address` | Packet or `Packet-Src-IP-Address` fallback | JSON `nas_ip` (often APISIX pod IP when proxied) |
 | `NAS-IPv6-Address` | Packet | JSON `nas_ipv6` |
 | `Framed-IP-Address` | Packet | JSON `framed_ip` |
-| `Acct-Session-Time` / octets | Stop only | JSON usage counters |
+| `Acct-Session-Time` / octets | Interim + Stop | JSON usage counters (now also on Interim-Update for event-based accounting) |
+| `3GPP-Charging-Id` | Packet | Session correlation with `Acct-Session-Id` |
+| `3GPP-RAT-Type`, `Framed-IPv6-Prefix` etc. | Packet | QoS / event context in Kafka + CDRs |
 
 ### 2. Kafka message (JSON on `radius-accounting-events`)
 
-**Start example:**
+Cleartext on the topic. Example **start**:
 
 ```json
 {
   "apn": "OLA.Electric",
   "status": "start",
-  "username": "915753251234567@OLA.Electric",
+  "username": "915753253000087@OLA.Electric",
   "called_station": "OLA.Electric",
-  "calling_station": "915753251234567",
-  "session_id": "240502000350EEEE00103331A1B2C3D4E5",
-  "nas_ipv6": "240502000350eeee0010197600000001",
-  "framed_ip": "10.x.x.x"
+  "calling_station": "915753253000087",
+  "session_id": "240502000350EEEE0010333100000001003F47CA",
+  "charging_id": "12345678",
+  "nas_ip": "10.244.0.138",
+  "nas_ipv6": "2405:200:350:eeee:10:1976:0:1",
+  "framed_ip": "10.85.0.235",
+  "framed_ipv6_prefix": "2001:db8::/64",
+  "rat_type": "6"
 }
 ```
 
-**Stop example** adds `session_time`, `input_octets`, `output_octets`.
-
-Message key: `Acct-Unique-Session-Id` (ordering per session within a partition).
-
-### 3. Consumer-side APN fan-out (current)
-
-All three enterprise deployments read the **same topic** with **different consumer groups**. Each pod runs a shell filter:
-
+**Interim-Update** and **Stop** now also carry `input_octets`, `output_octets`, `session_time` (for volume/time/QoS event records and CDR aggregation).
+```json
+{ ..., "status": "interim", "session_time": 120, "input_octets": 12345, "output_octets": 67890, ... }
 ```
-if JSON contains "apn":"OLA.Electric" → keep and log
-else → discard
-```
+
+Message key: `Acct-Unique-Session-Id`.
+
+### 3. Enterprise consumer output (masked at source)
+
+PII masking (User-Name, Calling-Station-Id, NAS/Framed IPs) is implemented at **aaa-server** FreeRADIUS config (`update request` before `kafka` and detail modules). Masked values flow into Kafka topic and all downstream consumers. APN (Called-Station-Id) is never masked. See [masking-account-info.md](masking-account-info.md) for config and verification.
+
+Each enterprise APN pod now also runs stunnel + socat sidecars for secure outgoing RadSec (RADIUS) connections with mTLS (in addition to Kafka consumer + sinks for Phase 2 HTTPS/REST API egress). By default (stunnel.enabled=true):
+- server secret (stunnel-server-certs) → /stunnel/server-certs (for enterprise listener)
+- client secret (stunnel-client-certs) → /stunnel/client-certs (for aaa-server + enterprise outgoing)
+Provide base64 in your values file (generate locally with openssl); chart templates create the Secrets. mTLS enforced. Self-signed for air-gapped. No kubectl needed.
+
+Each enterprise can declare multiple **sinks** for protocol-flexible distribution (2.8):
+- `log` (masked stdout — default)
+- `http` / `https` (POST JSON to REST APIs)
+- `radius` (replay as Accounting-Request via radclient)
+
+A separate `cdr-processor` deployment (when `cdr.enabled`) correlates Start/Interim/Stop into complete session CDRs (2.7 Phase 2: local storage + sFTP export) and writes them locally.
 
 | Deployment | Consumer group | APN |
 |------------|----------------|-----|
 | `ola-electric-data` | `ola-electric-apn-consumer` | `OLA.Electric` |
 | `ather-motors-data` | `ather-motors-apn-consumer` | `Ather.Motors` |
 | `jiociot2-data` | `jiociot2-apn-consumer` | `JIOCIOT2` |
+| `cdr-processor` | `cdr-correlator` | (all — correlates for CDRs) |
 
 ---
 
@@ -153,32 +175,37 @@ else → discard
 
 | Component | Image | Protocol | Role |
 |-----------|-------|----------|------|
-| TRex `radload.py` | — (Python on host) | UDP 1813 | Generates PCAP-realistic accounting load |
-| APISIX | `apache/apisix:3.11.0-debian` | UDP 1813 stream LB | Distributes ingress to `radius-proxy` replicas |
-| `radius-proxy` | `sandy007x/freeradius-kafka:3.2.4-kafka` | UDP 1812/1813 | RADIUS proxy + **Kafka producer** (`rlm_kafka`) |
-| `radius-kafka` | `bitnamilegacy/kafka:3.9.0` | TCP 9092 | Durable event bus |
-| Enterprise consumers | `bitnamilegacy/kafka:3.9.0` | TCP 9092 | **Kafka consumer** — APN filter (demo: logs) |
-| Grafana | `grafana/grafana:10.0.3` | HTTP | Dashboards for ops and load test |
+| `radius-load` | `sandy007x/radius-load` | UDP 1813 (client) | Minikube load: radclient + PCAP-derived attributes |
+| APISIX | `apache/apisix:3.11.0-debian` | UDP 1813 stream LB | Distributes ingress to `aaa-server` replicas |
+| `aaa-server` | `sandy007x/freeradius-kafka:3.2.4-kafka` | UDP 1812/1813 | RADIUS + **Kafka producer** (`rlm_kafka`) + stunnel/socat sidecars for outgoing RadSec |
+| `kafka-broker` | `bitnamilegacy/kafka:3.9.0` | TCP 9092 | Durable event bus |
+| Enterprise APN pods | `bitnamilegacy/kafka:3.9.0` + stunnel/socat + freeradius | TCP 9092 + 1813 | Per-APN: Kafka consumer + stunnel/socat for secure outgoing + optional multi-sink |
+| `cdr-processor` | `bitnamilegacy/kafka:3.9.0` | TCP 9092 | Session correlator (Start+Interim+Stop → complete CDRs) + local file + sFTP |
+| Grafana | `grafana/grafana:10.0.3` | HTTP | Ops dashboards |
 
 ---
 
 ## Hot path vs cold path
 
-```mermaid
-flowchart LR
-    subgraph hot["Hot path — milliseconds"]
-        H1["UDP in"] --> H2["FreeRADIUS"] --> H3["rlm_kafka enqueue"] --> H4["UDP ACK out"]
-    end
+- **Hot path** (milliseconds): UDP in → FreeRADIUS → `rlm_kafka` enqueue (+ stunnel/socat for secure outgoing RadSec) → UDP ACK out. Client does not wait for Kafka or downstream.
+- **Cold path** (async): Kafka buffer → consumer groups → multi-sink dispatch (log / HTTP REST / RADIUS replay) or `cdr-processor` (correlates sessions into CDRs written locally + sFTP).
 
-    subgraph cold["Cold path — seconds to hours"]
-        C1["Kafka buffer"] --> C2["Consumer groups"] --> C3["APN filter"] --> C4["Enterprise / billing"]
-    end
+## Current End-to-End Data Flow (with UDP↔TCP + mTLS RadSec)
 
-    H2 -.->|"async produce"| C1
-```
+1. Source sends **UDP** Accounting-Request (port 1813).
+2. APISIX LB → aaa-server:1813 (UDP).
+3. aaa-server FreeRADIUS receives UDP, proxies accounting to local UDP 18130 (via home_server + Proxy-To-Realm = stunnel-out).
+4. **socat** (aaa-server sidecar): `UDP4-LISTEN:18130,fork TCP4:127.0.0.1:18131` (UDP→TCP conversion for stunnel).
+5. **stunnel** (aaa-server client): listens TCP 127.0.0.1:18131, initiates **mTLS** using client certs from `stunnel-client-certs` Secret mounted at /stunnel/client-certs, connects to target enterprise (e.g. ola-electric-data.<ns>.svc:1813).
+6. **stunnel** (enterprise server `[radius-acct-in]`): listens [::]:1813 (or TCP), accepts mTLS (verifyChain + requireCert using server certs from `stunnel-server-certs` Secret at /stunnel/server-certs), forwards to TCP 127.0.0.1:18132.
+7. **socat** (enterprise): `TCP4-LISTEN:18132,fork UDP4:127.0.0.1:1813` (TCP→UDP).
+8. Enterprise FreeRADIUS receives UDP 1813 and processes it (detail, sinks).
 
-- **Hot path** must stay fast: NAS/TRex gets `Accounting-Response` without waiting for Kafka or enterprise systems.
-- **Cold path** decouples downstream: billing, analytics, and data lake read at their own rate; Kafka retains events for 72 hours for replay.
+Enterprise pods also run a stunnel client section (`[radius-out]`) for their own secure outgoing if needed.
+
+**Note:** Internal loopback uses IPv4 127.0.0.1 + UDP4/TCP4 (to avoid container DNS resolution issues with [::1]). External listeners (e.g. enterprise stunnel accept) support IPv6. Separate Secrets (stunnel-server-certs, stunnel-client-certs) provide the mTLS material. Parallel Kafka async path always available.
+
+See deployment-guide.md and minikube-helm-charts/README.md for full steps and cert details.
 
 ---
 
@@ -186,7 +213,7 @@ flowchart LR
 
 | Without Kafka | With Kafka |
 |---------------|------------|
-| Proxy blocked if enterprise is slow | Proxy publishes and ACKs immediately |
+| `aaa-server` blocked if enterprise is slow | Publish and ACK immediately |
 | One backend per RADIUS hop | Many consumer groups on one topic |
 | No replay after delivery | 72h retention + consumer offset replay |
 | Hard to add new APN consumer | Add deployment + consumer group in Helm |
@@ -197,22 +224,28 @@ flowchart LR
 
 ```
 namespace: freeradius
-├── apisix-radius-lb          (LoadBalancer → APISIX pods)
-├── radius-proxy              (FreeRADIUS + rlm_kafka, 2 replicas)
-├── radius-kafka              (Bitnami Kafka broker)
-├── ola-electric-data         (Kafka consumer)
-├── ather-motors-data         (Kafka consumer)
-├── jiociot2-data             (Kafka consumer)
-└── grafana                   (dashboards)
+├── apisix-radius-lb          (NodePort minikube / LoadBalancer prod)
+├── aaa-server                (FreeRADIUS + rlm_kafka + optional RADIUS fanout)
+├── kafka-broker              (Bitnami Kafka)
+├── ola-electric-data         (multi-sink consumer: log/http/radius)
+├── ather-motors-data         (multi-sink consumer)
+├── jiociot2-data             (multi-sink consumer)
+├── cdr-processor             (session correlator → CDRs on disk + sFTP)
+├── radius-load               (optional — minikube load generator)
+└── grafana                   (dashboards — optional in minikube)
 ```
 
-Helm chart: `helm/radius-apisix/`  
-Kafka templates: `helm/radius-apisix/templates/kafka/`
+Helm chart: `helm/radius-apisix/` (v0.7.0)  
+Minikube umbrella: `minikube-helm-charts/`
 
 ---
 
 ## Related docs
 
-- `changes_done_reference.md` — delta log, manager FAQs
-- `ntpsec-setup/README.md` — NTS time server (separate from RADIUS/Kafka path)
-- `trex/radload.py` — single-file TRex load generator
+| Doc | Purpose |
+|-----|---------|
+| [deployment-guide.md](deployment-guide.md) | Minikube and production deploy |
+| [masking-account-info.md](masking-account-info.md) | Enterprise APN log masking |
+| [changes_done_reference.md](changes_done_reference.md) | Delta log and FAQs |
+| [minikube-helm-charts/README.md](minikube-helm-charts/README.md) | Local testing quick start |
+| [ntpsec-setup/README.md](ntpsec-setup/README.md) | NTS time server (separate from RADIUS path) |

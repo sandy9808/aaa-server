@@ -15,6 +15,44 @@ freeradius:
   configDir: /etc/freeradius
   libDir: /usr/lib/freeradius
   installPrefix: /usr
+  # One JSON line per Accounting-Request to container stdout (kubectl logs deploy/aaa-server).
+  accountingLog:
+    enabled: true
+    destination: /dev/stdout
+
+  # 3GPP Compliance feature flags (see requirements 2.3, 2.4, 2.7, 2.8)
+  # Session-based accounting (Start=1, Interim-Update=3, Stop=2) is supported natively.
+  # Event-based records arrive as Interim-Updates; volume/time counters are emitted in Kafka JSON.
+  accounting:
+    # 2.3 Session-based accounting (Start, Interim, Stop) — proxy receives/forwards all via standard handling + Kafka
+    sessionBased:
+      enabled: true
+    # 2.4 Event-based accounting (volume/time/QoS triggers) — carried in Interim-Update messages
+    eventBased:
+      enabled: true
+    # 2.7 CDR generation — Phase 2 implemented: correlated CDRs written to local storage + optional sFTP export (key or password auth).
+    # raw RADIUS + Kafka is Phase 1.
+    cdr:
+      enabled: false
+      format: detail   # detail (raw), csv, or asn1 (future)
+      # localDir requires a PersistentVolume / extra volume in deployment (Ph2)
+      localDir: /var/log/freeradius/cdr/detail
+
+  # 2.8 Distribution to multiple endpoints (RADIUS fanout + HTTPS/REST Phase 2 implemented via enterprise sinks)
+  # Kafka + enterprise consumers already provides multi-destination delivery.
+  # Enable radiusDestinations below to additionally fan-out raw Accounting-Request packets
+  # to one or more downstream RADIUS servers (replicate/fanout behavior).
+  egress:
+    radiusDestinations:
+      # Example:
+      # - name: billing-aaa-1
+      #   host: 10.123.45.67
+      #   port: 1813
+      #   secret: "shared-secret-here"
+      # - name: backup-aaa
+      #   host: 10.123.45.68
+      #   port: 1813
+      #   secret: "shared-secret-here"
   listen:
     ipaddr: ""
     ipv6addr: "::"
@@ -23,13 +61,15 @@ freeradius:
     ipaddr: ""
   radiusdCommand:
     - freeradius
+    - -n
+    - radiusd
     - -f
     - -l
     - stdout
   stack:
     enabled: true
     proxy:
-      replicas: 2
+      replicas: 1
   service:
     ipFamilies:
       - IPv6
@@ -40,7 +80,8 @@ freeradius:
     pullPolicy: IfNotPresent
   kafkaImage:
     repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/freeradius-kafka
-    tag: "3.2.4-kafka"
+    tag: "3.2.4-kafka-v2"
+    pullPolicy: Always
 
 apisix:
   enableIpv6: true
@@ -54,7 +95,7 @@ apisix:
     tag: "3.11.0-debian"
     pullPolicy: IfNotPresent
   hostNetwork: true
-  replicas: 2
+  replicas: 1
   metricsPort: 9080
   resources:
     requests:
@@ -65,10 +106,12 @@ apisix:
       memory: "1Gi"
   accessLog:
     enabled: false
+    # Stream UDP access log destination (use /dev/stdout for kubectl logs)
+    path: /dev/stdout
   scaling:
     enabled: false
     tpsPerReplica: 170
-    minReplicas: 2
+    minReplicas: 1
     maxReplicas: 10
     cooldownSeconds: 30
 
@@ -80,7 +123,7 @@ kafka:
     tag: "3.9.0"
     pullPolicy: IfNotPresent
   service:
-    name: radius-kafka
+    name: kafka-broker
     port: 9092
   topics:
     accounting: radius-accounting-events
@@ -100,8 +143,29 @@ kafka:
     limits:
       cpu: "500m"
       memory: "512Mi"
+  # PII masking applied at aaa-server (in FreeRADIUS request updates before kafka/detail).
+  # This ensures masked data in Kafka topic and aaa-server logs (not only consumer stdout).
+  enterpriseMasking:
+    enabled: true
+    userName:
+      enabled: true
+      replacement: "xxxxx"
+    callingStationId:
+      enabled: true
+      replacement: "xxxxx"
+    nasIpAddress:
+      enabled: true
+      replacement: "0.0.0.0"
+    nasIpv6Address:
+      enabled: true
+      replacement: "::"
+    framedIpAddress:
+      enabled: true
+      replacement: "0.0.0.0"
   # Per-APN enterprise deployments — each runs an independent Kafka consumer group
   # and filters accounting events for its Called-Station-Id (APN).
+  # 2.8: Use "sinks" for protocol-flexible distribution (log | http/https (Phase 2 API) | radius).
+  # If "sinks" is omitted, falls back to the classic masked stdout log.
   enterprises:
     - name: ola-electric
       apn: OLA.Electric
@@ -109,6 +173,15 @@ kafka:
       service: radius-et1
       consumerGroup: ola-electric-apn-consumer
       replicas: 1
+      # sinks:
+      #   - type: log
+      #   - type: http   # Phase 2: HTTPS/REST API egress
+      #     url: "https://billing.ola.example.com/v1/radius-accounting"
+      #     headers: { "X-Api-Key": "secret" }
+      #   - type: radius
+      #     host: "10.30.0.50"
+      #     port: 1813
+      #     secret: "radius-shared-secret"
     - name: ather-motors
       apn: Ather.Motors
       deployment: ather-motors-data
@@ -122,21 +195,146 @@ kafka:
       consumerGroup: jiociot2-apn-consumer
       replicas: 1
 
+# 2.7 CDR generation for every accounting session.
+# Correlates Start + Interim-Update(s) + Stop (by session_id + charging_id) into complete CDRs.
+# Writes JSON CDRs locally (volume or emptyDir) and to stdout. sFTP push is optional.
+cdr:
+  enabled: false
+  replicas: 1
+  consumerGroup: "cdr-correlator"
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+  # Local storage for generated CDR files (use PVC in prod for durability)
+  storage:
+    enabled: true
+    size: "2Gi"
+    localDir: "/cdrs"
+    # storageClassName: standard
+  # Optional sFTP export of completed CDR files (Phase 2)
+  sftp:
+    enabled: false
+    host: ""
+    port: 22
+    user: ""
+    password: ""
+    keySecret: ""      # Secret name containing the private key (for key auth)
+    key: "id_rsa"      # Key name inside the secret
+    remoteDir: "/upload/cdrs"
+    # For Phase 2: mount secret as volume, script uses curl --key or sshpass if password
+
 # stunnel + socat for secure outgoing RADIUS (RadSec) connections
 # Used in aaa-server for forwarding to enterprise APNs, and in enterprise pods for their outgoing.
 stunnel:
   enabled: true
   socatImage: devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/aaa/alpine/socat:v2
   stunnelImage: devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/aaa/dweomer/stunnel:v2
+  # mTLS certificates via separate Secrets (used by default when stunnel.enabled=true).
+  # Server secret (for enterprise stunnel listener):
+  #   ca.crt, server.crt, server.key
+  # Client secret (for aaa-server and enterprise outgoing):
+  #   ca.crt, client.crt, client.key
+  # Generate self-signed mTLS certs (air-gapped):
+  #   openssl req -x509 -newkey rsa:2048 -keyout ca.key -out ca.crt -days 365 -nodes -subj "/CN=CA"
+  #   openssl req -newkey rsa:2048 -keyout server.key -out server.csr -nodes -subj "/CN=server"
+  #   openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 365
+  #   openssl req -newkey rsa:2048 -keyout client.key -out client.csr -nodes -subj "/CN=client"
+  #   openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out client.crt -days 365
+  #   kubectl create secret generic stunnel-server-certs \
+  #     --from-file=ca.crt --from-file=server.crt --from-file=server.key
+  #   kubectl create secret generic stunnel-client-certs \
+  #     --from-file=ca.crt --from-file=client.crt --from-file=client.key
   certs:
+    # For air-gapped, provide base64 encoded certs in your values file or --set.
+    # Example to generate and use (run on your machine):
+    # openssl req -x509 -newkey rsa:2048 -keyout ca.key -out ca.crt -days 365 -nodes -subj "/CN=CA"
+    # ... (generate server and client as before)
+    # Then base64:
+    # CA_B64=$(base64 -w 0 ca.crt)
+    # Then in your values:
+    # stunnel:
+    #   certs:
+    #     server:
+    #       secretName: stunnel-server-certs
+    #       ca: <CA_B64>
+    #       cert: <SERVER_CRT_B64>
+    #       key: <SERVER_KEY_B64>
+    #     client:
+    #       secretName: stunnel-client-certs
+    #       ca: <CA_B64>
+    #       cert: <CLIENT_CRT_B64>
+    #       key: <CLIENT_KEY_B64>
+    # The chart will create the Secrets from the base64.
     server:
       secretName: stunnel-server-certs
-      ca: ca.crt
-      cert: server.crt
-      key: server.key
+      ca: ""
+      cert: ""
+      key: ""
     client:
       secretName: stunnel-client-certs
-      ca: ca.crt
-      cert: client.crt
-      key: client.key
+      ca: ""
+      cert: ""
+      key: ""
 
+
+grafana:
+  enabled: true
+  image:
+    repository: devopsartifact.jio.com/docker-virtual-all/grafana/grafana
+    tag: "10.0.3"
+    pullPolicy: IfNotPresent
+  adminPassword: admin
+  service:
+    type: ClusterIP
+  prometheusUrl: "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091"
+  tlsSkipVerify: true
+  bearerTokenAuth: true
+  dashboards:
+    enabled: true
+    # Empty = use top-level `namespace` above
+    namespace: ""
+    labelKey: grafana_dashboard
+    labelValue: "1"
+
+podDisruptionBudget:
+  enabled: true
+  deployments:
+    - name: aaa-server
+      appLabel: aaa-server
+      minAvailable: 1
+    - name: apisix
+      appLabel: apisix-radius-lb
+      minAvailable: 1
+
+# radclient load generator (PCAP-derived atp-42 lines baked in image).
+loadGenerator:
+  enabled: true
+  replicas: 1
+  image:
+    repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-load
+    tag: "1.0.0"
+    pullPolicy: Always
+  radiusTarget: ""
+  secret: testing123
+  pps: "10"
+  repeat: "1"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: "1"
+      memory: 128Mi
+
+service:
+  apisixLb:
+    enabled: true
+    type: LoadBalancer
+    annotations: {}
+    ipFamilies:
+      - IPv6
+    externalTrafficPolicy: Local

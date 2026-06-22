@@ -10,8 +10,8 @@ local plugin_name = "radius-traffic-metrics"
 local schema = {
     type = "object",
     properties = {
-        target_deployment = { type = "string", default = "radius-proxy" },
-        target_namespace  = { type = "string", default = "freeradius" },
+        target_deployment = { type = "string", default = "aaa-server" },
+        target_namespace  = { type = "string" },
         tps_per_replica   = { type = "number", default = 170 },
         min_replicas      = { type = "integer", default = 2 },
         max_replicas      = { type = "integer", default = 10 },
@@ -28,6 +28,19 @@ local _M = {
 }
 
 local dict = ngx.shared.radius_metrics
+
+local function resolve_namespace(conf)
+    if conf.target_namespace and conf.target_namespace ~= "" then
+        return conf.target_namespace
+    end
+    local f = io.open("/var/run/secrets/kubernetes.io/serviceaccount/namespace", "r")
+    if not f then
+        return nil
+    end
+    local ns = f:read("*l")
+    f:close()
+    return ns
+end
 
 local function record_packet()
     local now = ngx.time()
@@ -66,6 +79,11 @@ local function sliding_window_pps(conf)
 end
 
 local function get_current_replicas(conf)
+    local namespace = resolve_namespace(conf)
+    if not namespace then
+        return conf.min_replicas
+    end
+
     local httpc = http.new()
     httpc:set_timeout(5000)
     local token_path = "/var/run/secrets/kubernetes.io/serviceaccount/token"
@@ -80,7 +98,7 @@ local function get_current_replicas(conf)
     local port = os.getenv("KUBERNETES_SERVICE_PORT") or "443"
     local url = string.format(
         "https://%s:%s/apis/apps/v1/namespaces/%s/deployments/%s",
-        host, port, conf.target_namespace, conf.target_deployment
+        host, port, namespace, conf.target_deployment
     )
 
     local res, err = httpc:request_uri(url, {
@@ -97,6 +115,11 @@ local function get_current_replicas(conf)
 end
 
 local function scale_deployment(conf, desired)
+    local namespace = resolve_namespace(conf)
+    if not namespace then
+        return
+    end
+
     desired = math.max(conf.min_replicas, math.min(conf.max_replicas, desired))
     local last = dict:get("last_scale_time") or 0
     if ngx.time() - last < conf.scale_cooldown then
@@ -120,7 +143,7 @@ local function scale_deployment(conf, desired)
     local port = os.getenv("KUBERNETES_SERVICE_PORT") or "443"
     local url = string.format(
         "https://%s:%s/apis/apps/v1/namespaces/%s/deployments/%s/scale",
-        host, port, conf.target_namespace, conf.target_deployment
+        host, port, namespace, conf.target_deployment
     )
 
     local body = cjson.encode({

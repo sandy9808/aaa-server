@@ -27,10 +27,127 @@ git checkout base-pre-observability -- .
 
 ---
 
+## Current state (latest)
+
+As of the latest commit after 3GPP compliance (Phase 2) + mTLS implementation:
+
+- mTLS RadSec with stunnel + socat sidecars (aaa-server client mode + enterprise server/client) using separate Secrets (`stunnel-server-certs`, `stunnel-client-certs`)
+- Pure Helm: Secrets created from base64 in values (or defaults); no external kubectl for certs
+- PII masking implemented at aaa-server FreeRADIUS config (update request before kafka/detail) — masked in logs + Kafka
+- RADIUS fanout (aaa-server `freeradius.egress.radiusDestinations`)
+- Enterprise multi-sink distribution (`kafka.enterprises[].sinks`: log / http / https / radius)
+- CDR generation + session correlation (`cdr.enabled=true` + `cdr-processor` deployment with local storage + optional sFTP export)
+- Enriched Kafka messages for event-based + session correlation (interim octets, charging_id, RAT, etc.)
+- stunnel/socat configs follow main branch reference (foreground global, 127.0.0.1 internal loopback, /stunnel/*-certs mounts)
+
+## Previous state (before 3GPP features)
+
+As of the commit before the 2.3/2.4/2.7/2.8 implementation (approx `997fd3d`):
+
+```
+radius-load (radclient) → apisix-radius-lb:1813
+  → aaa-server (freeradius-kafka / rlm_kafka publisher, cleartext detail logs)
+  → kafka-broker (topic: radius-accounting-events, cleartext JSON)
+  → ola-electric-data / ather-motors-data / jiociot2-data
+      → format-accounting-detail.sh masks PII in pod stdout only
+```
+
+| Rename (old → new) | Notes |
+|--------------------|-------|
+| `radius-proxy` → `aaa-server` | FreeRADIUS + Kafka producer |
+| `radius-kafka` → `kafka-broker` | Bitnami Kafka service/deployment |
+| TRex minikube pod → `radius-load` Deployment | radclient + PCAP txt; `helm/radius-apisix` `loadGenerator` |
+
+**Key docs:** [deployment-guide.md](deployment-guide.md) · [architecture.md](architecture.md) · [masking-account-info.md](masking-account-info.md)
+
+---
+
+## 3GPP Compliance Features Added (2.3 / 2.4 / 2.7 / 2.8)
+
+Implemented full support in `helm/radius-apisix` for:
+
+- **2.3 Session-based accounting**: All `Acct-Status-Type` (Start=1, Interim-Update=3, Stop=2) received, processed, published. Session correlation via `Acct-Session-Id` + `3GPP-Charging-Id`.
+- **2.4 Event-based accounting**: Interim-Updates now include volume/time counters (`input_octets`/`output_octets`/`session_time`) + 3GPP QoS fields (`rat_type`, `framed_ipv6_prefix` etc.). Proxy is transparent; triggers driven by upstream GW.
+- **2.7 CDR generation (Phase 2)**: New `cdr:` block. `cdr-processor` Deployment consumes Kafka, correlates Start+Interim(s)+Stop into complete per-session CDRs (duration, totals, context), writes JSON files to local storage (emptyDir or PVC) + stdout. sFTP export (Phase 2) with keySecret or password support via curl --key.
+- **2.8 Multi-endpoint distribution (Phase 2)**:
+  - `freeradius.egress.radiusDestinations[]` → direct RADIUS fanout from aaa-server (home_server + replicate module + Replicate-To).
+  - Per-enterprise `sinks[]` in `kafka.enterprises` (HTTPS/REST API egress in Phase 2):
+    - `type: log` (existing)
+    - `type: http/https` (curl POST to REST APIs)
+    - `type: radius` (radclient replay)
+  - Consumers dispatch to all sinks.
+  - stunnel + socat sidecars for secure outgoing RadSec with mTLS in aaa-server and enterprise pods. Separate Secrets by default (stunnel-server-certs, stunnel-client-certs). Provide base64 in your Helm values file (generate openssl locally); chart templates create the Secrets on helm install. No kubectl commands needed. mTLS enforced. Self-signed for air-gapped.
+
+  **Current data flow (UDP-to-TCP conversion + mTLS RadSec):**
+  FR (aaa-server) proxies accounting to local UDP 18130 → socat UDP6-LISTEN:18130 → TCP6 [::1]:18131 → stunnel client (mTLS using client certs/CA) → TLS to enterprise-service:1813 → stunnel server (require client cert + CA) → TCP [::1]:18132 → socat TCP6 → UDP6 [::1]:1813 → FR (enterprise). Kafka path runs in parallel. See architecture.md for full steps.
+
+**Helm values highlights** (see values.yaml):
+
+```yaml
+freeradius:
+  egress:
+    radiusDestinations:
+      - name: billing-1
+        host: 10.20.30.40
+        secret: "s3cr3t"
+
+kafka:
+  enterprises:
+    - name: ola-electric
+      ...
+      sinks:
+        - type: http
+          url: https://billing.ola.example.com/v1/acct
+        - type: radius
+          host: 10.30.0.50
+          secret: "rad-secret"
+
+cdr:
+  enabled: true
+  storage:
+    enabled: true
+    size: "2Gi"
+    localDir: "/cdrs"
+  sftp:
+    enabled: true
+    host: sftp.example.com
+    ...
+```
+
+Also:
+- Richer `rlm_kafka` `messages.conf` (charging_id + octets on interim + extra 3GPP attrs).
+- `cdr-detail` module + emptyDir support on aaa-server.
+- Chart version → 0.7.0.
+
+**Files changed:**
+- `helm/radius-apisix/values.yaml`, `templates/kafka/aaa-server*.yaml`, `enterprise-consumers.yaml`, `cdr-processor.yaml` (new)
+- New `files/kafka/cdr-correlator.sh`
+- Docs updated (this file, architecture.md, deployment-guide.md)
+
+These satisfy the 3GPP MVP requirements for session/event accounting, CDR generation, and protocol-flexible multi-destination egress (RADIUS in Ph1, HTTPS ready).
+
+**Minikube deploy:**
+
+```bash
+./minikube-helm-charts/deploy.sh
+PPS=10 REPEAT=5 ./minikube-helm-charts/run-radius-load.sh
+```
+
+**Prod deploy:**
+
+```bash
+./scripts/build-freeradius-kafka.sh
+./scripts/deploy.sh
+```
+
+---
+
 ## Commit history since base
 
 | Commit | Summary |
 |--------|---------|
+| `997fd3d` | Rename to `aaa-server`/`kafka-broker`; `radius-load` Helm generator; enterprise-only PII masking; deployment + masking docs |
+| `2be9c65` | Long-running TRex Deployment (superseded by `radius-load` in `997fd3d`) |
 | `2c5033b` | Scalable RADIUS AAA stack, PCAP-realistic TRex traffic, Grafana dashboards, APISIX metrics/scaling hooks |
 | `bf722ed` | Ignore Python bytecode artifacts |
 | `becc9e1` | Integrate `rlm_kafka`, remove Redis, simplify layout |
@@ -118,9 +235,10 @@ Build locally with `REGISTRY=docker.io` if Jio registry TLS fails; cluster still
 | `scripts/install-trex-load.sh` | Copies only `radload.py` to `/opt/trex/v3.06/` on the TRex host |
 | `--udp-direct` | Fallback — same packet builder, raw UDP socket (no TRex server) |
 | `trex_cfg.minikube.yaml` | TRex cfg for `trexcisco/trex` pod (`eth0`, `low_end`) |
-| `minikube-helm-charts/trex-pod.yaml` | Pod `trex-radius-load` using **`trexcisco/trex:latest`** |
-| `minikube-helm-charts/trex-entrypoint.sh` | Starts `./t-rex-64 -i`, then `radload.py` STL to APISIX LB |
-| `minikube-helm-charts/run-trex-load.sh` | Pull/load image, ConfigMap, apply pod |
+| `minikube-helm-charts/trex-pod.yaml` | Pod `trex-radius-load`: **`trexcisco/trex`** server + `python:3.11-slim` radload client |
+| `minikube-helm-charts/trex-server-start.sh` | Official image: create veth0/veth1, run `./t-rex-64 -i` |
+| `minikube-helm-charts/trex-radload-start.sh` | Waits for TRex RPC :4501, STL or `--udp-direct` fallback to APISIX LB |
+| `minikube-helm-charts/run-trex-load.sh` | Pull/load images, ConfigMap, apply pod |
 | **Removed** | `trex_radius_runner.py`, `radius_packet_profile.py`, `pcap_profile.json`, `extract_pcap_profile.py`, `pcap_replay.sh` (merged into or superseded by `radload.py`) |
 | **Bug fix** | Resolved `ModuleNotFoundError: No module named 'radius_packet_profile'` when running `python3 radload.py` on indrahost |
 
@@ -148,7 +266,7 @@ PPS=100 DURATION=300 ./minikube-helm-charts/run-trex-load.sh
 kubectl logs -n freeradius trex-radius-load -f
 ```
 
-Image: [trexcisco/trex](https://hub.docker.com/r/trexcisco/trex) — privileged pod, TRex STL interactive mode (`-i`), `radload.py` connects to `127.0.0.1:4501`.
+Image: [trexcisco/trex](https://hub.docker.com/r/trexcisco/trex) — two-container pod (shared network): privileged TRex server (`-i` interactive STL) + Python 3 `radload.py` client on `127.0.0.1:4501`. On minikube/arm64, STL TX may not reach cluster UDP services (old amd64 image); client auto-falls back to `--udp-direct` while the official TRex server still runs.
 
 **Bare metal (full TRex STL):**
 
@@ -229,26 +347,28 @@ Without Kafka, those records live only in FreeRADIUS detail logs or synchronous 
 | APISIX | `devopsartifact.jio.com/docker-virtual-all/apache/apisix` | `3.11.0-debian` |
 | Kafka broker + APN consumers | `devopsartifact.jio.com/docker-virtual-all/bitnamilegacy/kafka` | `3.9.0` |
 | Grafana | `devopsartifact.jio.com/docker-virtual-all/grafana/grafana` | `10.0.3` |
-| TRex (minikube load) | `trexcisco/trex` | `latest` |
+| radius-load (minikube) | `sandy007x/radius-load` | `minikube` / `1.0.0` |
 
 ---
 
 ## Quick deploy reference
 
 ```bash
-# Build image (amd64)
+# Build images (amd64)
 ./scripts/build-freeradius-kafka.sh
+./scripts/build-radius-load.sh
 docker push docker.io/sandy007x/freeradius-kafka:3.2.4-kafka
+docker push docker.io/sandy007x/radius-load:1.0.0
 
-# Deploy (namespace from values.yaml)
+# Deploy prod (namespace from values.yaml)
 ./scripts/deploy.sh
-# or: NAMESPACE=freeradius ./scripts/deploy.sh
 
-# Load test (on TRex host after install-trex-load.sh)
+# Minikube (umbrella chart)
+./minikube-helm-charts/deploy.sh
+PPS=10 REPEAT=5 ./minikube-helm-charts/run-radius-load.sh
+
+# Optional: TRex on bare metal (legacy host load)
 python3 /opt/trex/v3.06/radload.py --pps 500 --duration 300
-
-# Load test (minikube — trexcisco/trex pod)
-./minikube-helm-charts/run-trex-load.sh
 ```
 
 ---
@@ -376,16 +496,17 @@ In production, these consumer deployments stand in for each enterprise’s billi
 # 1. Deploy stack
 ./minikube-helm-charts/deploy.sh
 
-# 2. Run load pod (hits APISIX LB)
-./minikube-helm-charts/run-trex-load.sh
+# 2. Run load via radius-load Deployment (hits APISIX LB)
+./minikube-helm-charts/run-radius-load.sh
 
-# 3. Confirm Ather consumer saw JSON events
-kubectl logs -n freeradius -l app=ather-motors-data --tail=20
+# 3. aaa-server cleartext vs enterprise masked logs
+kubectl logs -n freeradius deploy/aaa-server --tail=15 | grep User-Name
+kubectl logs -n freeradius deploy/ather-motors-data --tail=15 | grep User-Name
 
-# 4. Direct smoke test (bypasses APISIX, still hits radius-proxy)
+# 4. Direct smoke test (bypasses APISIX, hits aaa-server)
 kubectl run radtest -n freeradius --rm -i --restart=Never \
   --image=freeradius/freeradius-server:latest --image-pull-policy=IfNotPresent -- \
-  sh -c 'echo "User-Name=test, Acct-Status-Type=Start, Called-Station-Id=Ather.Motors, Acct-Session-Id=smoke-1, NAS-IP-Address=127.0.0.1" | radclient radius-proxy.freeradius.svc.cluster.local:1813 acct testing123'
+  sh -c 'echo "User-Name=test, Acct-Status-Type=Start, Called-Station-Id=Ather.Motors, Acct-Session-Id=smoke-1, NAS-IP-Address=127.0.0.1" | radclient aaa-server:1813 acct testing123'
 ```
 
 ---
@@ -494,12 +615,12 @@ Hot path (UDP → ACK) and cold path (Kafka → enterprise) scale independently.
 
 | Component | Image | Purpose |
 |-----------|-------|---------|
-| APISIX | `apache/apisix:3.11.0-debian` | UDP :1813 stream LB to `radius-proxy` |
-| radius-proxy | `sandy007x/freeradius-kafka:3.2.4-kafka` | RADIUS proxy + Kafka producer |
-| Kafka broker | `bitnamilegacy/kafka:3.9.0` | In-cluster event bus |
-| Enterprise consumers | `bitnamilegacy/kafka:3.9.0` | Per-APN Kafka readers (demo shell filter) |
-| TRex (minikube load) | `trexcisco/trex` | Official TRex STL server + `radload.py` client |
-| Grafana | `grafana/grafana:10.0.3` | 5 operational dashboards |
+| APISIX | `apache/apisix:3.11.0-debian` | UDP :1813 stream LB to `aaa-server` |
+| aaa-server | `sandy007x/freeradius-kafka:3.2.4-kafka` | RADIUS + Kafka producer (`rlm_kafka`) |
+| kafka-broker | `bitnamilegacy/kafka:3.9.0` | In-cluster event bus |
+| Enterprise consumers | `bitnamilegacy/kafka:3.9.0` | Per-APN Kafka readers + masked stdout |
+| radius-load (minikube) | `sandy007x/radius-load` | radclient load generator (optional Helm `loadGenerator`) |
+| Grafana | `grafana/grafana:10.0.3` | Operational dashboards |
 
 Cluster pull path: `devopsartifact.jio.com/docker-virtual-all/...`
 
@@ -508,15 +629,18 @@ Cluster pull path: `devopsartifact.jio.com/docker-virtual-all/...`
 ### Q8. What is the end-to-end traffic path during a load test?
 
 ```
-TRex (radload.py on indrahost or trex-radius-load pod in minikube)
-  → APISIX LoadBalancer/NodePort (:1813 UDP)
-    → radius-proxy pods (FreeRADIUS + rlm_kafka)
-      → Kafka topic: radius-accounting-events
-        → ola-electric-data / ather-motors-data / jiociot2-data (filter by APN → logs)
+radius-load (radclient in minikube) or radload.py on bare-metal TRex host
+  → APISIX NodePort/LB (:1813 UDP)
+    → aaa-server pods (FreeRADIUS + rlm_kafka, cleartext detail logs)
+      → kafka-broker topic: radius-accounting-events (cleartext JSON)
+        → ola-electric-data / ather-motors-data / jiociot2-data
+            → filter by APN → mask PII → masked pod logs
       → Accounting-Response UDP ACK back toward source
 ```
 
-Grafana dashboards: `radius-aaa-operations`, `kafka-accounting`, `apisix-scaling`, `trex-load-test`.
+Grafana dashboards: `radius-aaa-operations`, `kafka-accounting`, `apisix-scaling`.
+
+Enterprise log masking: [masking-account-info.md](masking-account-info.md).
 
 ---
 
@@ -524,12 +648,14 @@ Grafana dashboards: `radius-aaa-operations`, `kafka-accounting`, `apisix-scaling
 
 | Ready | Placeholder / next step |
 |-------|-------------------------|
-| RADIUS ingress via APISIX | Enterprise RadSec/stunnel path removed — confirm target connectivity |
-| Async publish to Kafka via `rlm_kafka` | Consumer pods log to stdout — replace with real billing/API sinks |
-| Per-APN consumer group isolation (demo) | Move to efficient routing (topic-per-APN or partition keys) |
-| PCAP-realistic TRex traffic (`radload.py`) | Interim-Update stream not in current 6-stream profile (Start/Stop only) |
-| Grafana observability | Alerting rules / on-call runbooks not in repo |
-| Helm one-command deploy (`scripts/deploy.sh`) | CI/CD pipeline and prod values/secrets not defined here |
+| RADIUS ingress via APISIX | — |
+| Async publish to Kafka + full session/event accounting (Start/Interim/Stop with octets) | — |
+| Multi-sink egress (log / http/https / radius fanout) per enterprise (2.8) | Real billing API clients (instead of curl) |
+| CDR generation + correlation (Start+Interim+Stop → complete records) + local storage (2.7) | sFTP push hardening, CSV/ASN.1 formats, retention policies |
+| Direct RADIUS fanout from aaa-server (home_server + replicate) | — |
+| Enterprise APN log PII masking | Kafka topic and `aaa-server` logs still cleartext |
+| Grafana observability | Alerting rules / on-call runbooks |
+| Helm one-command deploy | CI/CD + prod secrets management |
 
 ---
 

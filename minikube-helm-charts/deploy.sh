@@ -1,40 +1,50 @@
 #!/usr/bin/env bash
-# Deploy radius-apisix to local minikube using validated overrides.
+# Fresh minikube deploy via umbrella chart (helm uninstall + install).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+CHART_DIR="${ROOT}/minikube-helm-charts"
 NAMESPACE="${NAMESPACE:-freeradius}"
 SA="${SA:-freeradius-sa}"
-CHART="${ROOT}/helm/radius-apisix"
-VALUES="${ROOT}/minikube-helm-charts/values.yaml"
+RELEASE="${RELEASE:-radius}"
+VALUES="${CHART_DIR}/values.yaml"
 
 if ! minikube status >/dev/null 2>&1; then
   echo "[*] Starting minikube..."
   minikube start --driver=docker
 fi
 
-"${ROOT}/minikube-helm-charts/build-images.sh"
+echo "[*] Clean uninstall..."
+"${CHART_DIR}/undeploy.sh"
+
+"${CHART_DIR}/build-images.sh"
 
 kubectl get namespace "${NAMESPACE}" >/dev/null 2>&1 || kubectl create namespace "${NAMESPACE}"
 kubectl get serviceaccount "${SA}" -n "${NAMESPACE}" >/dev/null 2>&1 || \
   kubectl create serviceaccount "${SA}" -n "${NAMESPACE}"
 
-helm upgrade --install radius "${CHART}" -n "${NAMESPACE}" \
+echo "[*] helm dependency update..."
+helm dependency update "${CHART_DIR}"
+
+echo "[*] helm install ${RELEASE} (radius-minikube umbrella)..."
+helm upgrade --install "${RELEASE}" "${CHART_DIR}" -n "${NAMESPACE}" \
   -f "${VALUES}" \
-  --set namespace="${NAMESPACE}" \
-  --set serviceAccount.name="${SA}" \
+  --set radius-apisix.namespace="${NAMESPACE}" \
+  --set radius-apisix.serviceAccount.name="${SA}" \
   --timeout 10m
 
 echo ""
+echo "[✓] Helm-managed pods in ${NAMESPACE}:"
 kubectl get pods -n "${NAMESPACE}"
+
 echo ""
-echo "E2E smoke test (radclient -> radius-proxy -> Kafka -> Ather consumer):"
-echo "  kubectl run radtest -n ${NAMESPACE} --rm -i --restart=Never \\"
-echo "    --image=freeradius/freeradius-server:latest --image-pull-policy=IfNotPresent -- \\"
-echo "    sh -c 'echo \"User-Name=test, Acct-Status-Type=Start, Called-Station-Id=Ather.Motors, Acct-Session-Id=smoke-1, NAS-IP-Address=127.0.0.1\" | radclient radius-proxy.${NAMESPACE}.svc.cluster.local:1813 acct testing123'"
+echo "Trigger radclient load (radius-load Deployment sleeps; exec on demand):"
+echo "  ./minikube-helm-charts/run-radius-load.sh"
+echo "  PPS=20 REPEAT=10 ./minikube-helm-charts/run-radius-load.sh"
 echo ""
-echo "Check consumer: kubectl logs -n ${NAMESPACE} -l app=ather-motors-data --tail=5"
+echo "Logs:"
+echo "  kubectl logs -n ${NAMESPACE} deploy/aaa-server -f"
+echo "  kubectl logs -n ${NAMESPACE} deploy/apisix-radius-lb -f"
+echo "  kubectl logs -n ${NAMESPACE} deploy/radius-load -f"
 echo ""
-echo "TRex load pod (radload.py → APISIX LB → radius-proxy → Kafka):"
-echo "  ./minikube-helm-charts/run-trex-load.sh"
-echo "  PPS=100 DURATION=300 ./minikube-helm-charts/run-trex-load.sh"
+echo "Teardown: ./minikube-helm-charts/undeploy.sh"

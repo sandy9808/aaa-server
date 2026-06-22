@@ -2,7 +2,7 @@ apiVersion: v2
 name: radius-apisix
 description: APISIX UDP/1813 RADIUS LB, FreeRADIUS proxy stack, Kafka accounting via rlm_kafka
 type: application
-version: 0.5.0
+version: 0.7.0
 appVersion: "3.11"
 keywords:
   - apisix

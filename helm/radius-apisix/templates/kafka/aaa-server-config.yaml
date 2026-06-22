@@ -1,0 +1,246 @@
+{{- if and .Values.freeradius.stack.enabled .Values.kafka.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aaa-server-config
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app: aaa-server
+    app.kubernetes.io/component: aaa-server
+data:
+  clients.conf: |
+    client all {
+        {{- if .Values.freeradius.clients.ipv6addr }}
+        ipv6addr = {{ .Values.freeradius.clients.ipv6addr }}
+        {{- end }}
+        {{- if .Values.freeradius.clients.ipaddr }}
+        ipaddr   = {{ .Values.freeradius.clients.ipaddr }}
+        {{- end }}
+        secret   = testing123
+    }
+  radiusd.conf: |
+    prefix = {{ .Values.freeradius.installPrefix }}
+    exec_prefix = {{ .Values.freeradius.installPrefix }}
+    sysconfdir = /etc
+    localstatedir = /var
+    sbindir = ${exec_prefix}/sbin
+    logdir = /var/log/freeradius
+    raddbdir = {{ .Values.freeradius.configDir }}
+    radacctdir = ${logdir}/radacct
+    name = radiusd
+    confdir = ${raddbdir}
+    modconfdir = ${confdir}/mods-config
+    run_dir = ${localstatedir}/run/${name}
+    libdir = {{ .Values.freeradius.libDir }}
+    certdir = ${confdir}/certs
+    cadir   = ${confdir}/certs
+    max_requests = 16384
+
+    thread pool {
+        start_servers = 32
+        max_servers = 128
+        min_spare_servers = 16
+        max_spare_servers = 64
+        max_requests_per_server = 0
+    }
+
+    log {
+        destination = stdout
+        colourise = yes
+        auth = no
+        auth_badpass = no
+        auth_goodpass = no
+    }
+
+    security {
+        max_attributes = 200
+        reject_delay = 0
+        status_server = yes
+    }
+
+    max_request_time = 120
+
+    $INCLUDE ${confdir}/clients.conf
+
+    modules {
+        $INCLUDE ${confdir}/mods-enabled/
+    }
+
+    instantiate {
+    }
+
+    policy {
+        $INCLUDE ${confdir}/policy.d/
+    }
+
+{{- if and .Values.freeradius.egress.radiusDestinations (gt (len .Values.freeradius.egress.radiusDestinations) 0) }}
+    # 2.8 Distribution (RADIUS fanout MVP): replicate accounting packets to extra endpoints.
+    # We register the replicate module + home servers for correctness.
+    # The trigger sends fire-and-forget copies (local Accounting-Response to client is never blocked).
+    replicate {
+        # duplicate module for fanout copies
+    }
+{{- range $dest := .Values.freeradius.egress.radiusDestinations }}
+    home_server {{ $dest.name | replace "." "-" | lower | replace "_" "-" }} {
+        type = acct
+        ipaddr = {{ $dest.host | quote }}
+        port = {{ $dest.port | default 1813 }}
+        secret = {{ $dest.secret | quote }}
+    }
+{{- end }}
+
+    home_server_pool radius_fanout {
+        type = replicate
+{{- range $dest := .Values.freeradius.egress.radiusDestinations }}
+        home_server = {{ $dest.name | replace "." "-" | lower | replace "_" "-" }}
+{{- end }}
+    }
+
+    realm radius_fanout {
+        acct_pool = radius_fanout
+    }
+{{- end }}
+
+{{- if .Values.stunnel.enabled }}
+    # stunnel outgoing for secure RadSec forwarding (outgoing connections)
+    home_server stunnel-out {
+        type = acct
+        ipaddr = ::1
+        port = 18130
+        secret = testing123
+    }
+
+    home_server_pool stunnel_pool {
+        type = fail-over
+        home_server = stunnel-out
+    }
+
+    realm stunnel-out {
+        acct_pool = stunnel_pool
+    }
+{{- end }}
+
+    $INCLUDE ${confdir}/sites-enabled/
+  default: |
+    server default {
+        listen {
+            type     = acct
+            port     = 1813
+            {{- if .Values.freeradius.listen.ipv6addr }}
+            ipv6addr = {{ .Values.freeradius.listen.ipv6addr }}
+            {{- end }}
+            {{- if .Values.freeradius.listen.ipaddr }}
+            ipaddr   = {{ .Values.freeradius.listen.ipaddr }}
+            {{- end }}
+        }
+        listen {
+            type     = auth
+            port     = 1812
+            {{- if .Values.freeradius.listen.ipv6addr }}
+            ipv6addr = {{ .Values.freeradius.listen.ipv6addr }}
+            {{- end }}
+            {{- if .Values.freeradius.listen.ipaddr }}
+            ipaddr   = {{ .Values.freeradius.listen.ipaddr }}
+            {{- end }}
+        }
+
+        preacct {
+            preprocess
+            acct_unique
+            suffix
+            files
+        }
+
+        accounting {
+{{- if .Values.kafka.enterpriseMasking.enabled }}
+            # PII masking implemented at aaa-server configurations (2.x compliance).
+            # Masking happens in request attributes so that both detail logs and
+            # rlm_kafka JSON use redacted values (username, calling_station, IPs).
+            # APN (Called-Station-Id) is never masked.
+            update request {
+{{- if .Values.kafka.enterpriseMasking.userName.enabled }}
+                User-Name := "{{ .Values.kafka.enterpriseMasking.userName.replacement }}"
+{{- end }}
+{{- if .Values.kafka.enterpriseMasking.callingStationId.enabled }}
+                Calling-Station-Id := "{{ .Values.kafka.enterpriseMasking.callingStationId.replacement }}"
+{{- end }}
+{{- if .Values.kafka.enterpriseMasking.nasIpAddress.enabled }}
+                NAS-IP-Address := "{{ .Values.kafka.enterpriseMasking.nasIpAddress.replacement }}"
+                Packet-Src-IP-Address := "{{ .Values.kafka.enterpriseMasking.nasIpAddress.replacement }}"
+{{- end }}
+{{- if .Values.kafka.enterpriseMasking.nasIpv6Address.enabled }}
+                NAS-IPv6-Address := "{{ .Values.kafka.enterpriseMasking.nasIpv6Address.replacement }}"
+{{- end }}
+{{- if .Values.kafka.enterpriseMasking.framedIpAddress.enabled }}
+                Framed-IP-Address := "{{ .Values.kafka.enterpriseMasking.framedIpAddress.replacement }}"
+{{- end }}
+            }
+{{- end }}
+{{- if .Values.freeradius.accountingLog.enabled }}
+            detail
+{{- end }}
+{{- if .Values.freeradius.accounting.cdr.enabled }}
+            # 2.7 Generate raw CDR records (detail files). Full session CDRs planned Ph2.
+            cdr-detail
+{{- end }}
+            # 2.3 + 2.4: All Acct-Status-Type values (Start/Interim-Update/Stop) are accepted
+            # and published via rlm_kafka (see kafka messages.conf). Event records use Interim.
+            kafka
+{{- if and .Values.freeradius.egress.radiusDestinations (gt (len .Values.freeradius.egress.radiusDestinations) 0) }}
+            # 2.8 (MVP): Replicate accounting packets (Start/Interim/Stop) to additional RADIUS endpoints.
+            # Fire-and-forget using replicate module (local ACK to client is immediate).
+            update control {
+{{- range $dest := .Values.freeradius.egress.radiusDestinations }}
+                Replicate-To += "{{ $dest.host }}:{{ $dest.port | default 1813 }} {{ $dest.secret }}"
+{{- end }}
+            }
+            replicate
+            # Also attempt via realm/pool (some FreeRADIUS setups)
+            update control {
+                Proxy-To-Realm := "radius_fanout"
+            }
+{{- end }}
+{{- if .Values.stunnel.enabled }}
+            # Forward via socat+stunnel for outgoing secure connections (RadSec)
+            update control {
+                Proxy-To-Realm := "stunnel-out"
+            }
+{{- end }}
+            attr_filter.accounting_response
+        }
+
+        authorize {
+            preprocess
+            update control {
+                Auth-Type := Accept
+            }
+        }
+
+        authenticate {
+            Auth-Type Accept {
+                ok
+            }
+        }
+    }
+{{- if .Values.freeradius.accountingLog.enabled }}
+  detail: |
+    detail {
+        filename = {{ .Values.freeradius.accountingLog.destination | default "/dev/stdout" | quote }}
+        permissions = 0644
+        locking = no
+    }
+{{- end }}
+{{- if .Values.freeradius.accounting.cdr.enabled }}
+  cdr-detail: |
+    # 2.7 CDR support (MVP raw records; full session correlation + sFTP is Phase 2)
+    # This writes per-packet accounting details. Correlating Start+Interim(s)+Stop into
+    # single CDR rows happens in downstream consumers or a future cdr-generator sidecar.
+    cdr-detail {
+        filename = {{ (printf "%s-%%Y%%m%%d" (.Values.freeradius.accounting.cdr.localDir | default "/var/log/freeradius/cdr/detail")) | quote }}
+        permissions = 0644
+        locking = no
+        escape_filenames = yes
+    }
+{{- end }}
+{{- end }}

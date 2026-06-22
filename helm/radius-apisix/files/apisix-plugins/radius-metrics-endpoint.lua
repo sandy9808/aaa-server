@@ -40,7 +40,7 @@ radius_packets_per_second %.2f
 # HELP radius_packets_total Cumulative RADIUS packets counted
 # TYPE radius_packets_total counter
 radius_packets_total %d
-# HELP radius_desired_replicas Desired radius-proxy replicas from APISIX scaler
+# HELP radius_desired_replicas Desired aaa-server replicas from APISIX scaler
 # TYPE radius_desired_replicas gauge
 radius_desired_replicas %d
 ]], pps, total, desired)

@@ -1,6 +1,6 @@
 {{/*
   FreeRADIUS stack deployments moved to templates/kafka/:
-    - radius-proxy.yaml        (Kafka publisher ingress)
+    - aaa-server.yaml          (freeradius-kafka / rlm_kafka publisher)
     - enterprise-consumers.yaml (per-APN enterprise Kafka consumers)
   Requires kafka.enabled=true.
 */}}

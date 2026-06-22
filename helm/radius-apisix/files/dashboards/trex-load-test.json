@@ -13,7 +13,7 @@
       "fieldConfig": { "defaults": { "unit": "reqps", "min": 0,
         "thresholds": { "steps": [{"color": "red"}, {"color": "green", "value": 450}, {"color": "blue", "value": 500}]}}},
       "targets": [
-        { "expr": "sum(rate(freeradius_acct_requests_total{component=\"radius-proxy\"}[1m]))", "legendFormat": "proxy-acct-tps" },
+        { "expr": "sum(rate(freeradius_acct_requests_total{component=\"aaa-server\"}[1m]))", "legendFormat": "proxy-acct-tps" },
         { "expr": "radius_packets_per_second", "legendFormat": "apisix-ingress-pps" }
       ]
     },
@@ -22,7 +22,7 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "reqps" }},
       "targets": [
-        { "expr": "sum(rate(freeradius_acct_requests_total{component=\"radius-proxy\"}[1m])) by (called_station_id)", "legendFormat": "__auto" }
+        { "expr": "sum(rate(freeradius_acct_requests_total{component=\"aaa-server\"}[1m])) by (called_station_id)", "legendFormat": "__auto" }
       ]
     },
     { "id": 3, "title": "500 TPS Target Gauge", "type": "gauge",
@@ -31,7 +31,7 @@
       "fieldConfig": { "defaults": { "unit": "reqps", "min": 0, "max": 600,
         "thresholds": { "steps": [{"color": "red"}, {"color": "yellow", "value": 400}, {"color": "green", "value": 480}]}}},
       "targets": [
-        { "expr": "sum(rate(freeradius_acct_requests_total{component=\"radius-proxy\"}[1m]))", "legendFormat": "current-tps" }
+        { "expr": "sum(rate(freeradius_acct_requests_total{component=\"aaa-server\"}[1m]))", "legendFormat": "current-tps" }
       ]
     },
     { "id": 4, "title": "Proxy Drop / Overflow Rate", "type": "timeseries",
@@ -39,8 +39,8 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "cps" }},
       "targets": [
-        { "expr": "rate(freeradius_queue_overflow_total{component=\"radius-proxy\"}[1m])", "legendFormat": "overflow" },
-        { "expr": "rate(freeradius_proxy_dropped_requests_total{component=\"radius-proxy\"}[1m])", "legendFormat": "dropped" }
+        { "expr": "rate(freeradius_queue_overflow_total{component=\"aaa-server\"}[1m])", "legendFormat": "overflow" },
+        { "expr": "rate(freeradius_proxy_dropped_requests_total{component=\"aaa-server\"}[1m])", "legendFormat": "dropped" }
       ]
     }
   ]
