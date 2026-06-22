@@ -122,40 +122,21 @@ kafka:
       consumerGroup: jiociot2-apn-consumer
       replicas: 1
 
-grafana:
+# stunnel + socat for secure outgoing RADIUS (RadSec) connections
+# Used in aaa-server for forwarding to enterprise APNs, and in enterprise pods for their outgoing.
+stunnel:
   enabled: true
-  image:
-    repository: devopsartifact.jio.com/docker-virtual-all/grafana/grafana
-    tag: "10.0.3"
-    pullPolicy: IfNotPresent
-  adminPassword: admin
-  service:
-    type: ClusterIP
-  prometheusUrl: "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091"
-  tlsSkipVerify: true
-  bearerTokenAuth: true
-  dashboards:
-    enabled: true
-    # Empty = use top-level `namespace` above
-    namespace: ""
-    labelKey: grafana_dashboard
-    labelValue: "1"
+  socatImage: devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/aaa/alpine/socat:v2
+  stunnelImage: devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/aaa/dweomer/stunnel:v2
+  certs:
+    server:
+      secretName: stunnel-server-certs
+      ca: ca.crt
+      cert: server.crt
+      key: server.key
+    client:
+      secretName: stunnel-client-certs
+      ca: ca.crt
+      cert: client.crt
+      key: client.key
 
-podDisruptionBudget:
-  enabled: true
-  deployments:
-    - name: radius-proxy
-      appLabel: radius-proxy
-      minAvailable: 1
-    - name: apisix
-      appLabel: apisix-radius-lb
-      minAvailable: 1
-
-service:
-  apisixLb:
-    enabled: true
-    type: LoadBalancer
-    annotations: {}
-    ipFamilies:
-      - IPv6
-    externalTrafficPolicy: Local
