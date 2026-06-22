@@ -110,6 +110,7 @@ spec:
               set -eu
               CERT_DIR=/tmp/stunnel-certs
               mkdir -p "$CERT_DIR"
+              chmod 755 "$CERT_DIR" 2>/dev/null || true
               # Copy from mounted secret volume if present and non-empty (prod provided certs)
               for f in ca.crt client.crt client.key; do
                 if [ -s "/stunnel/client-certs/$f" ]; then
@@ -123,6 +124,8 @@ spec:
                 openssl req -newkey rsa:2048 -keyout "$CERT_DIR/client.key" -out "$CERT_DIR/client.csr" -nodes -subj "/CN=stunnel-client" 2>/dev/null || true
                 openssl x509 -req -in "$CERT_DIR/client.csr" -CA "$CERT_DIR/ca.crt" -CAkey "$CERT_DIR/ca.key" -CAcreateserial -out "$CERT_DIR/client.crt" -days 365 2>/dev/null || true
               fi
+              # Fix perms for keys (stunnel often requires 0600 for keys)
+              find "$CERT_DIR" -type f -name '*.key' -exec chmod 600 {} + 2>/dev/null || true
               # Build config (use generated/copied certs if they exist)
               cat > /etc/stunnel/stunnel.conf << 'EOC'
               foreground = yes
