@@ -135,11 +135,7 @@ data:
     instantiate {
     }
 
-    policy {
-        $INCLUDE ${confdir}/policy.d/
-    }
-
-    $INCLUDE ${confdir}/sites-enabled/
+    $INCLUDE ${confdir}/sites-enabled/default
   clients.conf: |
     client aaa-server {
         ipv6addr = ::/0
