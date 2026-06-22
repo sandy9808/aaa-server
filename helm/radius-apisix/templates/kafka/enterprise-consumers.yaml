@@ -124,7 +124,12 @@ data:
     $INCLUDE ${confdir}/clients.conf
 
     modules {
-        $INCLUDE ${confdir}/mods-enabled/
+        # Only load the modules actually used by this accounting-only receiver.
+        # Avoid loading EAP, MSCHAP, etc. which expect Auth-Type sections
+        # that are not defined in our minimal site (no authentication path).
+        $INCLUDE ${confdir}/mods-enabled/preprocess
+        $INCLUDE ${confdir}/mods-enabled/detail
+        $INCLUDE ${confdir}/mods-enabled/attr_filter
     }
 
     instantiate {
@@ -132,14 +137,6 @@ data:
 
     policy {
         $INCLUDE ${confdir}/policy.d/
-    }
-  eap: |
-    # EAP module is deliberately disabled for this accounting-only APN receiver pod.
-    # The full EAP module from the image expects 'Auth-Type EAP' sections
-    # (for 802.1X / WiFi auth) which are not present in our minimal accounting site.
-    # This stub prevents the "Failed to find 'Auth-Type EAP'" instantiation error.
-    eap {
-        # Intentionally empty / disabled
     }
   clients.conf: |
     client aaa-server {
@@ -354,9 +351,6 @@ spec:
             - name: enterprise-config
               mountPath: {{ $.Values.freeradius.configDir }}/sites-enabled/default
               subPath: default
-            - name: enterprise-config
-              mountPath: {{ $.Values.freeradius.configDir }}/mods-enabled/eap
-              subPath: eap
 {{- end }}
       volumes:
         - name: consumer-script
