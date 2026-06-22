@@ -107,7 +107,24 @@ spec:
             - sh
             - -c
             - |
-              cat > /etc/stunnel/stunnel.conf << 'EOF'
+              set -eu
+              CERT_DIR=/etc/stunnel/certs
+              mkdir -p "$CERT_DIR"
+              # Copy from mounted secret volume if present and non-empty (prod provided certs)
+              for f in ca.crt client.crt client.key; do
+                if [ -s "/stunnel/client-certs/$f" ]; then
+                  cp "/stunnel/client-certs/$f" "$CERT_DIR/$f" || true
+                fi
+              done
+              # If still missing, auto-generate self-signed (demo / fallback, no kubectl needed)
+              if [ ! -s "$CERT_DIR/ca.crt" ] || [ ! -s "$CERT_DIR/client.crt" ]; then
+                echo "[stunnel] No valid client certs mounted - generating self-signed demo certs..."
+                openssl req -x509 -newkey rsa:2048 -keyout "$CERT_DIR/ca.key" -out "$CERT_DIR/ca.crt" -days 365 -nodes -subj "/CN=DemoStunnelCA" 2>/dev/null || echo "[stunnel] openssl not available or failed, will try without explicit cert"
+                openssl req -newkey rsa:2048 -keyout "$CERT_DIR/client.key" -out "$CERT_DIR/client.csr" -nodes -subj "/CN=stunnel-client" 2>/dev/null || true
+                openssl x509 -req -in "$CERT_DIR/client.csr" -CA "$CERT_DIR/ca.crt" -CAkey "$CERT_DIR/ca.key" -CAcreateserial -out "$CERT_DIR/client.crt" -days 365 2>/dev/null || true
+              fi
+              # Build config (use generated/copied certs if they exist)
+              cat > /etc/stunnel/stunnel.conf << 'EOC'
               foreground = yes
               output = /dev/stdout
 
@@ -115,12 +132,15 @@ spec:
               client = yes
               accept = 127.0.0.1:18131
               connect = ola-electric-data.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:1813
-              cert = /stunnel/client-certs/client.crt
-              key = /stunnel/client-certs/client.key
-              CAfile = /stunnel/client-certs/ca.crt
               verifyChain = yes
-              EOF
-              stunnel /etc/stunnel/stunnel.conf
+              EOC
+              if [ -s "$CERT_DIR/client.crt" ]; then
+                echo "              cert = $CERT_DIR/client.crt" >> /etc/stunnel/stunnel.conf
+                echo "              key = $CERT_DIR/client.key" >> /etc/stunnel/stunnel.conf
+                echo "              CAfile = $CERT_DIR/ca.crt" >> /etc/stunnel/stunnel.conf
+              fi
+              cat /etc/stunnel/stunnel.conf
+              stunnel /etc/stunnel/stunnel.conf || { echo "[stunnel] failed, check certs"; sleep 30; }
           volumeMounts:
             - name: stunnel-client-certs
               mountPath: /stunnel/client-certs
