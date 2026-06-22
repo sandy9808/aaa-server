@@ -138,6 +138,8 @@ data:
     policy {
         $INCLUDE ${confdir}/policy.d/
     }
+
+    $INCLUDE ${confdir}/sites-enabled/
   clients.conf: |
     client aaa-server {
         ipv6addr = ::/0
