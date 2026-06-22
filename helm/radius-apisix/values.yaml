@@ -173,6 +173,9 @@ kafka:
       service: radius-et1
       consumerGroup: ola-electric-apn-consumer
       replicas: 1
+      # outgoing: target for [radius-out] stunnel client (secure outgoing from this APN pod)
+      #   host: "10.30.0.50"
+      #   port: 1813
       # sinks:
       #   - type: log
       #   - type: http   # Phase 2: HTTPS/REST API egress

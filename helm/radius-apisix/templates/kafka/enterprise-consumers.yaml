@@ -218,8 +218,12 @@ spec:
               [radius-out]
               client = yes
               accept = 127.0.0.1:18134
-              # configure per APN outgoing target (replace example-backend with actual target)
-              connect = example-backend:1813
+{{- if .outgoing }}
+              connect = {{ .outgoing.host }}:{{ .outgoing.port | default 1813 }}
+{{- else }}
+              # configure per APN outgoing target in values (enterprises[].outgoing)
+              connect = 127.0.0.1:1813
+{{- end }}
               verifyChain = yes
               EOC2
               if [ -s "$CERT_DIR/client.crt" ]; then
