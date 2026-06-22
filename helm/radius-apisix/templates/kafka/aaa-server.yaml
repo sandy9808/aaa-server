@@ -109,6 +109,7 @@ spec:
             - |
               set -eu
               CERT_DIR=/tmp/stunnel-certs
+              STUNNEL_CONF=/tmp/stunnel.conf
               mkdir -p "$CERT_DIR"
               chmod 755 "$CERT_DIR" 2>/dev/null || true
               # Copy from mounted secret volume if present and non-empty (prod provided certs)
@@ -126,8 +127,8 @@ spec:
               fi
               # Fix perms for keys (stunnel often requires 0600 for keys)
               find "$CERT_DIR" -type f -name '*.key' -exec chmod 600 {} + 2>/dev/null || true
-              # Build config (use generated/copied certs if they exist)
-              cat > /etc/stunnel/stunnel.conf << 'EOC'
+              # Build config to writable location (container may run non-root and /etc/stunnel is not writable)
+              cat > "$STUNNEL_CONF" << 'EOC'
               foreground = yes
               output = /dev/stdout
 
@@ -138,12 +139,12 @@ spec:
               verifyChain = yes
               EOC
               if [ -s "$CERT_DIR/client.crt" ]; then
-                echo "              cert = $CERT_DIR/client.crt" >> /etc/stunnel/stunnel.conf
-                echo "              key = $CERT_DIR/client.key" >> /etc/stunnel/stunnel.conf
-                echo "              CAfile = $CERT_DIR/ca.crt" >> /etc/stunnel/stunnel.conf
+                echo "              cert = $CERT_DIR/client.crt" >> "$STUNNEL_CONF"
+                echo "              key = $CERT_DIR/client.key" >> "$STUNNEL_CONF"
+                echo "              CAfile = $CERT_DIR/ca.crt" >> "$STUNNEL_CONF"
               fi
-              cat /etc/stunnel/stunnel.conf
-              stunnel /etc/stunnel/stunnel.conf || { echo "[stunnel] failed, check certs"; sleep 30; }
+              cat "$STUNNEL_CONF"
+              stunnel "$STUNNEL_CONF" || { echo "[stunnel] failed, check certs"; sleep 30; }
           volumeMounts:
             - name: stunnel-client-certs
               mountPath: /stunnel/client-certs
