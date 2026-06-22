@@ -169,7 +169,31 @@ spec:
             - sh
             - -c
             - |
-              cat > /etc/stunnel/stunnel.conf << 'EOF'
+              set -eu
+              CERT_DIR=/etc/stunnel/certs
+              mkdir -p "$CERT_DIR"
+              # Copy any provided certs from the two mounted secrets (server + client)
+              for srcdir in /stunnel/server-certs /stunnel/client-certs; do
+                for f in ca.crt server.crt server.key client.crt client.key; do
+                  if [ -s "$srcdir/$f" ]; then
+                    cp "$srcdir/$f" "$CERT_DIR/$f" 2>/dev/null || true
+                  fi
+                done
+              done
+              # Fallback: generate missing certs (demo self-signed, works without external secrets)
+              if [ ! -s "$CERT_DIR/ca.crt" ] || [ ! -s "$CERT_DIR/server.crt" ]; then
+                echo "[stunnel] Generating self-signed server certs for demo..."
+                openssl req -x509 -newkey rsa:2048 -keyout "$CERT_DIR/ca.key" -out "$CERT_DIR/ca.crt" -days 365 -nodes -subj "/CN=DemoStunnelCA" 2>/dev/null || true
+                openssl req -newkey rsa:2048 -keyout "$CERT_DIR/server.key" -out "$CERT_DIR/server.csr" -nodes -subj "/CN=stunnel-server" 2>/dev/null || true
+                openssl x509 -req -in "$CERT_DIR/server.csr" -CA "$CERT_DIR/ca.crt" -CAkey "$CERT_DIR/ca.key" -CAcreateserial -out "$CERT_DIR/server.crt" -days 365 2>/dev/null || true
+              fi
+              if [ ! -s "$CERT_DIR/client.crt" ]; then
+                echo "[stunnel] Generating self-signed client certs for demo..."
+                openssl req -newkey rsa:2048 -keyout "$CERT_DIR/client.key" -out "$CERT_DIR/client.csr" -nodes -subj "/CN=stunnel-client" 2>/dev/null || true
+                openssl x509 -req -in "$CERT_DIR/client.csr" -CA "$CERT_DIR/ca.crt" -CAkey "$CERT_DIR/ca.key" -CAcreateserial -out "$CERT_DIR/client.crt" -days 365 2>/dev/null || true
+              fi
+              # Write config, only include cert lines for files that exist
+              cat > /etc/stunnel/stunnel.conf << 'EOC'
               foreground = yes
               output = /dev/stdout
 
@@ -177,22 +201,29 @@ spec:
               client = no
               accept = [::]:1813
               connect = 127.0.0.1:18132
-              cert = /stunnel/server-certs/server.crt
-              key = /stunnel/server-certs/server.key
-              CAfile = /stunnel/server-certs/ca.crt
               verifyChain = yes
               requireCert = yes
+              EOC
+              if [ -s "$CERT_DIR/server.crt" ]; then
+                echo "              cert = $CERT_DIR/server.crt" >> /etc/stunnel/stunnel.conf
+                echo "              key = $CERT_DIR/server.key" >> /etc/stunnel/stunnel.conf
+                echo "              CAfile = $CERT_DIR/ca.crt" >> /etc/stunnel/stunnel.conf
+              fi
+              cat >> /etc/stunnel/stunnel.conf << 'EOC2'
 
               [radius-out]
               client = yes
               accept = 127.0.0.1:18134
               connect = example-backend:1813   # configure per APN outgoing target
-              cert = /stunnel/client-certs/client.crt
-              key = /stunnel/client-certs/client.key
-              CAfile = /stunnel/client-certs/ca.crt
               verifyChain = yes
-              EOF
-              stunnel /etc/stunnel/stunnel.conf
+              EOC2
+              if [ -s "$CERT_DIR/client.crt" ]; then
+                echo "              cert = $CERT_DIR/client.crt" >> /etc/stunnel/stunnel.conf
+                echo "              key = $CERT_DIR/client.key" >> /etc/stunnel/stunnel.conf
+                echo "              CAfile = $CERT_DIR/ca.crt" >> /etc/stunnel/stunnel.conf
+              fi
+              cat /etc/stunnel/stunnel.conf
+              stunnel /etc/stunnel/stunnel.conf || { echo "[stunnel] start failed (check logs/certs)"; sleep 60; }
           ports:
             - containerPort: 1813
               protocol: TCP
