@@ -79,6 +79,60 @@ metadata:
   labels:
     app: {{ .deployment }}
 data:
+  radiusd.conf: |
+    prefix = {{ $.Values.freeradius.installPrefix }}
+    exec_prefix = {{ $.Values.freeradius.installPrefix }}
+    sysconfdir = /etc
+    localstatedir = /var
+    sbindir = ${exec_prefix}/sbin
+    logdir = /var/log/freeradius
+    raddbdir = {{ $.Values.freeradius.configDir }}
+    radacctdir = ${logdir}/radacct
+    name = radiusd
+    confdir = ${raddbdir}
+    modconfdir = ${confdir}/mods-config
+    run_dir = ${localstatedir}/run/${name}
+    libdir = {{ $.Values.freeradius.libDir }}
+    certdir = ${confdir}/certs
+    cadir   = ${confdir}/certs
+    max_requests = 16384
+
+    thread pool {
+        start_servers = 8
+        max_servers = 32
+        min_spare_servers = 4
+        max_spare_servers = 16
+        max_requests_per_server = 0
+    }
+
+    log {
+        destination = stdout
+        colourise = yes
+        auth = no
+        auth_badpass = no
+        auth_goodpass = no
+    }
+
+    security {
+        max_attributes = 200
+        reject_delay = 0
+        status_server = yes
+    }
+
+    max_request_time = 120
+
+    $INCLUDE ${confdir}/clients.conf
+
+    modules {
+        $INCLUDE ${confdir}/mods-enabled/
+    }
+
+    instantiate {
+    }
+
+    policy {
+        $INCLUDE ${confdir}/policy.d/
+    }
   clients.conf: |
     client aaa-server {
         ipv6addr = ::/0
@@ -141,6 +195,8 @@ spec:
     spec:
 {{- include "radius-apisix.imagePullSecrets" $ | nindent 6 }}
       serviceAccountName: {{ $.Values.serviceAccount.name }}
+      securityContext:
+        fsGroup: 101
       containers:
         - name: kafka-consumer
           {{- $img := $.Values.kafka.image }}
@@ -281,6 +337,9 @@ spec:
               cpu: 500m
               memory: 256Mi
           volumeMounts:
+            - name: enterprise-config
+              mountPath: {{ $.Values.freeradius.configDir }}/radiusd.conf
+              subPath: radiusd.conf
             - name: enterprise-config
               mountPath: {{ $.Values.freeradius.configDir }}/clients.conf
               subPath: clients.conf
