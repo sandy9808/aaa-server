@@ -178,32 +178,31 @@ spec:
       targetPort: 1813
       protocol: TCP
 ---
+# Separate Kafka consumer deployment (for Kafka path + sinks)
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .deployment }}
+  name: {{ .deployment }}-consumer
   namespace: {{ include "radius-apisix.namespace" $ }}
   labels:
-    app: {{ .deployment }}
+    app: {{ .deployment }}-consumer
     apn: {{ (.apn | default "unknown" | replace "." "-" | lower) }}
     app.kubernetes.io/component: kafka-consumer
 spec:
   replicas: {{ .replicas | default 1 }}
   selector:
     matchLabels:
-      app: {{ .deployment }}
+      app: {{ .deployment }}-consumer
   template:
     metadata:
       labels:
-        app: {{ .deployment }}
+        app: {{ .deployment }}-consumer
         apn: {{ (.apn | default "unknown" | replace "." "-" | lower) }}
       annotations:
         checksum/consumer-script: "sinks-and-features-v1"
     spec:
 {{- include "radius-apisix.imagePullSecrets" $ | nindent 6 }}
       serviceAccountName: {{ $.Values.serviceAccount.name }}
-      securityContext:
-        fsGroup: 101
       containers:
         - name: kafka-consumer
           {{- $img := $.Values.kafka.image }}
@@ -223,6 +222,37 @@ spec:
           volumeMounts:
             - name: consumer-script
               mountPath: /scripts
+      volumes:
+        - name: consumer-script
+          configMap:
+            name: {{ .deployment }}-consumer
+            defaultMode: 0755
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .deployment }}
+  namespace: {{ include "radius-apisix.namespace" $ }}
+  labels:
+    app: {{ .deployment }}
+    apn: {{ (.apn | default "unknown" | replace "." "-" | lower) }}
+    app.kubernetes.io/component: radius-mtls-receiver
+spec:
+  replicas: {{ .replicas | default 1 }}
+  selector:
+    matchLabels:
+      app: {{ .deployment }}
+  template:
+    metadata:
+      labels:
+        app: {{ .deployment }}
+        apn: {{ (.apn | default "unknown" | replace "." "-" | lower) }}
+    spec:
+{{- include "radius-apisix.imagePullSecrets" $ | nindent 6 }}
+      serviceAccountName: {{ $.Values.serviceAccount.name }}
+      securityContext:
+        fsGroup: 101
+      containers:
 {{- if $.Values.stunnel.enabled }}
         # stunnel server to accept incoming TLS (RadSec) from aaa-server
         - name: stunnel
@@ -355,10 +385,6 @@ spec:
               subPath: default
 {{- end }}
       volumes:
-        - name: consumer-script
-          configMap:
-            name: {{ .deployment }}-consumer
-            defaultMode: 0755
 {{- if $.Values.stunnel.enabled }}
         - name: enterprise-config
           configMap:
