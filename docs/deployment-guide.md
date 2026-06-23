@@ -1,12 +1,13 @@
 # RADIUS AAA Server — Deployment Guide
 
-Helm chart `helm/radius-apisix` deploys the full RADIUS accounting stack: APISIX UDP load balancer, `aaa-server` (FreeRADIUS + Kafka publisher), `kafka-broker`, and per-APN enterprise consumers.
+Helm chart `helm/radius-apisix` deploys the full RADIUS accounting stack: APISIX UDP load balancer, `aaa-server` (FreeRADIUS + Kafka publisher + mTLS fanout), `kafka-broker`, separate per-APN mTLS receivers (stunnel + socat + freeradius), separate Kafka consumers, and `cdr-processor` (with dedicated PVC).
 
 ```
 radclient (radius-load) → apisix-radius-lb:1813
-  → aaa-server (rlm_kafka publisher)
-  → kafka-broker (topic: radius-accounting-events)
-  → ola-electric-data / ather-motors-data / jiociot2-data
+  → aaa-server (rlm_kafka + stunnel client mTLS)
+  → (parallel paths)
+      - kafka-broker → ola-electric-data-consumer (sinks)
+      - mTLS (stunnel) → ola-electric-data (stunnel server + socat + freeradius)
 ```
 
 ---
@@ -43,11 +44,45 @@ Minikube umbrella chart passes namespace into the subchart:
 
 `values.yaml` defaults `namespace: freeradius` — that is an intentional default, not a hardcoded manifest. Override it for any other namespace.
 
+### OpenShift / OCS Storage (CDR PVC)
+For `cdr.storage` (dedicated PVC "cdr-pvc"):
+```yaml
+cdr:
+  storage:
+    enabled: true
+    size: "5Gi"
+    storageClassName: ocs-storagecluster-ceph-rbd  # your OCS StorageClass
+```
+If omitted, uses cluster default StorageClass. PVC is created automatically when `cdr.storage.enabled=true`.
+
 ### Intentional fixed DNS (not deployment namespace)
 
 - `grafana.prometheusUrl` → OpenShift cluster monitoring (`openshift-monitoring.svc.cluster.local`) — environment-specific, not the RADIUS namespace.
 
 ---
+
+## Using the Helm Chart Properly
+
+### Install / Upgrade
+```bash
+helm upgrade --install aaa-proxy ./helm/radius-apisix \
+  -n freeradius --create-namespace \
+  --set namespace=freeradius \
+  --set stunnel.enabled=true \
+  --set cdr.enabled=true \
+  --set cdr.storage.enabled=true \
+  --set cdr.storage.size=5Gi \
+  --set cdr.storage.storageClassName=ocs-storagecluster-ceph-rbd \
+  -f my-values.yaml
+```
+
+Key values for current flow (separate mTLS + Kafka paths):
+- `stunnel.enabled=true` → enables mTLS receiver pods.
+- `cdr.storage.storageClassName=ocs-storagecluster-ceph-rbd` → dedicated PVC.
+- `kafka.enterprises[]` → defines both consumer and mTLS receiver per APN.
+- Separate pods: `<apn>-data` (mTLS: stunnel+socat+freeradius) and `<apn>-data-consumer` (Kafka).
+
+See root README.md for quick start.
 
 ## Minikube deployment
 
@@ -413,7 +448,7 @@ Use the short service name `aaa-server` — it resolves within the namespace. Fo
 
 Masking of PII (User-Name, Calling-Station-Id, NAS/Framed IPs) is implemented at **aaa-server** FreeRADIUS `update request` (before kafka + detail modules). Masked values are used in aaa-server logs, published to Kafka, and seen by all enterprise consumers + sinks. APN is never masked. This satisfies "masking at the aaa server configurations".
 
-Configure via `kafka.enterpriseMasking` (enabled by default). Full details: [masking-account-info.md](masking-account-info.md).
+Configure via `kafka.enterpriseMasking` (enabled by default). Full details: [docs/masking-account-info.md](masking-account-info.md).
 
 ```bash
 # Example: disable masking entirely (cleartext everywhere)
@@ -424,7 +459,7 @@ helm upgrade radius helm/radius-apisix -n "${NS}" \
 
 ## Current Data Flow (UDP → TCP conversion via socat + mTLS RadSec via stunnel)
 
-(See minikube-helm-charts/README.md for full diagram.)
+(See docs/minikube-helm-charts.md for full diagram.)
 
 High-level:
 

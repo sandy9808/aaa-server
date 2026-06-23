@@ -34,13 +34,75 @@ Stunnel configs use global `foreground = yes` / output (from main branch referen
 
 Kafka path is parallel for event distribution / CDR.
 
-See architecture.md, deployment-guide.md and minikube-helm-charts/README.md for more.
+See [docs/architecture.md](docs/architecture.md), [docs/deployment-guide.md](docs/deployment-guide.md) and [docs/minikube-helm-charts.md](docs/minikube-helm-charts.md) for more.
 
 ## Usage
 
-helm install -f my-values.yaml --set namespace=... 
+### Prerequisites
+- Kubernetes cluster (OpenShift recommended for OCS storage)
+- Helm 3+
+- Images built/pulled (see below)
 
-See deployment-guide.md for details.
+### Quick Helm Install
+```bash
+# Basic (uses defaults, emptyDir for CDR)
+helm upgrade --install aaa-proxy ./helm/radius-apisix \
+  --namespace freeradius --create-namespace \
+  --set namespace=freeradius \
+  --set stunnel.enabled=true \
+  --set cdr.enabled=true \
+  --set cdr.storage.enabled=true \
+  --set cdr.storage.size=5Gi \
+  --set cdr.storage.storageClassName=ocs-storagecluster-ceph-rbd
+
+# With custom values
+helm upgrade --install aaa-proxy ./helm/radius-apisix -f my-values.yaml \
+  --namespace freeradius --create-namespace
+```
+
+### Custom Values Example (key parts for OpenShift + mTLS + CDR)
+```yaml
+namespace: freeradius
+
+apisix:
+  enabled: true
+
+stunnel:
+  enabled: true
+  # ... images and certs ...
+
+cdr:
+  enabled: true
+  storage:
+    enabled: true
+    size: "5Gi"
+    storageClassName: ocs-storagecluster-ceph-rbd  # OpenShift OCS
+  sftp:
+    enabled: false
+
+kafka:
+  enabled: true
+  enterprises:
+    - name: ola-electric
+      apn: OLA.Electric
+      deployment: ola-electric-data
+      # ...
+```
+
+### Separate Paths (after separation)
+- mTLS direct path: `ola-electric-data` (stunnel + socat + freeradius) — receives RADIUS packets via mTLS from central aaa-server.
+- Kafka path: `ola-electric-data-consumer` — consumes Kafka events for sinks.
+
+See [docs/deployment-guide.md](docs/deployment-guide.md) for full guide, prerequisites, verification, and OpenShift specifics.
+
+### Build & Push Images (if needed)
+See scripts/ and minikube-helm-charts/.
+
+### Verify
+```bash
+kubectl get pods -n freeradius -l app=aaa-server
+kubectl logs -n freeradius deploy/apisix-radius-lb -c apisix | head -20
+```
 
 ## Branch
 

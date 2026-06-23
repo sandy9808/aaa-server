@@ -51,13 +51,11 @@ data:
       stream:
         proxy_responses: 1
         proxy_timeout: 5s
-        {{- if .Values.apisix.accessLog.enabled }}
         enable_access_log: true
         access_log: {{ .Values.apisix.accessLog.path | default "/dev/stdout" }}
         access_log_format: |
           [$time_local] | Client IP: $remote_addr | Upstream IP: $upstream_addr | Protocol: $protocol | Status Code: $status | Session Time: $session_time sec
         access_log_format_escape: default
-        {{- end }}
         lua_shared_dict:
           etcd-cluster-health-check-stream: 10m
           lrucache-lock-stream: 10m

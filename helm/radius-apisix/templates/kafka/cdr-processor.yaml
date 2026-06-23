@@ -66,7 +66,7 @@ spec:
             - name: scripts
               mountPath: /scripts
 {{- if ((.Values.cdr).storage).enabled }}
-            - name: cdr-storage
+            - name: cdr-pvc
               mountPath: {{ ((.Values.cdr).storage).localDir | default "/cdrs" }}
 {{- end }}
 {{- if ((.Values.cdr).sftp).keySecret }}
@@ -80,13 +80,9 @@ spec:
             name: cdr-processor
             defaultMode: 0755
 {{- if ((.Values.cdr).storage).enabled }}
-        - name: cdr-storage
-          {{- if ((.Values.cdr).storage).storageClassName }}
+        - name: cdr-pvc
           persistentVolumeClaim:
-            claimName: cdr-storage
-          {{- else }}
-          emptyDir: {}
-          {{- end }}
+            claimName: cdr-pvc
 {{- end }}
 {{- if ((.Values.cdr).sftp).keySecret }}
         - name: sftp-key
@@ -94,16 +90,18 @@ spec:
             secretName: {{ ((.Values.cdr).sftp).keySecret }}
             defaultMode: 0400
 {{- end }}
-{{- if and (((.Values.cdr).storage).enabled) (((.Values.cdr).storage).storageClassName) }}
+{{- if ((.Values.cdr).storage).enabled }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: cdr-storage
+  name: cdr-pvc
   namespace: {{ include "radius-apisix.namespace" . }}
 spec:
   accessModes: ["ReadWriteOnce"]
+{{- if ((.Values.cdr).storage).storageClassName }}
   storageClassName: {{ ((.Values.cdr).storage).storageClassName | quote }}
+{{- end }}
   resources:
     requests:
       storage: {{ ((.Values.cdr).storage).size | default "2Gi" }}
