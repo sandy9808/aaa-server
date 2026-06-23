@@ -102,25 +102,6 @@ data:
     }
 {{- end }}
 
-{{- if .Values.stunnel.enabled }}
-    # stunnel outgoing for secure RadSec forwarding (outgoing connections)
-    home_server stunnel-out {
-        type = acct
-        ipaddr = ::1
-        port = 18130
-        secret = testing123
-    }
-
-    home_server_pool stunnel_pool {
-        type = fail-over
-        home_server = stunnel-out
-    }
-
-    realm stunnel-out {
-        acct_pool = stunnel_pool
-    }
-{{- end }}
-
     $INCLUDE ${confdir}/sites-enabled/
   default: |
     server default {
@@ -199,12 +180,6 @@ data:
             # Also attempt via realm/pool (some FreeRADIUS setups)
             update control {
                 Proxy-To-Realm := "radius_fanout"
-            }
-{{- end }}
-{{- if .Values.stunnel.enabled }}
-            # Forward via socat+stunnel for outgoing secure connections (RadSec)
-            update control {
-                Proxy-To-Realm := "stunnel-out"
             }
 {{- end }}
             attr_filter.accounting_response

@@ -7,7 +7,7 @@ metadata:
   name: {{ .deployment }}-consumer
   namespace: {{ include "radius-apisix.namespace" $ }}
   labels:
-    app: {{ .deployment }}
+    app: {{ .deployment }}-consumer
     apn: {{ (.apn | default "unknown" | replace "." "-" | lower) }}
     app.kubernetes.io/component: kafka-consumer
 data:
@@ -30,21 +30,16 @@ data:
             *) return 0 ;;
         esac
 
-        # 2.8 fanout to all configured sinks for this enterprise (log is default)
 {{- $sinks := .sinks | default (list (dict "type" "log")) }}
 {{- range $sink := $sinks }}
-        # --- sink: {{ $sink.type }} ---
 {{- if eq $sink.type "log" }}
-        # Output (data is masked at aaa-server level)
         format_accounting_detail "${line}" || echo "[$(date -Iseconds)] ${line}"
 {{- else if or (eq $sink.type "http") (eq $sink.type "https") }}
-        # HTTPS / REST API egress (2.8)
         json_part=$(echo "$line" | sed 's/^CreateTime:[0-9]*[[:space:]]*//')
         curl -sS -X POST -H "Content-Type: application/json" \
           {{- range $k, $v := $sink.headers | default dict }} -H "{{ $k }}: {{ $v }}" {{- end }} \
           --max-time 8 -d "$json_part" "{{ $sink.url }}" || echo "[http-sink] failed to {{ $sink.url }}" >&2
 {{- else if eq $sink.type "radius" }}
-        # RADIUS protocol egress (2.8)
         if command -v radclient >/dev/null 2>&1; then
             j=$(echo "$line" | sed 's/^CreateTime:[0-9]*[[:space:]]*//')
             u=$(echo "$j" | sed -n 's/.*"username":"\([^"]*\)".*/\1/p')
@@ -56,7 +51,7 @@ data:
               "$u" "$acct_type" "$sid" "$csi" "${APN}" | \
             radclient -r 1 -t 4 "{{ $sink.host }}:{{ $sink.port | default 1813 }}" acct "{{ $sink.secret }}" >/dev/null 2>&1 || true
         else
-            echo "[radius-sink] radclient not found in image (use freeradius-kafka image for this sink)" >&2
+            echo "[radius-sink] radclient not found in image" >&2
         fi
 {{- end }}
 {{- end }}
@@ -71,110 +66,6 @@ data:
         consume_one "$line"
       done
 ---
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: {{ .deployment }}-freeradius
-  namespace: {{ include "radius-apisix.namespace" $ }}
-  labels:
-    app: {{ .deployment }}
-data:
-  radiusd.conf: |
-    prefix = {{ $.Values.freeradius.installPrefix }}
-    exec_prefix = {{ $.Values.freeradius.installPrefix }}
-    sysconfdir = /etc
-    localstatedir = /var
-    sbindir = ${exec_prefix}/sbin
-    logdir = /var/log/freeradius
-    raddbdir = {{ $.Values.freeradius.configDir }}
-    radacctdir = ${logdir}/radacct
-    name = radiusd
-    confdir = ${raddbdir}
-    modconfdir = ${confdir}/mods-config
-    run_dir = ${localstatedir}/run/${name}
-    libdir = {{ $.Values.freeradius.libDir }}
-    certdir = ${confdir}/certs
-    cadir   = ${confdir}/certs
-    max_requests = 16384
-
-    thread pool {
-        start_servers = 8
-        max_servers = 32
-        min_spare_servers = 4
-        max_spare_servers = 16
-        max_requests_per_server = 0
-    }
-
-    log {
-        destination = stdout
-        colourise = yes
-        auth = no
-        auth_badpass = no
-        auth_goodpass = no
-    }
-
-    security {
-        max_attributes = 200
-        reject_delay = 0
-        status_server = yes
-    }
-
-    max_request_time = 120
-
-    $INCLUDE ${confdir}/clients.conf
-
-    modules {
-        # Only load the modules actually used by this accounting-only receiver.
-        # Avoid loading EAP, MSCHAP, etc. which expect Auth-Type sections
-        # that are not defined in our minimal site (no authentication path).
-        $INCLUDE ${confdir}/mods-enabled/preprocess
-        $INCLUDE ${confdir}/mods-enabled/detail
-        $INCLUDE ${confdir}/mods-enabled/attr_filter
-    }
-
-    instantiate {
-    }
-
-    $INCLUDE ${confdir}/sites-enabled/default
-  clients.conf: |
-    client aaa-server {
-        ipv6addr = ::/0
-        secret = testing123
-    }
-  default: |
-    server default {
-        listen {
-            type = acct
-            port = 1813
-            ipaddr = *
-            ipv6addr = ::
-        }
-        accounting {
-            detail
-            attr_filter.accounting_response
-        }
-        preacct {
-            preprocess
-        }
-    }
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: {{ .deployment }}
-  namespace: {{ include "radius-apisix.namespace" $ }}
-  labels:
-    app: {{ .deployment }}
-spec:
-  selector:
-    app: {{ .deployment }}
-  ports:
-    - name: radsec
-      port: 1813
-      targetPort: 1813
-      protocol: TCP
----
-# Separate Kafka consumer deployment (for Kafka path + sinks)
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -194,8 +85,6 @@ spec:
       labels:
         app: {{ .deployment }}-consumer
         apn: {{ (.apn | default "unknown" | replace "." "-" | lower) }}
-      annotations:
-        checksum/consumer-script: "sinks-and-features-v1"
     spec:
 {{- include "radius-apisix.imagePullSecrets" $ | nindent 6 }}
       serviceAccountName: {{ $.Values.serviceAccount.name }}
@@ -223,177 +112,5 @@ spec:
           configMap:
             name: {{ .deployment }}-consumer
             defaultMode: 0755
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: {{ .deployment }}
-  namespace: {{ include "radius-apisix.namespace" $ }}
-  labels:
-    app: {{ .deployment }}
-    apn: {{ (.apn | default "unknown" | replace "." "-" | lower) }}
-    app.kubernetes.io/component: radius-mtls-receiver
-spec:
-  replicas: {{ .replicas | default 1 }}
-  selector:
-    matchLabels:
-      app: {{ .deployment }}
-  template:
-    metadata:
-      labels:
-        app: {{ .deployment }}
-        apn: {{ (.apn | default "unknown" | replace "." "-" | lower) }}
-    spec:
-{{- include "radius-apisix.imagePullSecrets" $ | nindent 6 }}
-      serviceAccountName: {{ $.Values.serviceAccount.name }}
-      securityContext:
-        fsGroup: 101
-      containers:
-{{- if $.Values.stunnel.enabled }}
-        # stunnel server to accept incoming TLS (RadSec) from aaa-server
-        - name: stunnel
-          image: {{ $.Values.stunnel.stunnelImage }}
-          imagePullPolicy: IfNotPresent
-          command:
-            - sh
-            - -c
-            - |
-              set -eu
-              CERT_DIR=/tmp/stunnel-certs
-              STUNNEL_CONF=/tmp/stunnel.conf
-              mkdir -p "$CERT_DIR"
-              chmod 755 "$CERT_DIR" 2>/dev/null || true
-              # Copy any provided certs from the two mounted secrets (server + client)
-              for srcdir in /stunnel/server-certs /stunnel/client-certs; do
-                for f in ca.crt server.crt server.key client.crt client.key; do
-                  if [ -s "$srcdir/$f" ]; then
-                    cp "$srcdir/$f" "$CERT_DIR/$f" 2>/dev/null || true
-                  fi
-                done
-              done
-              # Fallback: generate missing certs (demo self-signed, works without external secrets)
-              if [ ! -s "$CERT_DIR/ca.crt" ] || [ ! -s "$CERT_DIR/server.crt" ]; then
-                echo "[stunnel] Generating self-signed server certs for demo..."
-                openssl req -x509 -newkey rsa:2048 -keyout "$CERT_DIR/ca.key" -out "$CERT_DIR/ca.crt" -days 365 -nodes -subj "/CN=DemoStunnelCA" 2>/dev/null || true
-                openssl req -newkey rsa:2048 -keyout "$CERT_DIR/server.key" -out "$CERT_DIR/server.csr" -nodes -subj "/CN=stunnel-server" 2>/dev/null || true
-                openssl x509 -req -in "$CERT_DIR/server.csr" -CA "$CERT_DIR/ca.crt" -CAkey "$CERT_DIR/ca.key" -CAcreateserial -out "$CERT_DIR/server.crt" -days 365 2>/dev/null || true
-              fi
-              if [ ! -s "$CERT_DIR/client.crt" ]; then
-                echo "[stunnel] Generating self-signed client certs for demo..."
-                openssl req -newkey rsa:2048 -keyout "$CERT_DIR/client.key" -out "$CERT_DIR/client.csr" -nodes -subj "/CN=stunnel-client" 2>/dev/null || true
-                openssl x509 -req -in "$CERT_DIR/client.csr" -CA "$CERT_DIR/ca.crt" -CAkey "$CERT_DIR/ca.key" -CAcreateserial -out "$CERT_DIR/client.crt" -days 365 2>/dev/null || true
-              fi
-              # Fix perms for keys (stunnel often requires 0600 for keys)
-              find "$CERT_DIR" -type f -name '*.key' -exec chmod 600 {} + 2>/dev/null || true
-              # Write config to writable location (container may run non-root and /etc/stunnel is not writable)
-              cat > "$STUNNEL_CONF" << 'EOC'
-              foreground = yes
-              output = /dev/stdout
-
-              [radius-acct-in]
-              client = no
-              accept = 0.0.0.0:1813
-              connect = 127.0.0.1:18132
-              verifyChain = yes
-              requireCert = yes
-              EOC
-              if [ -s "$CERT_DIR/server.crt" ]; then
-                echo "              cert = $CERT_DIR/server.crt" >> "$STUNNEL_CONF"
-                echo "              key = $CERT_DIR/server.key" >> "$STUNNEL_CONF"
-                echo "              CAfile = $CERT_DIR/ca.crt" >> "$STUNNEL_CONF"
-              fi
-{{- if .outgoing }}
-              cat >> "$STUNNEL_CONF" << 'EOC2'
-
-              [radius-out]
-              client = yes
-              accept = 127.0.0.1:18134
-              connect = {{ .outgoing.host }}:{{ .outgoing.port | default 1813 }}
-              verifyChain = yes
-              checkHost = {{ .outgoing.host }}
-              EOC2
-              if [ -s "$CERT_DIR/client.crt" ]; then
-                echo "              cert = $CERT_DIR/client.crt" >> "$STUNNEL_CONF"
-                echo "              key = $CERT_DIR/client.key" >> "$STUNNEL_CONF"
-                echo "              CAfile = $CERT_DIR/ca.crt" >> "$STUNNEL_CONF"
-              fi
-{{- end }}
-              cat "$STUNNEL_CONF"
-              stunnel "$STUNNEL_CONF" || { echo "[stunnel] start failed (check logs/certs)"; sleep 60; }
-          ports:
-            - containerPort: 1813
-              protocol: TCP
-          volumeMounts:
-            - name: stunnel-server-certs
-              mountPath: /stunnel/server-certs
-              readOnly: true
-            - name: stunnel-client-certs
-              mountPath: /stunnel/client-certs
-              readOnly: true
-          resources:
-            requests:
-              cpu: 50m
-              memory: 32Mi
-            limits:
-              cpu: 100m
-              memory: 64Mi
-        # socat to forward from stunnel TCP to local UDP for freeradius or processing
-        - name: socat
-          image: {{ $.Values.stunnel.socatImage }}
-          imagePullPolicy: IfNotPresent
-          command:
-            - sh
-            - -c
-            - |
-              socat TCP4-LISTEN:18132,fork UDP4:127.0.0.1:1813
-          resources:
-            requests:
-              cpu: 50m
-              memory: 32Mi
-            limits:
-              cpu: 100m
-              memory: 64Mi
-        # freeradius for the enterprise APN (to handle received accounting)
-        - name: freeradius
-          image: {{ include "radius-apisix.aaaServerImage" $ }}
-          imagePullPolicy: {{ $.Values.freeradius.kafkaImage.pullPolicy | default $.Values.freeradius.image.pullPolicy }}
-          command:
-            {{- toYaml $.Values.freeradius.radiusdCommand | nindent 12 }}
-          ports:
-            - containerPort: 1813
-              protocol: UDP
-          resources:
-            requests:
-              cpu: 100m
-              memory: 128Mi
-            limits:
-              cpu: 500m
-              memory: 256Mi
-          volumeMounts:
-            - name: enterprise-config
-              mountPath: {{ $.Values.freeradius.configDir }}/radiusd.conf
-              subPath: radiusd.conf
-            - name: enterprise-config
-              mountPath: {{ $.Values.freeradius.configDir }}/clients.conf
-              subPath: clients.conf
-            - name: enterprise-config
-              mountPath: {{ $.Values.freeradius.configDir }}/sites-enabled/default
-              subPath: default
-{{- end }}
-      volumes:
-{{- if $.Values.stunnel.enabled }}
-        - name: enterprise-config
-          configMap:
-            name: {{ .deployment }}-freeradius
-            defaultMode: 0644
-        - name: stunnel-server-certs
-          secret:
-            secretName: {{ $.Values.stunnel.certs.server.secretName }}
-            defaultMode: 0400
-        - name: stunnel-client-certs
-          secret:
-            secretName: {{ $.Values.stunnel.certs.client.secretName }}
-            defaultMode: 0400
-{{- end }}
 {{- end }}
 {{- end }}
