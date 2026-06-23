@@ -18,7 +18,7 @@ Architecture (Kafka mode):
   Load generator: deploy/radius-load (exec /opt/radius-load/run-load.sh)
 {{- end }}
 {{- range .Values.kafka.enterprises }}
-    {{ .apn }} -> {{ .deployment }} (group: {{ .consumerGroup }})
+    {{ .apn }} -> {{ .deployment }}-consumer (group: {{ .consumerGroup }})
 {{- end }}
 
 APISIX VIP:
