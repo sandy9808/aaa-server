@@ -105,7 +105,7 @@ apisix:
       cpu: "2"
       memory: "1Gi"
   accessLog:
-    enabled: false
+    enabled: true
     # Stream UDP access log destination (use /dev/stdout for kubectl logs)
     path: /dev/stdout
   scaling:
@@ -212,12 +212,12 @@ cdr:
     limits:
       cpu: "500m"
       memory: "512Mi"
-  # Local storage for generated CDR files (use PVC in prod for durability)
+  # Local storage for generated CDR files - uses a dedicated PVC "cdr-pvc" (separate from other storage)
   storage:
     enabled: true
     size: "2Gi"
     localDir: "/cdrs"
-    # storageClassName: standard
+    # storageClassName: ocs-storagecluster-ceph-rbd   # OpenShift example (OCS); omit for default StorageClass or use minikube's standard
   # Optional sFTP export of completed CDR files (Phase 2)
   sftp:
     enabled: false

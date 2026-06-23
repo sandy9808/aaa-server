@@ -1,8 +1,6 @@
 -- Stream plugin: emit RADIUS UDP session lines to APISIX error log (kubectl logs).
 -- Nginx stream access_log to stdout is unreliable for UDP in APISIX 3.x.
 
-local core = require("apisix.core")
-
 local plugin_name = "radius-stream-access-log"
 
 local _M = {
@@ -17,8 +15,8 @@ local _M = {
 
 local function emit_access_line(ctx)
     local var = (ctx and ctx.var) or ngx.var or {}
-    core.log.warn(string.format(
-        "RADIUS stream access | client=%s | upstream=%s | status=%s | session_time=%ss | bytes_sent=%s | bytes_received=%s",
+    io.stdout:write(string.format(
+        "RADIUS stream access | client=%s | upstream=%s | status=%s | session_time=%ss | bytes_sent=%s | bytes_received=%s\n",
         var.remote_addr or "-",
         var.upstream_addr or "-",
         var.status or "-",
@@ -26,6 +24,7 @@ local function emit_access_line(ctx)
         var.bytes_sent or "-",
         var.bytes_received or "-"
     ))
+    io.stdout:flush()
 end
 
 function _M.preread(conf, ctx)

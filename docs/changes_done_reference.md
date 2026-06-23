@@ -58,7 +58,7 @@ radius-load (radclient) → apisix-radius-lb:1813
 | `radius-kafka` → `kafka-broker` | Bitnami Kafka service/deployment |
 | TRex minikube pod → `radius-load` Deployment | radclient + PCAP txt; `helm/radius-apisix` `loadGenerator` |
 
-**Key docs:** [deployment-guide.md](deployment-guide.md) · [architecture.md](architecture.md) · [masking-account-info.md](masking-account-info.md)
+**Key docs:** [docs/deployment-guide.md](deployment-guide.md) · [docs/architecture.md](architecture.md) · [docs/masking-account-info.md](masking-account-info.md)
 
 ---
 
@@ -79,7 +79,7 @@ Implemented full support in `helm/radius-apisix` for:
   - stunnel + socat sidecars for secure outgoing RadSec with mTLS in aaa-server and enterprise pods. Separate Secrets by default (stunnel-server-certs, stunnel-client-certs). Provide base64 in your Helm values file (generate openssl locally); chart templates create the Secrets on helm install. No kubectl commands needed. mTLS enforced. Self-signed for air-gapped.
 
   **Current data flow (UDP-to-TCP conversion + mTLS RadSec):**
-  FR (aaa-server) proxies accounting to local UDP 18130 → socat UDP6-LISTEN:18130 → TCP6 [::1]:18131 → stunnel client (mTLS using client certs/CA) → TLS to enterprise-service:1813 → stunnel server (require client cert + CA) → TCP [::1]:18132 → socat TCP6 → UDP6 [::1]:1813 → FR (enterprise). Kafka path runs in parallel. See architecture.md for full steps.
+  FR (aaa-server) proxies accounting to local UDP 18130 → socat UDP6-LISTEN:18130 → TCP6 [::1]:18131 → stunnel client (mTLS using client certs/CA) → TLS to enterprise-service:1813 → stunnel server (require client cert + CA) → TCP [::1]:18132 → socat TCP6 → UDP6 [::1]:1813 → FR (enterprise). Kafka path runs in parallel. See [docs/architecture.md](architecture.md) for full steps.
 
 **Helm values highlights** (see values.yaml):
 

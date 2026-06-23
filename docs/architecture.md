@@ -28,10 +28,13 @@ flowchart TB
         K["kafka-broker:9092<br/>topic: radius-accounting-events<br/>3 partitions · 72h retention"]
     end
 
-    subgraph coldpath["Cold path — per-APN consumers"]
-        OLA["ola-electric-data<br/>group: ola-electric-apn-consumer"]
-        ATH["ather-motors-data<br/>group: ather-motors-apn-consumer"]
-        JIO["jiociot2-data<br/>group: jiociot2-apn-consumer"]
+    subgraph coldpath["Cold path — per-APN (Kafka consumers + mTLS receivers)"]
+        OLA_K["ola-electric-data-consumer<br/>(Kafka consumer + sinks)"]
+        OLA_M["ola-electric-data<br/>(mTLS: stunnel + socat + freeradius)"]
+        ATH_K["ather-motors-data-consumer"]
+        ATH_M["ather-motors-data"]
+        JIO_K["jiociot2-data-consumer"]
+        JIO_M["jiociot2-data"]
         MASK["format-accounting-detail.sh<br/>mask PII at print time"]
     end
 
@@ -49,14 +52,22 @@ flowchart TB
     FR -->|"Accounting-Response UDP ACK"| APISIX
     APISIX --> LOAD
 
-    K --> OLA
-    K --> ATH
-    K --> JIO
+    K --> OLA_K
+    K --> ATH_K
+    K --> JIO_K
 
-    OLA --> MASK
-    ATH --> MASK
-    JIO --> MASK
-    MASK -->|"masked kubectl logs"| OLA_OUT["Enterprise / partner view"]
+    OLA_K --> MASK
+    ATH_K --> MASK
+    JIO_K --> MASK
+    MASK -->|"masked kubectl logs / sinks"| OLA_OUT["Enterprise / partner view"]
+
+    # mTLS direct path (parallel to Kafka)
+    AAA -.-> OLA_M
+    AAA -.-> ATH_M
+    AAA -.-> JIO_M
+    OLA_M --> OLA_OUT
+    ATH_M --> ATH_OUT
+    JIO_M --> JIO_OUT
 
     AAA -.-> G
     APISIX -.-> G
@@ -205,7 +216,7 @@ Enterprise pods also run a stunnel client section (`[radius-out]`) for their own
 
 **Note:** Internal loopback uses IPv4 127.0.0.1 + UDP4/TCP4 (to avoid container DNS resolution issues with [::1]). External listeners (e.g. enterprise stunnel accept) support IPv6. Separate Secrets (stunnel-server-certs, stunnel-client-certs) provide the mTLS material. Parallel Kafka async path always available.
 
-See deployment-guide.md and minikube-helm-charts/README.md for full steps and cert details.
+See [docs/deployment-guide.md](deployment-guide.md) and [docs/minikube-helm-charts.md](../minikube-helm-charts.md) for full steps and cert details.
 
 ---
 
@@ -225,12 +236,15 @@ See deployment-guide.md and minikube-helm-charts/README.md for full steps and ce
 ```
 namespace: freeradius
 ├── apisix-radius-lb          (NodePort minikube / LoadBalancer prod)
-├── aaa-server                (FreeRADIUS + rlm_kafka + optional RADIUS fanout)
+├── aaa-server                (FreeRADIUS + rlm_kafka + stunnel/socat mTLS fanout)
 ├── kafka-broker              (Bitnami Kafka)
-├── ola-electric-data         (multi-sink consumer: log/http/radius)
-├── ather-motors-data         (multi-sink consumer)
-├── jiociot2-data             (multi-sink consumer)
-├── cdr-processor             (session correlator → CDRs on disk + sFTP)
+├── ola-electric-data         (mTLS receiver: stunnel + socat + freeradius)
+├── ola-electric-data-consumer (Kafka consumer + sinks)
+├── ather-motors-data         (mTLS receiver)
+├── ather-motors-data-consumer
+├── jiociot2-data             (mTLS receiver)
+├── jiociot2-data-consumer
+├── cdr-processor             (session correlator → CDRs on dedicated PVC + optional sFTP)
 ├── radius-load               (optional — minikube load generator)
 └── grafana                   (dashboards — optional in minikube)
 ```
