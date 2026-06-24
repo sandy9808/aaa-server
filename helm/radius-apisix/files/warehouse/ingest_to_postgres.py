@@ -144,46 +144,42 @@ def flush_batch(force: bool = False):
 
     conn, cur = get_pg_connection()
     try:
-        # 1. Bulk insert raw events (very fast with execute_values)
-        event_rows = []
+        # High TPS COPY path (append-only DW table). Excellent for IoT volume.
+        import csv
+        from io import StringIO
+        buf = StringIO()
+        writer = csv.writer(buf, delimiter='\t', quoting=csv.QUOTE_MINIMAL)
         for m in batch:
             apn = extract_field(m, "apn", "called_station", default="unknown")
             status = extract_field(m, "status", default="interim")
-            raw = json.dumps(m)
-
-            event_rows.append((
-                apn,
-                status,
-                extract_field(m, "session_id"),
-                extract_field(m, "charging_id"),
-                extract_field(m, "acct_unique_session_id"),
-                extract_field(m, "username"),
-                extract_field(m, "calling_station"),
-                extract_field(m, "nas_ip"),
-                extract_field(m, "nas_ipv6"),
-                extract_field(m, "framed_ip"),
-                extract_field(m, "framed_ipv6_prefix"),
-                extract_field(m, "rat_type"),
-                extract_field(m, "sgsn_mcc_mnc"),
+            writer.writerow([
+                apn, status,
+                extract_field(m, "session_id") or "",
+                extract_field(m, "charging_id") or "",
+                extract_field(m, "acct_unique_session_id") or "",
+                extract_field(m, "username") or "",
+                extract_field(m, "calling_station") or "",
+                extract_field(m, "nas_ip") or "",
+                extract_field(m, "nas_ipv6") or "",
+                extract_field(m, "framed_ip") or "",
+                extract_field(m, "framed_ipv6_prefix") or "",
+                extract_field(m, "rat_type") or "",
+                extract_field(m, "sgsn_mcc_mnc") or "",
                 to_int(extract_field(m, "session_time")),
                 to_int(extract_field(m, "input_octets")),
                 to_int(extract_field(m, "output_octets")),
                 to_int(extract_field(m, "input_packets")),
                 to_int(extract_field(m, "output_packets")),
                 to_int(extract_field(m, "interim_interval")),
-                raw,
-            ))
-
-        insert_sql = """
-            INSERT INTO accounting_events (
-                apn, status, session_id, charging_id, acct_unique_session_id,
-                username, calling_station, nas_ip, nas_ipv6, framed_ip, framed_ipv6_prefix,
-                rat_type, sgsn_mcc_mnc,
-                session_time, input_octets, output_octets, input_packets, output_packets,
-                interim_interval, raw_json
-            ) VALUES %s
-        """
-        execute_values(cur, insert_sql, event_rows, page_size=100)
+                json.dumps(m, ensure_ascii=False)
+            ])
+        buf.seek(0)
+        cols = ("apn", "status", "session_id", "charging_id", "acct_unique_session_id",
+                "username", "calling_station", "nas_ip", "nas_ipv6", "framed_ip",
+                "framed_ipv6_prefix", "rat_type", "sgsn_mcc_mnc",
+                "session_time", "input_octets", "output_octets", "input_packets", "output_packets",
+                "interim_interval", "raw_json")
+        cur.copy_from(buf, "accounting_events", columns=cols, sep='\t')
 
         # 2. Correlated sessions (loop-friendly updates)
         if CORRELATE:
