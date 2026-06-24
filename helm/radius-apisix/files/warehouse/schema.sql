@@ -14,7 +14,6 @@
 CREATE TABLE IF NOT EXISTS accounting_events (
     id                  BIGSERIAL PRIMARY KEY,
     received_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
-    event_time          TIMESTAMPTZ,                    -- from Event-Timestamp or create time in message
 
     -- Core identification (from PGW / 3GPP)
     apn                 TEXT NOT NULL,                  -- Called-Station-Id (primary routing key for customers)
@@ -114,3 +113,21 @@ COMMENT ON TABLE sessions IS 'Correlated session state derived from Start/Interi
 
 -- For high volume: consider partitioning by received_at (monthly) in production.
 -- Example (manual): CREATE TABLE accounting_events_2026_06 PARTITION OF ... ; etc.
+
+-- Simple daily aggregate table (DW pattern for fast analytics / billing rollups).
+-- Can be populated by the ingester on Stop or by a sidecar job.
+CREATE TABLE IF NOT EXISTS accounting_daily (
+    day                 DATE NOT NULL,
+    apn                 TEXT NOT NULL,
+    events              BIGINT DEFAULT 0,
+    starts              BIGINT DEFAULT 0,
+    stops               BIGINT DEFAULT 0,
+    total_input_octets  BIGINT DEFAULT 0,
+    total_output_octets BIGINT DEFAULT 0,
+    total_duration_sec  BIGINT DEFAULT 0,
+    PRIMARY KEY (day, apn)
+);
+
+CREATE INDEX IF NOT EXISTS idx_accounting_daily_apn ON accounting_daily (apn, day DESC);
+
+COMMENT ON TABLE accounting_daily IS 'Daily rollups derived from accounting_events for high-speed DW queries and per-customer reporting.';

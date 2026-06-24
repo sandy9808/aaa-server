@@ -56,6 +56,22 @@ CORRELATE = os.environ.get("CORRELATE_SESSIONS", "true").lower() == "true"
 # This allows the central DW to only persist records for selected customers if desired.
 ALLOWED_APNS = set(x.strip() for x in os.environ.get("ALLOWED_APNS", "").split(",") if x.strip())
 
+RETENTION_DAYS = int(os.environ.get("RETENTION_DAYS", "0"))
+
+def prune_old_events(cur, days: int):
+    """Retention for DW: prune old accounting events and completed sessions.
+    Helps keep high-TPS IoT volume manageable."""
+    if days <= 0:
+        return 0
+    cutoff = (datetime.now(timezone.utc) - __import__("datetime").timedelta(days=days)).isoformat()
+    cur.execute("DELETE FROM accounting_events WHERE received_at < %s", (cutoff,))
+    ev = cur.rowcount or 0
+    cur.execute("DELETE FROM sessions WHERE start_ts < %s AND status = 'complete'", (cutoff,))
+    sess = cur.rowcount or 0
+    if ev or sess:
+        print(f"[DW] Retention prune: removed {ev} events, {sess} sessions (>{days}d)", flush=True)
+    return ev + sess
+
 # Stats for the loop
 TOTAL_PROCESSED = 0
 CYCLE_START = time.time()
@@ -63,7 +79,7 @@ CYCLE_START = time.time()
 print(f"[*] Postgres DW Ingester starting")
 print(f"[*] Broker={BROKER} Topic={TOPIC} Group={GROUP}")
 print(f"[*] PG DSN (sanitized) host={BROKER.split(':')[0] if ':' in BROKER else 'postgres'} db={POSTGRES_DSN.split('dbname=')[-1].split()[0] if 'dbname=' in POSTGRES_DSN else 'radius_accounting'}")
-print(f"[*] Batch={BATCH_SIZE} Flush={FLUSH_INTERVAL}s CorrelateSessions={CORRELATE} AllowedApns={ALLOWED_APNS or 'ALL'}")
+print(f"[*] Batch={BATCH_SIZE} Flush={FLUSH_INTERVAL}s CorrelateSessions={CORRELATE} AllowedApns={ALLOWED_APNS or 'ALL'} RetentionDays={RETENTION_DAYS}")
 
 # Global state
 running = True
@@ -297,6 +313,13 @@ def main_loop():
 
     print("[*] Entering resilient main processing loop (reconnects on failure)...", flush=True)
 
+    # Initial retention prune on startup (DW maintenance)
+    try:
+        c0, cur0 = get_pg_connection()
+        prune_old_events(cur0, RETENTION_DAYS)
+    except Exception as e:
+        print(f"[warn] initial prune: {e}", flush=True)
+
     consumer = None
     last_rate_log = time.time()
 
@@ -306,7 +329,8 @@ def main_loop():
                 consumer = make_consumer()
                 print("[*] Kafka consumer (re)connected.", flush=True)
                 try:
-                    get_pg_connection()
+                    c, cur = get_pg_connection()
+                    prune_old_events(cur, RETENTION_DAYS)
                 except Exception as e:
                     print(f"[warn] PG connect in loop: {e}", flush=True)
 

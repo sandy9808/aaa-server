@@ -63,6 +63,8 @@ spec:
               value: "{{ .Values.postgres.warehouse.correlateSessions | default true }}"
             - name: ALLOWED_APNS
               value: "{{ .Values.postgres.warehouse.allowedApns | default "" }}"  # comma list e.g. "OLA.Electric,Ather.Motors" for per-customer DW subset
+            - name: RETENTION_DAYS
+              value: "{{ .Values.postgres.warehouse.retentionDays | default 90 }}"
           resources:
             {{- toYaml (.Values.postgres.warehouse.resources | default dict) | nindent 12 }}
           volumeMounts:

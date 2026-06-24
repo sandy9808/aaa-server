@@ -527,7 +527,8 @@ postgres:
 - `sessions` table: correlated view (updated in the continuous ingester loop).
 - The `warehouse-writer` deployment runs a Python Kafka→Postgres processing **loop** (poll → batch → insert → flush on size/timer).
 - All data from PGW flows through Kafka → writer (high TPS friendly with COPY + batch).
-- Configurable selection: `postgres.warehouse.allowedApns: "OLA.Electric,JIOCIOT2"` to only persist a subset (works with your enterprise selectors).
+- Configurable selection: `postgres.warehouse.allowedApns: "OLA.Electric,JIOCIOT2"` + per-enterprise sinks (type: postgres) for filtered delivery.
+- High-TPS + retention: `retentionDays: 90` (ingester prunes old rows in the continuous loop).
 - Per-customer: query by `apn` + your `filter` criteria. Example:
   ```sql
   SELECT * FROM accounting_events
