@@ -43,6 +43,8 @@ data:
         config_provider: yaml
     nginx_config:
       worker_processes: {{ .Values.apisix.workerProcesses | default 4 }}
+      stream_configuration_snippet: |
+        lua_shared_dict radius_metrics 20m;
       event:
         worker_connections: 65535
       http:
