@@ -1,6 +1,6 @@
 # IoT AAA Proxy
 
-RADIUS accounting proxy with support for secure RadSec (stunnel + socat) for outgoing connections to enterprise APNs, Kafka for event bus, and Phase 2 features for CDR and HTTPS/REST.
+RADIUS accounting proxy using Kafka for event bus, optional RADIUS fanout, and Phase 2 features for CDR and HTTPS/REST delivery.
 
 ## Features
 
@@ -11,33 +11,24 @@ RADIUS accounting proxy with support for secure RadSec (stunnel + socat) for out
 - Configurable, per-customer filtering for each record format to enable customized data delivery (per-enterprise filter.statuses, min counters, output.format + sinks; DW supports rich SQL filtering per APN/customer)
 - 3GPP compliance for session and event based accounting (2.3, 2.4)
 - CDR generation with correlation (2.7) — now also persisted in Postgres DW
-- Multi endpoint distribution with RADIUS and HTTPS (2.8)
-- mTLS with stunnel using self-signed certs via Secrets (separate for server and client)
+- Multi endpoint distribution with RADIUS and HTTPS/REST (2.8)
 - IPv6 support
 
 ## Data Flow
 
-The current data flow for accounting records is as follows (UDP to TCP conversion via socat, mTLS via stunnel):
+The current data flow for accounting records is Kafka-centric:
 
 1. Source (e.g., PGW or load generator) sends **UDP** Accounting-Request to apisix-radius-lb:1813.
 
 2. APISIX forwards the UDP packet to aaa-server:1813 (UDP).
 
-3. FreeRADIUS in aaa-server container receives it, processes (including Kafka publish + PII masking in request), and proxies the accounting packet to local UDP port (e.g., 18130) using the stunnel-out realm.
+3. FreeRADIUS in aaa-server container receives it, applies PII masking, publishes the record to Kafka (`radius-accounting-events`), and immediately returns an Accounting-Response ACK. No blocking on downstream.
 
-4. socat sidecar in aaa-server converts UDP to TCP: `socat UDP4-LISTEN:18130,fork TCP4:127.0.0.1:18131`
+4. (Optional) If `freeradius.egress.radiusDestinations` are configured, accounting packets are also fanned out directly via RADIUS (using the replicate module).
 
-5. stunnel sidecar in aaa-server (client mode) takes the TCP, wraps in TLS (mTLS using client certs from mounted `stunnel-client-certs` Secret at /stunnel/client-certs), connects to the enterprise APN service (e.g. ola-electric-data.<ns>.svc:1813).
+Kafka consumers (one per enterprise/customer) then consume the events and dispatch to configured sinks (log, http/https, radius).
 
-6. stunnel in the enterprise APN pod (server mode) accepts the TLS connection (mTLS using server certs from `stunnel-server-certs` Secret, requireCert=yes), converts back to TCP, forwards to local.
-
-7. socat in enterprise pod converts TCP back to UDP: `socat TCP4-LISTEN:18132,fork UDP4:127.0.0.1:1813`
-
-8. FreeRADIUS (or sinks) in the enterprise pod receives the UDP on 1813 and processes it (logs, http/https/radius sinks, further forwarding).
-
-Stunnel configs use global `foreground = yes` / output (from main branch reference). Internal uses 127.0.0.1 + IPv4 for loopback reliability; external uses IPv6 capable listeners.
-
-Kafka path is parallel for event distribution / CDR.
+See [docs/architecture.md](docs/architecture.md) for the full diagram.
 
 See [docs/architecture.md](docs/architecture.md), [docs/deployment-guide.md](docs/deployment-guide.md) and [docs/minikube-helm-charts.md](docs/minikube-helm-charts.md) for more.
 
@@ -54,7 +45,6 @@ See [docs/architecture.md](docs/architecture.md), [docs/deployment-guide.md](doc
 helm upgrade --install aaa-proxy ./helm/radius-apisix \
   --namespace freeradius --create-namespace \
   --set namespace=freeradius \
-  --set stunnel.enabled=true \
   --set cdr.enabled=true \
   --set cdr.storage.enabled=true \
   --set cdr.storage.size=5Gi \
@@ -71,10 +61,6 @@ namespace: freeradius
 
 apisix:
   enabled: true
-
-stunnel:
-  enabled: true
-  # ... images and certs ...
 
 cdr:
   enabled: true
@@ -94,9 +80,9 @@ kafka:
       # ...
 ```
 
-### Separate Paths (after separation)
-- mTLS direct path: `ola-electric-data` (stunnel + socat + freeradius) — receives RADIUS packets via mTLS from central aaa-server.
-- Kafka path: `ola-electric-data-consumer` — consumes Kafka events for sinks.
+### Delivery Paths
+- Kafka path (primary): `ola-electric-data-consumer` (and similar) — consumes from Kafka and dispatches to per-customer sinks (log / http / radius).
+- Optional direct RADIUS fanout from aaa-server when `freeradius.egress.radiusDestinations` is configured.
 
 See [docs/deployment-guide.md](docs/deployment-guide.md) for full guide, prerequisites, verification, and OpenShift specifics.
 
@@ -111,7 +97,7 @@ kubectl logs -n freeradius deploy/apisix-radius-lb -c apisix | head -20
 
 ## Branch
 
-This is the dev branch with stunnel/socat mTLS support.
+This is the dev branch focused on the Kafka + Postgres data warehouse architecture (no stunnel/socat in aaa-server).
 
-See main branch for historical direct RadSec configs without Kafka.
+The aaa-server deployment is now a pure FreeRADIUS + rlm_kafka + optional RADIUS fanout container.
 

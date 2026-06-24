@@ -30,7 +30,7 @@ flowchart TB
 
     subgraph coldpath["Cold path — per-APN (Kafka consumers + mTLS receivers)"]
         OLA_K["ola-electric-data-consumer<br/>(Kafka consumer + sinks)"]
-        OLA_M["ola-electric-data<br/>(mTLS: stunnel + socat + freeradius)"]
+        # mTLS direct path removed; consumers now deliver via sinks or DW
         ATH_K["ather-motors-data-consumer"]
         ATH_M["ather-motors-data"]
         JIO_K["jiociot2-data-consumer"]
@@ -61,13 +61,7 @@ flowchart TB
     JIO_K --> MASK
     MASK -->|"masked kubectl logs / sinks"| OLA_OUT["Enterprise / partner view"]
 
-    # mTLS direct path (parallel to Kafka)
-    AAA -.-> OLA_M
-    AAA -.-> ATH_M
-    AAA -.-> JIO_M
-    OLA_M --> OLA_OUT
-    ATH_M --> ATH_OUT
-    JIO_M --> JIO_OUT
+    # Direct mTLS path removed. Delivery via Kafka consumers + sinks or Postgres DW.
 
     AAA -.-> G
     APISIX -.-> G
@@ -161,10 +155,10 @@ Message key: `Acct-Unique-Session-Id`.
 
 PII masking (User-Name, Calling-Station-Id, NAS/Framed IPs) is implemented at **aaa-server** FreeRADIUS config (`update request` before `kafka` and detail modules). Masked values flow into Kafka topic and all downstream consumers. APN (Called-Station-Id) is never masked. See [masking-account-info.md](masking-account-info.md) for config and verification.
 
-Each enterprise APN pod now also runs stunnel + socat sidecars for secure outgoing RadSec (RADIUS) connections with mTLS (in addition to Kafka consumer + sinks for Phase 2 HTTPS/REST API egress). By default (stunnel.enabled=true):
-- server secret (stunnel-server-certs) → /stunnel/server-certs (for enterprise listener)
-- client secret (stunnel-client-certs) → /stunnel/client-certs (for aaa-server + enterprise outgoing)
-Provide base64 in your values file (generate locally with openssl); chart templates create the Secrets. mTLS enforced. Self-signed for air-gapped. No kubectl needed.
+Delivery to external customers is handled via:
+- Kafka consumers with configurable `sinks` (log, http/https, radius replay)
+- Postgres data warehouse for historical/analytical access
+- Optional direct RADIUS fanout from the aaa-server
 
 Each enterprise can declare multiple **sinks** for protocol-flexible distribution (2.8):
 - `log` (masked stdout — default)
@@ -188,9 +182,9 @@ A separate `cdr-processor` deployment (when `cdr.enabled`) correlates Start/Inte
 |-----------|-------|----------|------|
 | `radius-load` | `sandy007x/radius-load` | UDP 1813 (client) | Minikube load: radclient + PCAP-derived attributes |
 | APISIX | `apache/apisix:3.11.0-debian` | UDP 1813 stream LB | Distributes ingress to `aaa-server` replicas |
-| `aaa-server` | `sandy007x/freeradius-kafka:3.2.4-kafka` | UDP 1812/1813 | RADIUS + **Kafka producer** (`rlm_kafka`) + stunnel/socat sidecars for outgoing RadSec |
+| `aaa-server` | `sandy007x/freeradius-kafka:3.2.4-kafka` | UDP 1812/1813 | RADIUS + **Kafka producer** (`rlm_kafka`) + optional direct RADIUS fanout |
 | `kafka-broker` | `bitnamilegacy/kafka:3.9.0` | TCP 9092 | Durable event bus |
-| Enterprise APN pods | `bitnamilegacy/kafka:3.9.0` + stunnel/socat + freeradius | TCP 9092 + 1813 | Per-APN: Kafka consumer + stunnel/socat for secure outgoing + optional multi-sink |
+| Enterprise consumers | `bitnamilegacy/kafka:3.9.0` | TCP 9092 | Per-APN: Kafka consumer + multi-sink dispatch (log/http/radius) |
 | `cdr-processor` | `bitnamilegacy/kafka:3.9.0` | TCP 9092 | Session correlator (Start+Interim+Stop → complete CDRs) + local file + sFTP |
 | `postgres` + `warehouse-writer` | bitnamilegacy/postgresql + python | TCP 5432 | **Data Warehouse**: raw `accounting_events` + correlated `sessions`. Continuous Python loop consumes Kafka and performs batched inserts (supports session+event accounting, interim updates, multi-customer queries) |
 | Grafana | `grafana/grafana:10.0.3` | HTTP | Ops dashboards |
@@ -199,25 +193,20 @@ A separate `cdr-processor` deployment (when `cdr.enabled`) correlates Start/Inte
 
 ## Hot path vs cold path
 
-- **Hot path** (milliseconds): UDP in → FreeRADIUS → `rlm_kafka` enqueue (+ stunnel/socat for secure outgoing RadSec) → UDP ACK out. Client does not wait for Kafka or downstream.
+- **Hot path** (milliseconds): UDP in → FreeRADIUS → `rlm_kafka` publish + ACK out. Client does not wait for downstream consumers.
 - **Cold path** (async): Kafka buffer → consumer groups → multi-sink dispatch (log / HTTP REST / RADIUS replay) or `cdr-processor` (correlates sessions into CDRs written locally + sFTP).
 
-## Current End-to-End Data Flow (with UDP↔TCP + mTLS RadSec)
+## Current End-to-End Data Flow (Kafka primary)
 
 1. Source sends **UDP** Accounting-Request (port 1813).
 2. APISIX LB → aaa-server:1813 (UDP).
-3. aaa-server FreeRADIUS receives UDP, proxies accounting to local UDP 18130 (via home_server + Proxy-To-Realm = stunnel-out).
-4. **socat** (aaa-server sidecar): `UDP4-LISTEN:18130,fork TCP4:127.0.0.1:18131` (UDP→TCP conversion for stunnel).
-5. **stunnel** (aaa-server client): listens TCP 127.0.0.1:18131, initiates **mTLS** using client certs from `stunnel-client-certs` Secret mounted at /stunnel/client-certs, connects to target enterprise (e.g. ola-electric-data.<ns>.svc:1813).
-6. **stunnel** (enterprise server `[radius-acct-in]`): listens [::]:1813 (or TCP), accepts mTLS (verifyChain + requireCert using server certs from `stunnel-server-certs` Secret at /stunnel/server-certs), forwards to TCP 127.0.0.1:18132.
-7. **socat** (enterprise): `TCP4-LISTEN:18132,fork UDP4:127.0.0.1:1813` (TCP→UDP).
-8. Enterprise FreeRADIUS receives UDP 1813 and processes it (detail, sinks).
+3. aaa-server FreeRADIUS receives UDP, runs `preacct` + `accounting { detail, kafka }`, applies masking, publishes the JSON record to Kafka, and immediately ACKs the client.
+4. (Optional) If `freeradius.egress.radiusDestinations` is set, packets are also replicated using the `replicate` module.
+5. Kafka consumers (independent per enterprise) read events, apply any per-customer filters, and forward to the configured sinks.
 
-Enterprise pods also run a stunnel client section (`[radius-out]`) for their own secure outgoing if needed.
+The `aaa-server` Deployment runs a single FreeRADIUS container (no stunnel or socat sidecars).
 
-**Note:** Internal loopback uses IPv4 127.0.0.1 + UDP4/TCP4 (to avoid container DNS resolution issues with [::1]). External listeners (e.g. enterprise stunnel accept) support IPv6. Separate Secrets (stunnel-server-certs, stunnel-client-certs) provide the mTLS material. Parallel Kafka async path always available.
-
-See [docs/deployment-guide.md](deployment-guide.md) and [docs/minikube-helm-charts.md](../minikube-helm-charts.md) for full steps and cert details.
+See [docs/deployment-guide.md](deployment-guide.md) for full steps.
 
 ---
 
@@ -244,15 +233,14 @@ Kafka enables the core requirements:
 ```
 namespace: freeradius
 ├── apisix-radius-lb          (NodePort minikube / LoadBalancer prod)
-├── aaa-server                (FreeRADIUS + rlm_kafka + stunnel/socat mTLS fanout)
+├── aaa-server                (FreeRADIUS + rlm_kafka + optional RADIUS fanout)
 ├── kafka-broker              (Bitnami Kafka)
-├── ola-electric-data         (mTLS receiver: stunnel + socat + freeradius)
 ├── ola-electric-data-consumer (Kafka consumer + sinks)
-├── ather-motors-data         (mTLS receiver)
 ├── ather-motors-data-consumer
-├── jiociot2-data             (mTLS receiver)
 ├── jiociot2-data-consumer
 ├── cdr-processor             (session correlator → CDRs on dedicated PVC + optional sFTP)
+├── postgres                  (optional Data Warehouse)
+├── warehouse-writer          (Kafka → Postgres ingester loop)
 ├── radius-load               (optional — minikube load generator)
 └── grafana                   (dashboards — optional in minikube)
 ```
