@@ -96,7 +96,7 @@ spec:
             - name: GF_PATHS_DATA
               value: /var/lib/grafana
             - name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH
-              value: /var/lib/grafana/dashboards/radius-aaa-operations.json
+              value: /var/lib/grafana/dashboards/operations.json
             - name: GF_AUTH_ANONYMOUS_ENABLED
               value: "false"
             - name: GF_LOG_LEVEL
