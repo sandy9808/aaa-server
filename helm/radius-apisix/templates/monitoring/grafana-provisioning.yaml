@@ -39,7 +39,7 @@ data:
         uid: postgres-dw
         type: postgres
         access: proxy
-        url: "http://dummy"
+        url: {{ printf "%s:%v" (include "radius-apisix.postgresHost" .) .Values.postgres.service.port | quote }}
         database: {{ .Values.postgres.auth.database | quote }}
         user: {{ .Values.postgres.auth.username | quote }}
         jsonData:
