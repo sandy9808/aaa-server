@@ -14,12 +14,12 @@ data:
           id: 1
           server_port: 1813
           upstream_id: 1
-          {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled }}
+          {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled .Values.grafana.enabled }}
           plugins:
             {{- if .Values.apisix.accessLog.enabled }}
             radius-stream-access-log: {}
             {{- end }}
-            {{- if .Values.apisix.scaling.enabled }}
+            {{- if or .Values.apisix.scaling.enabled .Values.grafana.enabled }}
             radius-traffic-metrics:
               target_deployment: aaa-server
               target_namespace: {{ include "radius-apisix.namespace" . }}
@@ -35,7 +35,7 @@ data:
           nodes:
               "aaa-server.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:1813": 1
           type: roundrobin
-    {{- if .Values.apisix.scaling.enabled }}
+    {{- if or .Values.apisix.scaling.enabled .Values.grafana.enabled }}
     routes:
         -
           uri: /radius/metrics
