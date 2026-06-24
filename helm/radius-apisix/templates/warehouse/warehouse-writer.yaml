@@ -36,15 +36,12 @@ spec:
 {{- include "radius-apisix.imagePullSecrets" . | nindent 6 }}
       containers:
         - name: ingester
-          # Use a python image. For production prefer a pre-built image with deps baked in.
-          # The command does runtime pip for dev/minikube convenience.
-          image: devopsartifact.jio.com/docker-virtual-all/python:3.11-slim
-          imagePullPolicy: IfNotPresent
+          image: "{{ .Values.postgres.warehouse.image.repository }}:{{ .Values.postgres.warehouse.image.tag | default "latest" }}"
+          imagePullPolicy: {{ .Values.postgres.warehouse.image.pullPolicy | default "Always" }}
           command:
             - /bin/sh
             - -c
             - |
-              pip install kafka-python psycopg2-binary --quiet 2>/dev/null || true
               exec python /scripts/ingest.py
           env:
             - name: BROKER
