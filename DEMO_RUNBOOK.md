@@ -12,7 +12,7 @@ NS=freeradius-kafka
 ## 0. Pre-check: What's Running
 
 ```bash
-kubectl get pods -n $NS -o wide
+oc get pods -n $NS -o wide
 ```
 
 Expected pods:
@@ -38,7 +38,7 @@ Expected pods:
 ### 1a. Watch Live Kafka Events (raw from aaa-server)
 
 ```bash
-kubectl exec -it kafka-broker-0 -n $NS -- \
+oc exec -it kafka-broker-0 -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
@@ -51,21 +51,21 @@ kubectl exec -it kafka-broker-0 -n $NS -- \
 
 ```bash
 # Show only START events
-kubectl exec -it kafka-broker-0 -n $NS -- \
+oc exec -it kafka-broker-0 -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
   --from-beginning --max-messages 100 2>/dev/null | grep '"status":"start"' | head -5
 
 # Show only STOP events
-kubectl exec -it kafka-broker-0 -n $NS -- \
+oc exec -it kafka-broker-0 -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
   --from-beginning --max-messages 100 2>/dev/null | grep '"status":"stop"' | head -5
 
 # Show only INTERIM-UPDATE events
-kubectl exec -it kafka-broker-0 -n $NS -- \
+oc exec -it kafka-broker-0 -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
@@ -75,7 +75,7 @@ kubectl exec -it kafka-broker-0 -n $NS -- \
 ### 1c. Watch aaa-server Live JSON Logs
 
 ```bash
-kubectl logs deploy/aaa-server -n $NS -c freeradius-kafka --tail=20 -f
+oc logs deploy/aaa-server -n $NS -c freeradius-kafka --tail=20 -f
 ```
 
 **What to show**: Every Accounting-Request is logged as a single JSON line with all 3GPP attributes.
@@ -89,7 +89,7 @@ kubectl logs deploy/aaa-server -n $NS -c freeradius-kafka --tail=20 -f
 ### 2a. Show Volume/Time Counters in Interim Updates
 
 ```bash
-kubectl exec -it kafka-broker-0 -n $NS -- \
+oc exec -it kafka-broker-0 -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
@@ -107,7 +107,7 @@ kubectl exec -it kafka-broker-0 -n $NS -- \
 
 ```bash
 # Pick a session_id from any event, then trace its lifecycle:
-SESSION_ID=$(kubectl exec -it kafka-broker-0 -n $NS -- \
+SESSION_ID=$(oc exec -it kafka-broker-0 -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
@@ -116,7 +116,7 @@ SESSION_ID=$(kubectl exec -it kafka-broker-0 -n $NS -- \
 
 echo "Tracking session: $SESSION_ID"
 
-kubectl exec -it kafka-broker-0 -n $NS -- \
+oc exec -it kafka-broker-0 -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
@@ -135,7 +135,7 @@ kubectl exec -it kafka-broker-0 -n $NS -- \
 ### 3a. Show `interim_interval` Field in Events
 
 ```bash
-kubectl exec -it kafka-broker-0 -n $NS -- \
+oc exec -it kafka-broker-0 -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
@@ -162,13 +162,13 @@ for line in sys.stdin:
 
 ```bash
 # OLA Electric consumer
-kubectl logs deploy/ola-electric-data-consumer -n $NS --tail=10 -f
+oc logs deploy/ola-electric-data-consumer -n $NS --tail=10 -f
 
 # Ather Motors consumer
-kubectl logs deploy/ather-motors-data-consumer -n $NS --tail=10 -f
+oc logs deploy/ather-motors-data-consumer -n $NS --tail=10 -f
 
 # JIOCIOT2 consumer
-kubectl logs deploy/jiociot2-data-consumer -n $NS --tail=10 -f
+oc logs deploy/jiociot2-data-consumer -n $NS --tail=10 -f
 ```
 
 **What to show**: Each consumer only sees events matching its APN — proving per-customer isolation and multi-destination delivery.
@@ -188,13 +188,13 @@ kubectl logs deploy/jiociot2-data-consumer -n $NS --tail=10 -f
 ### 5a. Check Warehouse Writer is Ingesting
 
 ```bash
-kubectl logs deploy/warehouse-writer -n $NS --tail=20
+oc logs deploy/warehouse-writer -n $NS --tail=20
 ```
 
 ### 5b. Query Raw Accounting Events
 
 ```bash
-kubectl exec -it deploy/postgres -n $NS -- \
+oc exec -it deploy/postgres -n $NS -- \
   psql -U radiusdw -d radius_accounting -c \
   "SELECT apn, status, session_id, input_octets, output_octets, session_time, created_at 
    FROM accounting_events 
@@ -205,7 +205,7 @@ kubectl exec -it deploy/postgres -n $NS -- \
 ### 5c. Count Events by Status (Session-Based Proof)
 
 ```bash
-kubectl exec -it deploy/postgres -n $NS -- \
+oc exec -it deploy/postgres -n $NS -- \
   psql -U radiusdw -d radius_accounting -c \
   "SELECT status, COUNT(*) as count 
    FROM accounting_events 
@@ -218,7 +218,7 @@ kubectl exec -it deploy/postgres -n $NS -- \
 ### 5d. Count Events by Enterprise/APN
 
 ```bash
-kubectl exec -it deploy/postgres -n $NS -- \
+oc exec -it deploy/postgres -n $NS -- \
   psql -U radiusdw -d radius_accounting -c \
   "SELECT apn, status, COUNT(*) 
    FROM accounting_events 
@@ -229,7 +229,7 @@ kubectl exec -it deploy/postgres -n $NS -- \
 ### 5e. Show Data Volume Growth
 
 ```bash
-kubectl exec -it deploy/postgres -n $NS -- \
+oc exec -it deploy/postgres -n $NS -- \
   psql -U radiusdw -d radius_accounting -c \
   "SELECT pg_size_pretty(pg_total_relation_size('accounting_events')) as table_size,
           (SELECT COUNT(*) FROM accounting_events) as total_rows;"
@@ -238,7 +238,7 @@ kubectl exec -it deploy/postgres -n $NS -- \
 ### 5f. Show Correlated Sessions (if enabled)
 
 ```bash
-kubectl exec -it deploy/postgres -n $NS -- \
+oc exec -it deploy/postgres -n $NS -- \
   psql -U radiusdw -d radius_accounting -c \
   "SELECT session_id, apn, 
           start_time, stop_time, 
@@ -264,27 +264,27 @@ kubectl exec -it deploy/postgres -n $NS -- \
 ### 6a. List Generated CDR Files
 
 ```bash
-kubectl exec -it deploy/cdr-processor -n $NS -- ls -lah /cdrs/
+oc exec -it deploy/cdr-processor -n $NS -- ls -lah /cdrs/
 ```
 
 ### 6b. View a CDR File Content
 
 ```bash
-kubectl exec -it deploy/cdr-processor -n $NS -- \
+oc exec -it deploy/cdr-processor -n $NS -- \
   sh -c 'cat /cdrs/$(ls -t /cdrs/ | head -1)' | python3 -m json.tool
 ```
 
 ### 6c. Count CDRs Generated
 
 ```bash
-kubectl exec -it deploy/cdr-processor -n $NS -- \
+oc exec -it deploy/cdr-processor -n $NS -- \
   sh -c 'echo "CDR files: $(ls /cdrs/ | wc -l)  |  Total size: $(du -sh /cdrs/ | cut -f1)"'
 ```
 
 ### 6d. Watch CDR Correlator Live
 
 ```bash
-kubectl logs deploy/cdr-processor -n $NS --tail=20 -f
+oc logs deploy/cdr-processor -n $NS --tail=20 -f
 ```
 
 **What to show**: CDR files are JSON with correlated Start+Interim(s)+Stop merged into one record per session.
@@ -297,7 +297,7 @@ kubectl logs deploy/cdr-processor -n $NS --tail=20 -f
 
 ```bash
 # From inside the cluster or port-forward:
-kubectl exec -it deploy/apisix-radius-lb -n $NS -- \
+oc exec -it deploy/apisix-radius-lb -n $NS -- \
   curl -s http://localhost:9080/radius/metrics
 ```
 
@@ -311,7 +311,7 @@ radius_desired_replicas 2
 ### 7b. Check Kafka Topic Stats
 
 ```bash
-kubectl exec -it kafka-broker-0 -n $NS -- \
+oc exec -it kafka-broker-0 -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-consumer-groups.sh \
   --bootstrap-server localhost:9092 --describe --all-groups
 ```
@@ -326,12 +326,12 @@ Run this single command to show the entire pipeline in action:
 echo "=== PIPELINE STATUS ===" && \
 echo "" && \
 echo "--- Kafka Topic Messages ---" && \
-kubectl exec kafka-broker-0 -n $NS -- \
+oc exec kafka-broker-0 -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-run-class.sh kafka.tools.GetOffsetShell \
   --broker-list localhost:9092 --topic radius-accounting-events 2>/dev/null && \
 echo "" && \
 echo "--- Event Counts by Status ---" && \
-kubectl exec kafka-broker-0 -n $NS -- \
+oc exec kafka-broker-0 -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
@@ -339,7 +339,7 @@ kubectl exec kafka-broker-0 -n $NS -- \
   | grep -c '"status":"start"' | xargs -I{} echo "  Start events: {}" && \
 echo "" && \
 echo "--- Pods Running ---" && \
-kubectl get pods -n $NS --no-headers | awk '{print "  "$1" "$3}'
+oc get pods -n $NS --no-headers | awk '{print "  "$1" "$3}'
 ```
 
 ---
