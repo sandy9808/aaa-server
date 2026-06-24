@@ -71,7 +71,7 @@ freeradius:
   stack:
     enabled: true
     proxy:
-      replicas: 2  # Increase for high TPS concurrent IoT sessions (PGW load)
+      replicas: 1  # Increase for high TPS concurrent IoT sessions (PGW load)
   service:
     ipFamilies:
       - IPv6

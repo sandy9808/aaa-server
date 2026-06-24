@@ -174,15 +174,24 @@ def build_radius_accounting_request(
     shared_secret: bytes,
     identifier: int = 0x42,
     profile: PacketProfile | None = None,
+    session_id: bytes | None = None,
+    imsi: str | None = None,
+    framed_ip: bytes | None = None,
+    input_octets: int | None = None,
+    output_octets: int | None = None,
+    input_packets: int | None = None,
+    output_packets: int | None = None,
+    session_time: int | None = None,
+    interim_interval: int = 60,
 ) -> bytes:
     profile = profile or PacketProfile()
     called_station_b = (called_station.encode()
                         if isinstance(called_station, str) else called_station)
 
-    imsi = generate_imsi(profile)
+    imsi = imsi or generate_imsi(profile)
     user_name = f"{imsi}@{called_station_b.decode()}".encode()
-    session_id = generate_session_id().encode()
-    framed_ip = generate_framed_ip()
+    session_id = session_id or generate_session_id().encode()
+    framed_ip = framed_ip or generate_framed_ip()
 
     attrs = bytearray()
     attrs += build_attr(1, user_name)
@@ -201,19 +210,27 @@ def build_radius_accounting_request(
     attrs += build_attr(40, struct.pack("!I", acct_status_type))
 
     if acct_status_type in (2, 3):
-        attrs += build_attr(42, struct.pack("!I", random.randint(1000, 500000)))
-        attrs += build_attr(43, struct.pack("!I", random.randint(1000, 500000)))
-        attrs += build_attr(47, struct.pack("!I", random.randint(50, 25000)))
-        attrs += build_attr(48, struct.pack("!I", random.randint(50, 25000)))
+        in_oct = input_octets if input_octets is not None else random.randint(1000, 500000)
+        out_oct = output_octets if output_octets is not None else random.randint(1000, 500000)
+        in_pkt = input_packets if input_packets is not None else random.randint(50, 25000)
+        out_pkt = output_packets if output_packets is not None else random.randint(50, 25000)
+        attrs += build_attr(42, struct.pack("!I", in_oct))
+        attrs += build_attr(43, struct.pack("!I", out_oct))
+        attrs += build_attr(47, struct.pack("!I", in_pkt))
+        attrs += build_attr(48, struct.pack("!I", out_pkt))
 
     attrs += build_attr(44, session_id)
     attrs += build_attr(45, struct.pack("!I", 2))
 
     if acct_status_type in (2, 3):
-        attrs += build_attr(46, struct.pack("!I", random.randint(60, 7200)))
-        attrs += build_attr(85, struct.pack("!I", 60))
+        s_time = session_time if session_time is not None else random.randint(60, 7200)
+        attrs += build_attr(46, struct.pack("!I", s_time))
+        attrs += build_attr(85, struct.pack("!I", interim_interval))
         if acct_status_type == 2:
             attrs += build_attr(49, struct.pack("!I", 1))
+    else:
+        # Include Acct-Interim-Interval in Start packets too
+        attrs += build_attr(85, struct.pack("!I", interim_interval))
 
     attrs += build_attr(61, struct.pack("!I", 18))
     attrs += build_attr(52, struct.pack("!I", 0))
@@ -312,6 +329,17 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
     total_weight = sum(weights)
     streams = []
 
+    session_pools = {}
+    for _, apn, _, _ in stream_configs:
+        if apn not in session_pools:
+            session_pools[apn] = []
+            for _ in range(256):
+                session_pools[apn].append({
+                    "imsi": generate_imsi(profile),
+                    "session_id": generate_session_id(),
+                    "framed_ip": generate_framed_ip(),
+                })
+
     for idx, (name, apn, status_type, pg_id) in enumerate(stream_configs):
         pps_per_stream = pps_total * (weights[idx] / total_weight)
 
@@ -325,12 +353,22 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
             base_pkt = l2 / IPv6(src=src_ip, dst=target_ip) / UDP(sport=1024 + pg_id, dport=1813)
 
         for rid in range(256):
+            sess_data = session_pools[apn][rid]
             payload = build_radius_accounting_request(
                 called_station=apn,
                 acct_status_type=status_type,
                 shared_secret=shared_secret,
                 identifier=rid,
                 profile=profile,
+                session_id=sess_data["session_id"].encode(),
+                imsi=sess_data["imsi"],
+                framed_ip=sess_data["framed_ip"],
+                input_octets=25000 if status_type == 3 else (50000 if status_type == 2 else 0),
+                output_octets=35000 if status_type == 3 else (70000 if status_type == 2 else 0),
+                input_packets=1200 if status_type == 3 else (2400 if status_type == 2 else 0),
+                output_packets=1500 if status_type == 3 else (3000 if status_type == 2 else 0),
+                session_time=60 if status_type == 3 else (120 if status_type == 2 else 0),
+                interim_interval=60,
             )
             pkt = base_pkt / Raw(load=payload)
             streams.append(STLStream(
@@ -360,15 +398,16 @@ def _weighted_stream_choice(stream_configs, weights):
 
 
 def run_udp_direct_load_test(args) -> int:
-    """Minikube/k8s mode: send RADIUS Accounting UDP payloads without TRex STL."""
+    """Minikube/k8s mode: send RADIUS Accounting UDP payloads simulating session lifecycle."""
     import socket
 
     profile = load_profile(args.profile_file)
     secret = args.secret.encode()
     stream_configs = profile.streams or DEFAULT_STREAMS
-    weights = profile.stream_weights
-    if len(weights) != len(stream_configs):
-        weights = [1] * len(stream_configs)
+
+    apns = list(set(cfg[1] for cfg in stream_configs))
+    if not apns:
+        apns = ["OLA.Electric", "Ather.Motors", "JIOCIOT2"]
 
     target_port = 1813
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -377,24 +416,129 @@ def run_udp_direct_load_test(args) -> int:
     sent = 0
     t0 = time.time()
 
+    active_sessions = []
+
     print(f"\n[*] UDP-direct mode → {args.target}:{target_port}")
-    print(f"[*] {len(stream_configs)} streams, {args.pps} PPS, {args.duration}s\n")
+    print(f"[*] Simulating real session lifecycles for APNs: {', '.join(apns)}")
+    print(f"[*] Rate: {args.pps} PPS, Duration: {args.duration}s, Interim Interval: {args.interim_interval}s\n")
 
     try:
         while time.time() < end_at:
-            name, apn, status_type, _pg_id = _weighted_stream_choice(stream_configs, weights)
-            payload = build_radius_accounting_request(
-                called_station=apn,
-                acct_status_type=status_type,
-                shared_secret=secret,
-                identifier=random.randint(0, 255),
-                profile=profile,
-            )
-            sock.sendto(payload, (args.target, target_port))
-            sent += 1
+            now = time.time()
+            packet_sent = False
+
+            # Check if any active session is due for an Interim or Stop
+            due_session = None
+            for s in active_sessions:
+                if now - s["last_packet_time"] >= args.interim_interval:
+                    due_session = s
+                    break
+
+            if due_session is not None:
+                s = due_session
+                if s["state"] in ("START", "INTERIM"):
+                    if s["interim_count"] < s["max_interims"]:
+                        # Send Interim-Update
+                        s["state"] = "INTERIM"
+                        s["interim_count"] += 1
+                        s["session_time"] = int(now - s["start_time"])
+                        s["input_octets"] += random.randint(5000, 50000)
+                        s["output_octets"] += random.randint(5000, 50000)
+                        s["input_packets"] += random.randint(100, 1000)
+                        s["output_packets"] += random.randint(100, 1000)
+                        s["last_packet_time"] = now
+
+                        payload = build_radius_accounting_request(
+                            called_station=s["apn"],
+                            acct_status_type=3,  # Interim-Update
+                            shared_secret=secret,
+                            identifier=random.randint(0, 255),
+                            profile=profile,
+                            session_id=s["session_id"].encode(),
+                            imsi=s["imsi"],
+                            framed_ip=s["framed_ip"],
+                            input_octets=s["input_octets"],
+                            output_octets=s["output_octets"],
+                            input_packets=s["input_packets"],
+                            output_packets=s["output_packets"],
+                            session_time=s["session_time"],
+                            interim_interval=args.interim_interval,
+                        )
+                        sock.sendto(payload, (args.target, target_port))
+                        sent += 1
+                        packet_sent = True
+                    else:
+                        # Send Stop
+                        s["state"] = "STOP"
+                        s["session_time"] = int(now - s["start_time"])
+                        s["input_octets"] += random.randint(5000, 50000)
+                        s["output_octets"] += random.randint(5000, 50000)
+                        s["input_packets"] += random.randint(100, 1000)
+                        s["output_packets"] += random.randint(100, 1000)
+
+                        payload = build_radius_accounting_request(
+                            called_station=s["apn"],
+                            acct_status_type=2,  # Stop
+                            shared_secret=secret,
+                            identifier=random.randint(0, 255),
+                            profile=profile,
+                            session_id=s["session_id"].encode(),
+                            imsi=s["imsi"],
+                            framed_ip=s["framed_ip"],
+                            input_octets=s["input_octets"],
+                            output_octets=s["output_octets"],
+                            input_packets=s["input_packets"],
+                            output_packets=s["output_packets"],
+                            session_time=s["session_time"],
+                            interim_interval=args.interim_interval,
+                        )
+                        sock.sendto(payload, (args.target, target_port))
+                        sent += 1
+                        packet_sent = True
+                        active_sessions.remove(s)
+
+            # If no existing session is due, or active pool is low, start a new session (send START)
+            if not packet_sent:
+                apn = random.choice(apns)
+                imsi = generate_imsi(profile)
+                sess_id = generate_session_id()
+                framed_ip = generate_framed_ip()
+
+                new_sess = {
+                    "session_id": sess_id,
+                    "apn": apn,
+                    "imsi": imsi,
+                    "framed_ip": framed_ip,
+                    "state": "START",
+                    "start_time": now,
+                    "last_packet_time": now,
+                    "session_time": 0,
+                    "input_octets": 0,
+                    "output_octets": 0,
+                    "input_packets": 0,
+                    "output_packets": 0,
+                    "interim_count": 0,
+                    "max_interims": random.randint(2, 5),
+                }
+                active_sessions.append(new_sess)
+
+                payload = build_radius_accounting_request(
+                    called_station=apn,
+                    acct_status_type=1,  # Start
+                    shared_secret=secret,
+                    identifier=random.randint(0, 255),
+                    profile=profile,
+                    session_id=sess_id.encode(),
+                    imsi=imsi,
+                    framed_ip=framed_ip,
+                    interim_interval=args.interim_interval,
+                )
+                sock.sendto(payload, (args.target, target_port))
+                sent += 1
+
             if sent % (args.pps * 2) == 0:
                 elapsed = time.time() - t0
-                print(f"  {elapsed:6.0f}s │ sent={sent:,d}  last={name}")
+                print(f"  {elapsed:6.0f}s │ sent={sent:,d}  active={len(active_sessions)}")
             time.sleep(interval)
     except KeyboardInterrupt:
         print("\n[!] Interrupted")
@@ -536,6 +680,8 @@ def main():
                         help="Use IPv4 L3 in STL streams (minikube / IPv4 clusters)")
     parser.add_argument("--udp-direct", action="store_true",
                         help="Send RADIUS UDP payloads directly (minikube pod, no TRex server)")
+    parser.add_argument("--interim-interval", type=int, default=10,
+                        help="Interval between interim updates in seconds (default: 10)")
     args = parser.parse_args()
 
     if args.udp_direct and args.ipv4:
