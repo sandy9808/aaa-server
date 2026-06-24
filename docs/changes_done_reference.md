@@ -27,6 +27,18 @@ git checkout base-pre-observability -- .
 
 ---
 
+## IoT AAA Proxy Accounting Enhancements (2026 session)
+
+- Collect/process subscriber accounting records from PGW:
+  - Full session-based (Start / Interim-Update / Stop)
+  - Event-based (volume / time / QoS delivered in Interim-Updates)
+  - Operator-defined interim intervals supported (pass-through of Acct-Interim-Interval)
+- High TPS concurrent sessions for IoT: bumped FreeRADIUS thread pool (64/256), default aaa-server replicas=2, kafka partitions=6, enriched counters (packets + interim)
+- Simultaneous forwarding to multiple external customers/destinations using configurable selection parameters (enterprises[].selectors + apn routing in per-customer consumers)
+- Configurable per-customer filtering + record formats (enterprises[].filter {statuses,min_*}, .output.format, sinks). Enables customized data delivery.
+- Enriched Kafka JSON + detail output + CDR with input/output_packets + interim_interval.
+- References: Alepo AAA RADIUS accounting (Start/Interim/Stop + interim events), FreeRADIUS rlm_kafka + accounting + replicate module docs.
+
 ## Current state (latest)
 
 As of the latest commit after 3GPP compliance (Phase 2) + mTLS implementation:

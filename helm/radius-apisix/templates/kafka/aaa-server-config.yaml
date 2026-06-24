@@ -38,10 +38,12 @@ data:
     max_requests = 16384
 
     thread pool {
-        start_servers = 32
-        max_servers = 128
-        min_spare_servers = 16
-        max_spare_servers = 64
+        # High TPS / high concurrent sessions support for IoT customers (PGW accounting load).
+        # Tune based on expected TPS (e.g. 500+ TPS short sessions common in IoT). Monitor with Grafana.
+        start_servers = 64
+        max_servers = 256
+        min_spare_servers = 32
+        max_spare_servers = 128
         max_requests_per_server = 0
     }
 
@@ -75,9 +77,9 @@ data:
     }
 
 {{- if and .Values.freeradius.egress.radiusDestinations (gt (len .Values.freeradius.egress.radiusDestinations) 0) }}
-    # 2.8 Distribution (RADIUS fanout MVP): replicate accounting packets to extra endpoints.
-    # We register the replicate module + home servers for correctness.
-    # The trigger sends fire-and-forget copies (local Accounting-Response to client is never blocked).
+    # 2.8: Forwarding to multiple external customers/destinations simultaneously (RADIUS path).
+    # Use alongside Kafka enterprises for configurable selection + multi-protocol delivery.
+    # replicate = fire-and-forget copies of Start/Interim/Stop (session + event records).
     replicate {
         # duplicate module for fanout copies
     }
@@ -165,8 +167,11 @@ data:
             # 2.7 Generate raw CDR records (detail files). Full session CDRs planned Ph2.
             cdr-detail
 {{- end }}
-            # 2.3 + 2.4: All Acct-Status-Type values (Start/Interim-Update/Stop) are accepted
-            # and published via rlm_kafka (see kafka messages.conf). Event records use Interim.
+            # 2.3 + 2.4: Collect/process subscriber accounting from PGW:
+            # - Session-based: Start (1), Interim-Update (3), Stop (2)
+            # - Event-based: volume/time/QoS changes delivered as Interim-Update records (with counters + attrs)
+            # - Operator-defined interim updates: transparently forwarded (Acct-Interim-Interval set by PGW/operator)
+            # All are published to Kafka (and optional radius fanout) for multi-customer delivery.
             kafka
 {{- if and .Values.freeradius.egress.radiusDestinations (gt (len .Values.freeradius.egress.radiusDestinations) 0) }}
             # 2.8 (MVP): Replicate accounting packets (Start/Interim/Stop) to additional RADIUS endpoints.

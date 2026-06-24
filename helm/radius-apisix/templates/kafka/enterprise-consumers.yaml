@@ -20,20 +20,75 @@ data:
     TOPIC="{{ $.Values.kafka.topics.accounting }}"
     GROUP="{{ .consumerGroup }}"
     APN="{{ .apn }}"
-    echo "[*] ${GROUP} consuming ${TOPIC} for APN=${APN} via ${BROKER}"
+    # Configurable selection + filtering for this customer (IoT multi-dest per-customer delivery)
+    SELECTORS_JSON='{{ toJson (.selectors | default list) }}'
+    FILTER_STATUSES='{{ (index . "filter" | default dict).statuses | default list | join "," }}'
+    MIN_IN_OCTETS={{ (index . "filter" | default dict).min_input_octets | default 0 }}
+    MIN_SESSION_TIME={{ (index . "filter" | default dict).min_session_time | default 0 }}
+    OUTPUT_FORMAT='{{ (index . "output" | default dict).format | default "json" }}'
+
+    echo "[*] ${GROUP} consuming ${TOPIC} for APN=${APN} (multi-customer, configurable selection/filters) via ${BROKER}"
+    echo "[*] selectors=${SELECTORS_JSON} filter_statuses=${FILTER_STATUSES} min_in=${MIN_IN_OCTETS}"
     . /scripts/format-accounting-detail.sh || true
+
+    # Selection: matches if APN (called_station) matches primary or any selector.
+    # Configurable selection parameters allow routing the same record to multiple customers.
+    matches_customer() {
+        line="$1"
+        case "$line" in
+            *"\"apn\":\"${APN}\""*|*"\"called_station\":\"${APN}\""*) return 0 ;;
+        esac
+        # selector support: basic implementation (field match contains). For prod use real consumer or jq.
+        # Example selector: { "field": "nas_ip", "match": "10.85." }
+        if echo "$SELECTORS_JSON" | grep -q '"field"' 2>/dev/null; then
+            # simplistic: extract and check if value present in json line
+            sel_field=$(echo "$SELECTORS_JSON" | sed -n 's/.*"field":"\([^"]*\)".*/\1/p' | head -1)
+            sel_match=$(echo "$SELECTORS_JSON" | sed -n 's/.*"match":"\([^"]*\)".*/\1/p' | head -1)
+            if [ -n "$sel_field" ] && [ -n "$sel_match" ]; then
+                case "$line" in
+                    *"\"${sel_field}\":\"${sel_match}"*) return 0 ;;
+                    *"\"${sel_field}\":${sel_match}"*) return 0 ;;
+                esac
+            fi
+        fi
+        return 1
+    }
+
+    # Per-customer filtering for record format / customized data delivery
+    passes_filter() {
+        line="$1"
+        json=$(echo "$line" | sed 's/^CreateTime:[0-9]*[[:space:]]*//')
+        status=$(echo "$json" | sed -n 's/.*"status":"\([^"]*\)".*/\1/p')
+        ino=$(echo "$json" | sed -n 's/.*"input_octets":\([0-9]*\).*/\1/p' | head -1)
+        stime=$(echo "$json" | sed -n 's/.*"session_time":\([0-9]*\).*/\1/p' | head -1)
+        [ -z "$ino" ] && ino=0
+        [ -z "$stime" ] && stime=0
+
+        if [ -n "${FILTER_STATUSES}" ]; then
+            case ",${FILTER_STATUSES}," in
+                *",${status},"*) ;;
+                *) return 1 ;;
+            esac
+        fi
+        [ "${ino:-0}" -lt "${MIN_IN_OCTETS:-0}" ] && return 1
+        [ "${stime:-0}" -lt "${MIN_SESSION_TIME:-0}" ] && return 1
+        return 0
+    }
 
     consume_one() {
         line="$1"
-        case "$line" in
-            *"\"apn\":\"${APN}\""*|*"\"called_station\":\"${APN}\""*) ;;
-            *) return 0 ;;
-        esac
+        matches_customer "$line" || return 0
+        passes_filter "$line" || return 0
 
 {{- $sinks := .sinks | default (list (dict "type" "log")) }}
 {{- range $sink := $sinks }}
 {{- if eq $sink.type "log" }}
-        format_accounting_detail "${line}" || echo "[$(date -Iseconds)] ${line}"
+        if [ "$OUTPUT_FORMAT" = "detail" ]; then
+            format_accounting_detail "${line}" || echo "[$(date -Iseconds)] ${line}"
+        else
+            # json (default) or csv stub - emit enriched for customer delivery
+            echo "$line"
+        fi
 {{- else if or (eq $sink.type "http") (eq $sink.type "https") }}
         json_part=$(echo "$line" | sed 's/^CreateTime:[0-9]*[[:space:]]*//')
         curl -sS -X POST -H "Content-Type: application/json" \

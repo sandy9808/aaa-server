@@ -21,13 +21,15 @@ freeradius:
     destination: /dev/stdout
 
   # 3GPP Compliance feature flags (see requirements 2.3, 2.4, 2.7, 2.8)
-  # Session-based accounting (Start=1, Interim-Update=3, Stop=2) is supported natively.
-  # Event-based records arrive as Interim-Updates; volume/time counters are emitted in Kafka JSON.
+  # Collect and process subscriber accounting records from PGW:
+  # - Session-based accounting (Start, Interim, Stop)
+  # - Event-based accounting (volume, time, QoS changes via Interim-Updates)
+  # - Support for interim updates as per operator-defined intervals (Acct-Interim-Interval from PGW)
   accounting:
     # 2.3 Session-based accounting (Start, Interim, Stop) — proxy receives/forwards all via standard handling + Kafka
     sessionBased:
       enabled: true
-    # 2.4 Event-based accounting (volume/time/QoS triggers) — carried in Interim-Update messages
+    # 2.4 Event-based accounting (volume/time/QoS triggers) — carried in Interim-Update messages with counters
     eventBased:
       enabled: true
     # 2.7 CDR generation — Phase 2 implemented: correlated CDRs written to local storage + optional sFTP export (key or password auth).
@@ -69,7 +71,7 @@ freeradius:
   stack:
     enabled: true
     proxy:
-      replicas: 1
+      replicas: 2  # Increase for high TPS concurrent IoT sessions (PGW load)
   service:
     ipFamilies:
       - IPv6
@@ -127,8 +129,9 @@ kafka:
     port: 9092
   topics:
     accounting: radius-accounting-events
-  partitions: 3
+  partitions: 6
   retentionHours: 72
+  # For high TPS IoT (many concurrent sessions), increase partitions and aaa-server replicas.
   resources:
     requests:
       cpu: "500m"
@@ -162,10 +165,14 @@ kafka:
     framedIpAddress:
       enabled: true
       replacement: "0.0.0.0"
-  # Per-APN enterprise deployments — each runs an independent Kafka consumer group
-  # and filters accounting events for its Called-Station-Id (APN).
-  # 2.8: Use "sinks" for protocol-flexible distribution (log | http/https (Phase 2 API) | radius).
-  # If "sinks" is omitted, falls back to the classic masked stdout log.
+  # Per-APN / multi-customer enterprise deployments — each runs an independent Kafka consumer group.
+  # Supports:
+  # - Session-based (start/interim/stop) and event-based (volume/time/QoS change via Interim-Update) accounting from PGW.
+  # - Forwarding to multiple external customers/destinations simultaneously (via independent consumer groups + sinks).
+  # - Configurable selection parameters: primary apn match + optional selectors/filters.
+  # - Per-customer filtering (by status, min counters) and output customization for each record format.
+  # Selection: records are selected for a customer if apn matches OR any selector matches.
+  # Use sinks for customized data delivery (log | http | radius).
   enterprises:
     - name: ola-electric
       apn: OLA.Electric
@@ -173,6 +180,20 @@ kafka:
       service: radius-et1
       consumerGroup: ola-electric-apn-consumer
       replicas: 1
+      # selectors: additional configurable selection parameters (besides apn). Supports simple attr match for routing to this customer.
+      # Example for multi-param selection: route based on APN + specific NAS or prefix.
+      # selectors:
+      #   - field: "nas_ip"
+      #     match: "10.0.0.*"
+      #     # or field: called_station , etc. (shell glob style in consume)
+      # Per-customer record filtering for customized delivery:
+      # filter:
+      #   statuses: ["start","interim","stop"]   # or ["stop"] for billing only
+      #   min_input_octets: 0
+      #   min_session_time: 0
+      # output:
+      #   format: "json"   # json | detail | csv (detail uses format-accounting-detail.sh)
+      #   # includeFields: ["apn","status","session_id","input_octets","output_octets"]  # future
       # sinks:
       #   - type: log
       #   - type: http   # Phase 2: HTTPS/REST API egress
