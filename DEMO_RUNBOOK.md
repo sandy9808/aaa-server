@@ -75,7 +75,7 @@ oc exec -it kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
 ### 1c. Watch aaa-server Live JSON Logs
 
 ```bash
-oc logs deploy/aaa-server -n $NS -c freeradius-kafka --tail=20 -f
+oc logs pod/aaa-server-69d859dff8-b9rdc --tail=50
 ```
 
 **What to show**: Every Accounting-Request is logged as a single JSON line with all 3GPP attributes.
@@ -94,7 +94,7 @@ oc exec -it kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
   --from-beginning --max-messages 200 2>/dev/null \
-  | grep '"status":"interim"' | head -3 | python3 -m json.tool
+  | grep '"status":"interim"' | head -3
 ```
 
 **What to show in the output**:
