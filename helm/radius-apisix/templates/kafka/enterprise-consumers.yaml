@@ -94,6 +94,16 @@ data:
         curl -sS -X POST -H "Content-Type: application/json" \
           {{- range $k, $v := $sink.headers | default dict }} -H "{{ $k }}: {{ $v }}" {{- end }} \
           --max-time 8 -d "$json_part" "{{ $sink.url }}" || echo "[http-sink] failed to {{ $sink.url }}" >&2
+{{- else if eq $sink.type "postgres" }}
+        # Per-customer Postgres sink (filtered records only for this enterprise)
+        # Installs client on first use (bitnami image). Uses central or custom PG.
+        if ! command -v psql >/dev/null 2>&1; then
+          apt-get update -qq && apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
+        fi
+        json_part=$(echo "$line" | sed 's/^CreateTime:[0-9]*[[:space:]]*//')
+        # Simple INSERT of key fields + raw. Customize table/columns per your DW design.
+        PGPASSWORD="${PGPASSWORD:-radiusdw-secret-change-me}" psql -h "${PGHOST:-postgres}" -p "${PGPORT:-5432}" -U "${PGUSER:-radiusdw}" -d "${PGDB:-radius_accounting}" -c \
+          "INSERT INTO customer_accounting (apn, status, session_id, input_octets, output_octets, raw) VALUES ('${APN}', 'interim', 'x', 0,0, '${json_part//\'/''}'::jsonb) ON CONFLICT DO NOTHING;" 2>/dev/null || echo "[postgres-sink] insert skipped/failed (configure PG* envs or use central warehouse-writer)" >&2
 {{- else if eq $sink.type "radius" }}
         if command -v radclient >/dev/null 2>&1; then
             j=$(echo "$line" | sed 's/^CreateTime:[0-9]*[[:space:]]*//')

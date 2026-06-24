@@ -55,11 +55,18 @@ radius-apisix:
   grafana:
     enabled: false
 
-  # Enable for Postgres Data Warehouse testing (central store of all PGW accounting + session correlation)
+  # Enable for Postgres Data Warehouse testing (central store of all PGW accounting + session correlation).
+  # Use POSTGRES=1 ./deploy.sh for quick enable, or uncomment:
   # postgres:
   #   enabled: true
+  #   auth:
+  #     password: "devpassword123"
   #   warehouse:
   #     enabled: true
+  #     batchSize: 100   # smaller for minikube
+  #     flushIntervalSeconds: 3
+  #     allowedApns: ""  # or e.g. "OLA.Electric" for per-customer DW slice
+  #     correlateSessions: true
 
   loadGenerator:
     enabled: true

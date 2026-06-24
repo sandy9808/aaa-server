@@ -27,10 +27,17 @@ echo "[*] helm dependency update..."
 helm dependency update "${CHART_DIR}"
 
 echo "[*] helm install ${RELEASE} (radius-minikube umbrella)..."
+POSTGRES_SETS=""
+if [ "${POSTGRES:-}" = "1" ] || [ "${POSTGRES_ENABLED:-}" = "true" ]; then
+  echo "[*] Enabling Postgres Data Warehouse for this deploy"
+  POSTGRES_SETS="--set radius-apisix.postgres.enabled=true --set radius-apisix.postgres.warehouse.enabled=true"
+fi
+
 helm upgrade --install "${RELEASE}" "${CHART_DIR}" -n "${NAMESPACE}" \
   -f "${VALUES}" \
   --set radius-apisix.namespace="${NAMESPACE}" \
   --set radius-apisix.serviceAccount.name="${SA}" \
+  ${POSTGRES_SETS} \
   --timeout 10m
 
 echo ""
@@ -46,5 +53,12 @@ echo "Logs:"
 echo "  kubectl logs -n ${NAMESPACE} deploy/aaa-server -f"
 echo "  kubectl logs -n ${NAMESPACE} deploy/apisix-radius-lb -f"
 echo "  kubectl logs -n ${NAMESPACE} deploy/radius-load -f"
+if [ "${POSTGRES:-}" = "1" ] || [ "${POSTGRES_ENABLED:-}" = "true" ]; then
+  echo "Postgres DW:"
+  echo "  kubectl logs -n ${NAMESPACE} deploy/warehouse-writer -f"
+  echo "  kubectl exec -it statefulset/postgres -n ${NAMESPACE} -- psql -U radiusdw -d radius_accounting"
+fi
 echo ""
 echo "Teardown: ./minikube-helm-charts/undeploy.sh"
+echo ""
+echo "To enable DW on next run: POSTGRES=1 ./minikube-helm-charts/deploy.sh"
