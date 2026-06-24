@@ -248,6 +248,54 @@ cdr:
     remoteDir: "/upload/cdrs"
     # For Phase 2: mount secret as volume, script uses curl --key or sshpass if password
 
+# Postgres as Data Warehouse for accounting records.
+# Stores raw PGW subscriber accounting events (session-based + event-based) + correlated sessions.
+# Enables analytics, per-customer queries, long-term retention, custom filtering.
+# Integrates with Kafka events (central writer consumes topic).
+# High-TPS friendly: batch inserts + COPY path in ingester.
+postgres:
+  enabled: false
+  image:
+    repository: bitnamilegacy/postgresql
+    tag: "16"
+    pullPolicy: IfNotPresent
+  service:
+    name: postgres
+    port: 5432
+  auth:
+    username: radiusdw
+    password: "radiusdw-secret-change-me"
+    database: radius_accounting
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "2"
+      memory: "2Gi"
+  storage:
+    enabled: true
+    size: "10Gi"
+    # storageClassName: ""
+  # Warehouse ingester: consumes Kafka accounting topic and writes to PG in a processing loop.
+  # Supports the full requirements: session/event records, interim updates, multi-customer.
+  warehouse:
+    enabled: true
+    replicas: 1
+    consumerGroup: "postgres-warehouse-writer"
+    resources:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "1"
+        memory: "1Gi"
+    # Batching for high TPS IoT
+    batchSize: 200
+    flushIntervalSeconds: 5
+    # If true, writer also updates correlated session rows (in addition to raw events table)
+    correlateSessions: true
+
 grafana:
   enabled: true
   image:

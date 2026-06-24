@@ -192,6 +192,7 @@ A separate `cdr-processor` deployment (when `cdr.enabled`) correlates Start/Inte
 | `kafka-broker` | `bitnamilegacy/kafka:3.9.0` | TCP 9092 | Durable event bus |
 | Enterprise APN pods | `bitnamilegacy/kafka:3.9.0` + stunnel/socat + freeradius | TCP 9092 + 1813 | Per-APN: Kafka consumer + stunnel/socat for secure outgoing + optional multi-sink |
 | `cdr-processor` | `bitnamilegacy/kafka:3.9.0` | TCP 9092 | Session correlator (Start+Interim+Stop → complete CDRs) + local file + sFTP |
+| `postgres` + `warehouse-writer` | bitnamilegacy/postgresql + python | TCP 5432 | **Data Warehouse**: raw `accounting_events` + correlated `sessions`. Continuous Python loop consumes Kafka and performs batched inserts (supports session+event accounting, interim updates, multi-customer queries) |
 | Grafana | `grafana/grafana:10.0.3` | HTTP | Ops dashboards |
 
 ---

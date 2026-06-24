@@ -510,6 +510,38 @@ Kafka path runs in parallel for async events / CDRs. Internal loopbacks use IPv4
 
 ---
 
+## Postgres Data Warehouse (new)
+
+Use Postgres as the central analytics / data warehouse for all subscriber accounting records.
+
+```yaml
+postgres:
+  enabled: true
+  warehouse:
+    enabled: true
+    batchSize: 200
+    correlateSessions: true
+```
+
+- `accounting_events` table: every Start/Interim/Stop (session + event-based records with octets, packets, interim_interval, 3GPP attrs, raw_json).
+- `sessions` table: correlated view (updated in the continuous ingester loop).
+- The `warehouse-writer` deployment runs a Python Kafka→Postgres processing **loop** (poll → batch → insert → flush on size/timer).
+- All data from PGW flows through Kafka → writer (high TPS friendly).
+- Per-customer: query by `apn` + your `filter` criteria. Example:
+  ```sql
+  SELECT * FROM accounting_events
+  WHERE apn = 'OLA.Electric' AND status = 'stop' AND input_octets > 1000000
+  ORDER BY received_at DESC LIMIT 100;
+  ```
+- Enable in minikube for testing: uncomment in `minikube-helm-charts/values.yaml`.
+
+Connect from pod:
+```bash
+kubectl exec -it deploy/warehouse-writer -n freeradius -- psql "host=postgres port=5432 user=radiusdw password=... dbname=radius_accounting"
+```
+
+See `files/warehouse/schema.sql` and `files/warehouse/ingest_to_postgres.py` for the exact loop + schema.
+
 ## Minikube chart updates
 
 After editing `helm/radius-apisix/`, refresh the packaged subchart before upgrading the umbrella release:

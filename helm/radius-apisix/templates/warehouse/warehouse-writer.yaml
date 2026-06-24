@@ -1,0 +1,74 @@
+{{- if and .Values.postgres.enabled .Values.postgres.warehouse.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: warehouse-writer
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app: warehouse-writer
+data:
+  schema.sql: |
+{{ $.Files.Get "files/warehouse/schema.sql" | indent 4 }}
+  ingest.py: |
+{{ $.Files.Get "files/warehouse/ingest_to_postgres.py" | indent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: warehouse-writer
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app: warehouse-writer
+    app.kubernetes.io/component: data-warehouse
+spec:
+  replicas: {{ .Values.postgres.warehouse.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app: warehouse-writer
+  template:
+    metadata:
+      labels:
+        app: warehouse-writer
+    spec:
+{{- include "radius-apisix.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: ingester
+          # Use a python image. For production prefer a pre-built image with deps baked in.
+          # The command does runtime pip for dev/minikube convenience.
+          image: python:3.11-slim
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+            - |
+              pip install kafka-python psycopg2-binary --quiet 2>/dev/null || true
+              exec python /scripts/ingest.py
+          env:
+            - name: BROKER
+              value: "{{ include "radius-apisix.kafkaBroker" . }}"
+            - name: TOPIC
+              value: "{{ .Values.kafka.topics.accounting }}"
+            - name: GROUP
+              value: "{{ .Values.postgres.warehouse.consumerGroup }}"
+            - name: POSTGRES_DSN
+              value: "{{ include "radius-apisix.postgresDSN" . }}"
+            - name: BATCH_SIZE
+              value: "{{ .Values.postgres.warehouse.batchSize | default 200 }}"
+            - name: FLUSH_SECS
+              value: "{{ .Values.postgres.warehouse.flushIntervalSeconds | default 5 }}"
+            - name: CORRELATE_SESSIONS
+              value: "{{ .Values.postgres.warehouse.correlateSessions | default true }}"
+          resources:
+            {{- toYaml (.Values.postgres.warehouse.resources | default dict) | nindent 12 }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+          securityContext:
+            runAsUser: 0   # needed for pip in slim if not rootless image
+      volumes:
+        - name: scripts
+          configMap:
+            name: warehouse-writer
+            defaultMode: 0755
+{{- end }}
