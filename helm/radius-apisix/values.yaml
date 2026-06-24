@@ -298,6 +298,8 @@ postgres:
     # Optional: comma-separated list of APNs to ingest into the DW (selection param).
     # Leave empty to store everything (recommended). Enables per-customer DW subsets.
     allowedApns: ""
+    # Retention for high-volume IoT DW (days). Ingester prunes old events in a loop.
+    retentionDays: 90
 
 grafana:
   enabled: true

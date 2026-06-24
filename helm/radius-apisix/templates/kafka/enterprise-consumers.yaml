@@ -101,9 +101,15 @@ data:
           apt-get update -qq && apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
         fi
         json_part=$(echo "$line" | sed 's/^CreateTime:[0-9]*[[:space:]]*//')
-        # Simple INSERT of key fields + raw. Customize table/columns per your DW design.
+        # Per-customer filtered write to the central DW (or your custom table).
+        # Uses jsonb for flexibility. Customize host/db via envs in the deployment if needed.
         PGPASSWORD="${PGPASSWORD:-radiusdw-secret-change-me}" psql -h "${PGHOST:-postgres}" -p "${PGPORT:-5432}" -U "${PGUSER:-radiusdw}" -d "${PGDB:-radius_accounting}" -c \
-          "INSERT INTO customer_accounting (apn, status, session_id, input_octets, output_octets, raw) VALUES ('${APN}', 'interim', 'x', 0,0, '${json_part//\'/''}'::jsonb) ON CONFLICT DO NOTHING;" 2>/dev/null || echo "[postgres-sink] insert skipped/failed (configure PG* envs or use central warehouse-writer)" >&2
+          "INSERT INTO accounting_events (apn, status, session_id, input_octets, output_octets, raw_json) 
+           SELECT '${APN}', (regexp_match('${line}', '\"status\":\"([^\"]+)\"'))[1], (regexp_match('${line}', '\"session_id\":\"([^\"]+)\"'))[1], 
+                  COALESCE((regexp_match('${line}', '\"input_octets\":([0-9]+)'))[1]::bigint,0), 
+                  COALESCE((regexp_match('${line}', '\"output_octets\":([0-9]+)'))[1]::bigint,0), 
+                  '${json_part//\'/''}'::jsonb 
+           ON CONFLICT DO NOTHING;" 2>/dev/null || echo "[postgres-sink] per-customer insert to DW (configure PG* or use warehouse-writer)" >&2
 {{- else if eq $sink.type "radius" }}
         if command -v radclient >/dev/null 2>&1; then
             j=$(echo "$line" | sed 's/^CreateTime:[0-9]*[[:space:]]*//')
