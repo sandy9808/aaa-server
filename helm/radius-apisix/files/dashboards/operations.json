@@ -361,7 +361,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "radius_packets_per_second",
+          "expr": "radius_packets_per_second{namespace=~\".*\"}",
           "range": true,
           "refId": "A"
         }
@@ -424,7 +424,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "radius_packets_total",
+          "expr": "radius_packets_total{namespace=~\".*\"}",
           "range": true,
           "refId": "A"
         }
@@ -487,7 +487,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "radius_desired_replicas",
+          "expr": "radius_desired_replicas{namespace=~\".*\"}",
           "range": true,
           "refId": "A"
         }
