@@ -10,6 +10,8 @@ metadata:
 data:
   schema.sql: |
 {{ $.Files.Get "files/warehouse/schema.sql" | indent 4 }}
+  sample_queries.sql: |
+{{ $.Files.Get "files/warehouse/sample_queries.sql" | indent 4 }}
   ingest.py: |
 {{ $.Files.Get "files/warehouse/ingest_to_postgres.py" | indent 4 }}
 ---
