@@ -75,7 +75,7 @@ oc exec -it kafka-broker-7bbd9fd668-b5zwg -n $NS -- \
 ### 1c. Watch aaa-server Live JSON Logs
 
 ```bash
-oc logs pod/aaa-server-69d859dff8-b9rdc --tail=50
+oc logs pod/aaa-server-5878f5c697-6t9ps --tail=50
 ```
 
 **What to show**: Every Accounting-Request is logged as a single JSON line with all 3GPP attributes.
