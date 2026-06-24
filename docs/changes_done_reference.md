@@ -46,16 +46,16 @@ git checkout base-pre-observability -- .
 
 ## Current state (latest)
 
-As of the latest commit after 3GPP compliance (Phase 2) + mTLS implementation:
+As of the latest commit:
 
-- mTLS RadSec with stunnel + socat sidecars (aaa-server client mode + enterprise server/client) using separate Secrets (`stunnel-server-certs`, `stunnel-client-certs`)
-- Pure Helm: Secrets created from base64 in values (or defaults); no external kubectl for certs
+- Pure Kafka + Postgres data warehouse architecture
+- aaa-server is single-container FreeRADIUS + rlm_kafka (no sidecars)
 - PII masking implemented at aaa-server FreeRADIUS config (update request before kafka/detail) — masked in logs + Kafka
 - RADIUS fanout (aaa-server `freeradius.egress.radiusDestinations`)
 - Enterprise multi-sink distribution (`kafka.enterprises[].sinks`: log / http / https / radius)
+- Postgres DW for accounting records (events + sessions + aggregates)
 - CDR generation + session correlation (`cdr.enabled=true` + `cdr-processor` deployment with local storage + optional sFTP export)
 - Enriched Kafka messages for event-based + session correlation (interim octets, charging_id, RAT, etc.)
-- stunnel/socat configs follow main branch reference (foreground global, 127.0.0.1 internal loopback, /stunnel/*-certs mounts)
 
 ## Previous state (before 3GPP features)
 
@@ -95,8 +95,8 @@ Implemented full support in `helm/radius-apisix` for:
   - Consumers dispatch to all sinks.
   - stunnel + socat sidecars for secure outgoing RadSec with mTLS in aaa-server and enterprise pods. Separate Secrets by default (stunnel-server-certs, stunnel-client-certs). Provide base64 in your Helm values file (generate openssl locally); chart templates create the Secrets on helm install. No kubectl commands needed. mTLS enforced. Self-signed for air-gapped.
 
-  **Current data flow (UDP-to-TCP conversion + mTLS RadSec):**
-  FR (aaa-server) proxies accounting to local UDP 18130 → socat UDP6-LISTEN:18130 → TCP6 [::1]:18131 → stunnel client (mTLS using client certs/CA) → TLS to enterprise-service:1813 → stunnel server (require client cert + CA) → TCP [::1]:18132 → socat TCP6 → UDP6 [::1]:1813 → FR (enterprise). Kafka path runs in parallel. See [docs/architecture.md](architecture.md) for full steps.
+  **Current data flow (Kafka primary):**
+  aaa-server publishes to Kafka topic. Kafka consumers per enterprise dispatch to sinks or Postgres DW. Optional direct RADIUS fanout from aaa-server. See [docs/architecture.md](architecture.md) for full steps.
 
 **Helm values highlights** (see values.yaml):
 

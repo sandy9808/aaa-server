@@ -68,7 +68,6 @@ If omitted, uses cluster default StorageClass. PVC is created automatically when
 helm upgrade --install aaa-proxy ./helm/radius-apisix \
   -n freeradius --create-namespace \
   --set namespace=freeradius \
-  --set stunnel.enabled=true \
   --set cdr.enabled=true \
   --set cdr.storage.enabled=true \
   --set cdr.storage.size=5Gi \
@@ -80,7 +79,6 @@ Key values for current flow (Kafka primary):
 - `cdr.storage.storageClassName=ocs-storagecluster-ceph-rbd` → dedicated PVC (when using file CDRs).
 - `kafka.enterprises[]` → defines per-APN Kafka consumers + sinks.
 - `postgres.enabled` + `postgres.warehouse.enabled` → enables Postgres DW.
-- No separate mTLS receiver pods in the main aaa-server path (use Kafka consumers + sinks or direct fanout).
 
 See root README.md for quick start.
 
@@ -312,17 +310,14 @@ Consumers dispatch the (filtered, selected) record to every configured sink. Thi
 
 Refer to Alepo AAA RADIUS server docs (accounting flows) and FreeRADIUS (rlm_kafka, replicate, accounting policies) for equivalent behaviors.
 
-**Note on secure delivery:**
+**Note on delivery options:**
 
-The direct mTLS RadSec path using stunnel + socat sidecars in the aaa-server has been removed. 
+The aaa-server deployment is a single-container FreeRADIUS + rlm_kafka process (plus optional direct RADIUS fanout via `freeradius.egress.radiusDestinations`).
 
-The aaa-server deployment is now a single-container FreeRADIUS + rlm_kafka process (plus optional direct RADIUS fanout via `freeradius.egress.radiusDestinations`).
-
-For secure/custom delivery to external customers, use:
+For delivery to external customers, use:
 - Kafka + per-enterprise consumers with `sinks` (http/https or radius replay)
 - Or the Postgres data warehouse for analytics
-
-If mTLS to downstream RADIUS is still required, it can be handled at the sink level or via a dedicated sidecar on consumer pods (not in aaa-server).
+- Direct RADIUS fanout from aaa-server when configured.
 
 **CDR generation (Phase 2 - correlates sessions into complete records with sFTP):**
 
@@ -455,7 +450,7 @@ High-level:
 - (Optional) RADIUS fanout via `freeradius.egress.radiusDestinations` using the replicate module
 - Kafka consumers (per enterprise) filter and dispatch to sinks (log / http / radius)
 
-The aaa-server deployment contains only the main FreeRADIUS container. No stunnel or socat sidecars.
+The aaa-server deployment contains only the main FreeRADIUS container.
 
 | Component | Log / data content |
 |-----------|--------------------|

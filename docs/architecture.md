@@ -203,7 +203,7 @@ A separate `cdr-processor` deployment (when `cdr.enabled`) correlates Start/Inte
 4. (Optional) If `freeradius.egress.radiusDestinations` is set, packets are also replicated using the `replicate` module.
 5. Kafka consumers (independent per enterprise) read events, apply any per-customer filters, and forward to the configured sinks.
 
-The `aaa-server` Deployment runs a single FreeRADIUS container (no stunnel or socat sidecars).
+The `aaa-server` Deployment runs a single FreeRADIUS container.
 
 See [docs/deployment-guide.md](deployment-guide.md) for full steps.
 
