@@ -283,7 +283,7 @@ postgres:
     enabled: true
     image:
       repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/warehouse-writer
-      tag: "latest"
+      tag: "1.0.0-amd64"
       pullPolicy: Always
     replicas: 1
     consumerGroup: "postgres-warehouse-writer"
