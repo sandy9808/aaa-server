@@ -281,6 +281,10 @@ postgres:
   # Supports the full requirements: session/event records, interim updates, multi-customer.
   warehouse:
     enabled: true
+    image:
+      repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/warehouse-writer
+      tag: "latest"
+      pullPolicy: Always
     replicas: 1
     consumerGroup: "postgres-warehouse-writer"
     resources:
