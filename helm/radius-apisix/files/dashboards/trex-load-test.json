@@ -1,5 +1,5 @@
 {
-  "title": "TRex RADIUS Load Test Overview",
+  "title": "TRex RADIUS Load Test + Realtime Storage (Postgres DW)",
   "uid": "trex-radius-loadtest",
   "tags": ["trex", "radius", "load-test", "500tps"],
   "timezone": "utc",

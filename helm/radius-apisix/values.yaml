@@ -256,7 +256,7 @@ cdr:
 postgres:
   enabled: false
   image:
-    repository: bitnamilegacy/postgresql
+    repository: devopsartifact.jio.com/docker-virtual-all/bitnamilegacy/postgresql
     tag: "16"
     pullPolicy: IfNotPresent
   service:

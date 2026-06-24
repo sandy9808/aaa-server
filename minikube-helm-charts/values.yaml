@@ -25,7 +25,7 @@ radius-apisix:
         - IPv4
       ipFamilyPolicy: SingleStack
     kafkaImage:
-      repository: sandy007x/freeradius-kafka
+      repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/freeradius-kafka
       tag: "3.2.4-kafka-arm64-native"
       pullPolicy: IfNotPresent
     image:
@@ -42,13 +42,13 @@ radius-apisix:
       enabled: true
       path: /dev/stdout
     image:
-      repository: apache/apisix
+      repository: devopsartifact.jio.com/docker-virtual-all/apache/apisix
       tag: "3.11.0-debian"
       pullPolicy: IfNotPresent
 
   kafka:
     image:
-      repository: bitnamilegacy/kafka
+      repository: devopsartifact.jio.com/docker-virtual-all/bitnamilegacy/kafka
       tag: "3.9.0"
       pullPolicy: IfNotPresent
 
@@ -71,7 +71,7 @@ radius-apisix:
   loadGenerator:
     enabled: true
     image:
-      repository: sandy007x/radius-load
+      repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-load
       tag: minikube
       pullPolicy: IfNotPresent
 

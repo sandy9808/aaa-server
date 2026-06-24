@@ -36,9 +36,10 @@ data:
         {{- end }}
       {{- if .Values.postgres.enabled }}
       - name: Postgres-DW
+        uid: postgres-dw
         type: postgres
         access: proxy
-        url: "http://dummy"   # not used for postgres plugin
+        url: "http://dummy"
         database: {{ .Values.postgres.auth.database | quote }}
         user: {{ .Values.postgres.auth.username | quote }}
         jsonData:
