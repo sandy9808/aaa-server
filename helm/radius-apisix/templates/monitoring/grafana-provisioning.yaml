@@ -34,6 +34,24 @@ data:
           tlsSkipVerify: true
           httpMethod: GET
         {{- end }}
+      {{- if .Values.postgres.enabled }}
+      - name: Postgres-DW
+        type: postgres
+        access: proxy
+        url: "http://dummy"   # not used for postgres plugin
+        database: {{ .Values.postgres.auth.database | quote }}
+        user: {{ .Values.postgres.auth.username | quote }}
+        jsonData:
+          sslmode: "disable"
+          host: {{ include "radius-apisix.postgresHost" . | quote }}
+          port: {{ .Values.postgres.service.port }}
+          database: {{ .Values.postgres.auth.database | quote }}
+          maxOpenConns: 10
+          maxIdleConns: 2
+        secureJsonData:
+          password: {{ .Values.postgres.auth.password | quote }}
+        editable: true
+      {{- end }}
 
 ---
 # ---------------------------------------------------------------
