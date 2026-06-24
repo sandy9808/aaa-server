@@ -235,7 +235,7 @@ cdr:
     enabled: true
     size: "2Gi"
     localDir: "/cdrs"
-    # storageClassName: ocs-storagecluster-ceph-rbd   # OpenShift example (OCS); omit for default StorageClass or use minikube's standard
+    storageClassName: "ocs-storagecluster-ceph-rbd"
   # Optional sFTP export of completed CDR files (Phase 2)
   sftp:
     enabled: false
@@ -276,7 +276,7 @@ postgres:
   storage:
     enabled: true
     size: "10Gi"
-    # storageClassName: ""
+    storageClassName: "ocs-storagecluster-ceph-rbd"
   # Warehouse ingester: consumes Kafka accounting topic and writes to PG in a processing loop.
   # Supports the full requirements: session/event records, interim updates, multi-customer.
   warehouse:
@@ -297,7 +297,7 @@ postgres:
     correlateSessions: true
     # Optional: comma-separated list of APNs to ingest into the DW (selection param).
     # Leave empty to store everything (recommended). Enables per-customer DW subsets.
-    allowedApns: ""
+    allowedApns: "OLA.Electric,Ather.Motors,JIOCIOT2"
     # Retention for high-volume IoT DW (days). Ingester prunes old events in a loop.
     retentionDays: 90
 
