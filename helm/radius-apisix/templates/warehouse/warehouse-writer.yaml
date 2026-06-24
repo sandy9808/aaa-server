@@ -61,6 +61,8 @@ spec:
               value: "{{ .Values.postgres.warehouse.flushIntervalSeconds | default 5 }}"
             - name: CORRELATE_SESSIONS
               value: "{{ .Values.postgres.warehouse.correlateSessions | default true }}"
+            - name: ALLOWED_APNS
+              value: "{{ .Values.postgres.warehouse.allowedApns | default "" }}"  # comma list e.g. "OLA.Electric,Ather.Motors" for per-customer DW subset
           resources:
             {{- toYaml (.Values.postgres.warehouse.resources | default dict) | nindent 12 }}
           volumeMounts:

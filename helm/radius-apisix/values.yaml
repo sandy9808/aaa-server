@@ -295,6 +295,9 @@ postgres:
     flushIntervalSeconds: 5
     # If true, writer also updates correlated session rows (in addition to raw events table)
     correlateSessions: true
+    # Optional: comma-separated list of APNs to ingest into the DW (selection param).
+    # Leave empty to store everything (recommended). Enables per-customer DW subsets.
+    allowedApns: ""
 
 grafana:
   enabled: true
