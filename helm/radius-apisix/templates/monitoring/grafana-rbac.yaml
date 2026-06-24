@@ -1,0 +1,19 @@
+{{- if .Values.grafana.enabled }}
+{{- if .Values.grafana.bearerTokenAuth }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "radius-apisix.name" . }}-grafana-cluster-monitoring
+  labels:
+    app.kubernetes.io/name: {{ include "radius-apisix.name" . }}-grafana
+    app.kubernetes.io/instance: {{ .Release.Name }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-monitoring-view
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.serviceAccount.name }}
+    namespace: {{ include "radius-apisix.namespace" . }}
+{{- end }}
+{{- end }}

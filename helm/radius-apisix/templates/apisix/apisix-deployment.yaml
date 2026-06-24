@@ -93,15 +93,13 @@ spec:
             - name: apisix-route
               mountPath: /usr/local/apisix/conf/apisix.yaml
               subPath: apisix.yaml
-            {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled }}
-            {{- if .Values.apisix.scaling.enabled }}
+            {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled .Values.grafana.enabled }}
             - name: apisix-lua-plugins
               mountPath: /usr/local/apisix/apisix/stream/plugins/radius-traffic-metrics.lua
               subPath: radius-traffic-metrics.lua
             - name: apisix-lua-plugins
               mountPath: /usr/local/apisix/apisix/plugins/radius-metrics-endpoint.lua
               subPath: radius-metrics-endpoint.lua
-            {{- end }}
             {{- if .Values.apisix.accessLog.enabled }}
             - name: apisix-lua-plugins
               mountPath: /usr/local/apisix/apisix/stream/plugins/radius-stream-access-log.lua
@@ -115,7 +113,7 @@ spec:
         - name: apisix-route
           configMap:
             name: apisix-route
-        {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled }}
+        {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled .Values.grafana.enabled }}
         - name: apisix-lua-plugins
           configMap:
             name: apisix-lua-plugins

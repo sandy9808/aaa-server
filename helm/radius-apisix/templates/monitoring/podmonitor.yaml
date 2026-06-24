@@ -1,0 +1,35 @@
+{{- if .Values.grafana.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "radius-apisix.name" . }}-apisix
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app.kubernetes.io/name: {{ include "radius-apisix.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  selector:
+    matchLabels:
+      app: apisix-radius-lb
+  podMetricsEndpoints:
+    - port: metrics
+      path: /radius/metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "radius-apisix.name" . }}-aaa-server
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app.kubernetes.io/name: {{ include "radius-apisix.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  selector:
+    matchLabels:
+      app: aaa-server
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+{{- end }}
