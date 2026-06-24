@@ -48,8 +48,6 @@ data:
       event:
         worker_connections: 65535
       http:
-        custom_lua_shared_dict:
-          radius_metrics: 20m
       stream:
         proxy_responses: 1
         proxy_timeout: 5s
