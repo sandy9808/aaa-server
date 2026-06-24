@@ -64,7 +64,7 @@ helm upgrade --install aaa-proxy ./helm/radius-apisix -f my-values.yaml \
   --namespace freeradius --create-namespace
 ```
 
-### Custom Values Example (key parts for OpenShift + mTLS + CDR)
+### Custom Values Example (key parts for OpenShift + CDR)
 ```yaml
 namespace: freeradius
 
@@ -106,7 +106,7 @@ kubectl logs -n freeradius deploy/apisix-radius-lb -c apisix | head -20
 
 ## Branch
 
-This is the dev branch focused on the Kafka + Postgres data warehouse architecture (no stunnel/socat in aaa-server).
+This is the dev branch focused on the Kafka + Postgres data warehouse architecture.
 
-The aaa-server deployment is now a pure FreeRADIUS + rlm_kafka + optional RADIUS fanout container.
+The aaa-server deployment is a pure FreeRADIUS + rlm_kafka container (with optional direct RADIUS fanout).
 

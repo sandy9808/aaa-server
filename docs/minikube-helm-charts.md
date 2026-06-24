@@ -2,7 +2,7 @@
 
 Helm umbrella wrapping `helm/radius-apisix` (v0.7.0+) with minikube-specific overrides and **load generator enabled**.
 
-New: Postgres data warehouse, `cdr` processor, enterprise `sinks` (log | http/https | radius), `freeradius.egress.radiusDestinations` for direct RADIUS fanout from aaa-server. The aaa-server no longer includes stunnel/socat sidecars.
+New: Postgres data warehouse, `cdr` processor, enterprise `sinks` (log | http/https | radius), `freeradius.egress.radiusDestinations` for direct RADIUS fanout from aaa-server. The aaa-server contains only the main FreeRADIUS container.
 
 ## Layout
 
@@ -50,8 +50,6 @@ PPS=20 REPEAT=10 ./minikube-helm-charts/run-radius-load.sh
 |-----------|------------|-------------------------|
 | aaa-server | `docker.io/sandy007x/freeradius-kafka` | `devopsartifact.jio.com/docker-virtual-all/sandy007x/freeradius-kafka` |
 | radius-load | `docker.io/sandy007x/radius-load` | `devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-load` |
-| socat (sidecar) | — | `devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/aaa/alpine/socat:v2` |
-| stunnel (sidecar) | — | `devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/aaa/dweomer/stunnel:v2` |
 
 Build & push (core images):
 
@@ -61,13 +59,11 @@ Build & push (core images):
 docker push docker.io/sandy007x/radius-load:1.0.0
 ```
 
-Stunnel/socat use the internal Jio registry images directly (see `stunnel.*Image` in values).
-
 ## Why Kafka?
 
 `aaa-server` publishes once to a **topic** for async eventing (CDRs, logging, multi-consumer fan-out). Delivery to enterprises is handled by dedicated Kafka consumers + configurable sinks.
 
-The aaa-server deployment itself no longer includes stunnel or socat sidecars.
+The aaa-server deployment contains only the main FreeRADIUS container.
 
 ## Current Data Flow (Kafka primary)
 
@@ -77,13 +73,13 @@ The aaa-server deployment itself no longer includes stunnel or socat sidecars.
 4. Kafka consumers per enterprise filter and send to configured sinks (log/http/radius).
 5. (Optional) Direct RADIUS fanout from aaa-server if `egress.radiusDestinations` configured.
 
-The `aaa-server` Deployment has only the main container (no stunnel/socat sidecars).
+The `aaa-server` Deployment has only the main FreeRADIUS container.
 
 ## Enterprise log masking
 
 PII masking (User-Name, Calling-Station-Id, NAS/Framed IPs) is implemented at **aaa-server** FreeRADIUS level (`update request` attributes before kafka + detail). Masked data appears in aaa-server logs, the Kafka topic, and all enterprise consumers/sinks. APN remains clear for routing. See masking-account-info.md.
 
-Delivery to partners uses Kafka consumers + sinks (no stunnel/socat on the aaa-server side).
+Delivery to partners uses Kafka consumers + sinks.
 
 ```bash
 # Verify split after load test
