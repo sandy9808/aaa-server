@@ -84,13 +84,16 @@ VSA_SECONDARY_RAT = bytes.fromhex("82044578002a0445780011ab23")
 
 DEFAULT_STREAMS: List[Tuple[str, str, int, int]] = [
     ("ola_start", "OLA.Electric", 1, 1),
-    ("ola_stop", "OLA.Electric", 2, 2),
-    ("ather_start", "Ather.Motors", 1, 3),
-    ("ather_stop", "Ather.Motors", 2, 4),
-    ("jio_start", "JIOCIOT2", 1, 5),
-    ("jio_stop", "JIOCIOT2", 2, 6),
+    ("ola_interim", "OLA.Electric", 3, 2),
+    ("ola_stop", "OLA.Electric", 2, 3),
+    ("ather_start", "Ather.Motors", 1, 4),
+    ("ather_interim", "Ather.Motors", 3, 5),
+    ("ather_stop", "Ather.Motors", 2, 6),
+    ("jio_start", "JIOCIOT2", 1, 7),
+    ("jio_interim", "JIOCIOT2", 3, 8),
+    ("jio_stop", "JIOCIOT2", 2, 9),
 ]
-STREAM_WEIGHTS = [17, 17, 17, 17, 16, 16]
+STREAM_WEIGHTS = [11, 11, 11, 11, 11, 11, 11, 11, 12]
 
 # Built-in PCAP profile — no external JSON required
 BUILTIN_PCAP_PROFILE = {
@@ -197,16 +200,20 @@ def build_radius_accounting_request(
     attrs += build_attr(31, imsi.encode())
     attrs += build_attr(40, struct.pack("!I", acct_status_type))
 
-    if acct_status_type == 2:
+    if acct_status_type in (2, 3):
         attrs += build_attr(42, struct.pack("!I", random.randint(1000, 500000)))
         attrs += build_attr(43, struct.pack("!I", random.randint(1000, 500000)))
+        attrs += build_attr(47, struct.pack("!I", random.randint(50, 25000)))
+        attrs += build_attr(48, struct.pack("!I", random.randint(50, 25000)))
 
     attrs += build_attr(44, session_id)
     attrs += build_attr(45, struct.pack("!I", 2))
 
-    if acct_status_type == 2:
+    if acct_status_type in (2, 3):
         attrs += build_attr(46, struct.pack("!I", random.randint(60, 7200)))
-        attrs += build_attr(49, struct.pack("!I", 1))
+        attrs += build_attr(85, struct.pack("!I", 60))
+        if acct_status_type == 2:
+            attrs += build_attr(49, struct.pack("!I", 1))
 
     attrs += build_attr(61, struct.pack("!I", 18))
     attrs += build_attr(52, struct.pack("!I", 0))
@@ -333,8 +340,9 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
                 flow_stats=STLFlowStats(pg_id=pg_id) if rid == 0 else None,
             ))
 
+        status_name = "Start" if status_type == 1 else ("Interim" if status_type == 3 else "Stop")
         print(f"    [{name:14s}]  APN={apn:14s}  "
-              f"{'Start' if status_type == 1 else 'Stop ':5s}  "
+              f"{status_name:8s}  "
               f"pg_id={pg_id}  {pps_per_stream:.0f} PPS  {len(pkt)}B")
 
     return streams
@@ -480,7 +488,7 @@ def run_radius_load_test(args) -> int:
             print(f"  Packet Loss    : {(ttx - trx) / ttx * 100:.2f}%")
             print("  (NOTE: RX loss expected — responses go to kernel bond0.392)")
 
-        names = {s[3]: f"{s[1]}-{'Start' if s[2] == 1 else 'Stop'}"
+        names = {s[3]: f"{s[1]}-{'Start' if s[2] == 1 else ('Interim' if s[2] == 3 else 'Stop')}"
                  for s in (profile.streams or DEFAULT_STREAMS)}
         print()
         for pg_id, name in sorted(names.items()):
@@ -539,7 +547,7 @@ def main():
     mode = "UDP-direct" if args.udp_direct else "TRex STL"
     print(f"  Mode       : {mode}")
     print(f"  Target     : [{args.target}]:1813")
-    print(f"  Streams    : {len(DEFAULT_STREAMS)} (3 APNs × Start/Stop)")
+    print(f"  Streams    : {len(DEFAULT_STREAMS)} (3 APNs × Start/Interim/Stop)")
     print(f"  Rate       : {args.pps} PPS")
     print(f"  Duration   : {args.duration}s")
     if args.profile_file:
