@@ -1,6 +1,6 @@
 -- HTTP plugin exposing /radius/metrics in Prometheus format for Grafana.
 -- Reads metrics from /tmp/radius_metrics.json written by the stream plugin.
--- This bridges the stream/http shared dict isolation in OpenResty.
+-- Uses access phase + core.response.exit() to respond directly without upstream.
 
 local core = require("apisix.core")
 local cjson = require("cjson.safe")
@@ -11,13 +11,11 @@ local METRICS_FILE = "/tmp/radius_metrics.json"
 
 local schema = {
     type = "object",
-    properties = {
-        uri = { type = "string", default = "/radius/metrics" },
-    },
+    properties = {},
 }
 
 local _M = {
-    version  = 0.2,
+    version  = 0.3,
     priority = 15,
     name     = plugin_name,
     schema   = schema,
@@ -49,15 +47,11 @@ local function read_metrics()
            data.desired_replicas or 0
 end
 
-function _M.api()
-    return {
-        {
-            methods = { "GET" },
-            uri     = "/radius/metrics",
-            handler = function()
-                local pps, total, desired = read_metrics()
+-- Respond directly in access phase — no upstream needed.
+function _M.access(conf, ctx)
+    local pps, total, desired = read_metrics()
 
-                local body = string.format([[
+    local body = string.format([[
 # HELP radius_packets_per_second Sliding-window RADIUS UDP PPS at APISIX
 # TYPE radius_packets_per_second gauge
 radius_packets_per_second %.2f
@@ -69,10 +63,7 @@ radius_packets_total %d
 radius_desired_replicas %d
 ]], pps, total, desired)
 
-                return 200, { ["Content-Type"] = "text/plain; charset=utf-8" }, body
-            end,
-        },
-    }
+    return core.response.exit(200, body, { ["Content-Type"] = "text/plain; charset=utf-8" })
 end
 
 return _M
