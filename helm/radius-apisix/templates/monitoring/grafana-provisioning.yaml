@@ -70,9 +70,9 @@ data:
   dashboards.yaml: |
     apiVersion: 1
     providers:
-      - name: radius-aaa
+      - name: aaa-proxy
         orgId: 1
-        folder: RADIUS AAA
+        folder: AAA Proxy
         type: file
         disableDeletion: false
         editable: true
