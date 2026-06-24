@@ -52,6 +52,10 @@ BATCH_SIZE = int(os.environ.get("BATCH_SIZE", "200"))
 FLUSH_INTERVAL = int(os.environ.get("FLUSH_SECS", "5"))
 CORRELATE = os.environ.get("CORRELATE_SESSIONS", "true").lower() == "true"
 
+# Optional per-customer / selection filtering for the DW writer (comma separated APNs)
+# This allows the central DW to only persist records for selected customers if desired.
+ALLOWED_APNS = set(x.strip() for x in os.environ.get("ALLOWED_APNS", "").split(",") if x.strip())
+
 print(f"[*] Postgres DW Ingester starting")
 print(f"[*] Broker={BROKER} Topic={TOPIC} Group={GROUP}")
 print(f"[*] PG DSN (sanitized) host={BROKER.split(':')[0] if ':' in BROKER else 'postgres'} db={POSTGRES_DSN.split('dbname=')[-1].split()[0] if 'dbname=' in POSTGRES_DSN else 'radius_accounting'}")
@@ -281,7 +285,9 @@ def main_loop():
                 for msg in messages:
                     parsed = parse_message(msg.value)
                     if parsed:
-                        batch.append(parsed)
+                        apn = parsed.get("apn") or parsed.get("called_station")
+                        if not ALLOWED_APNS or (apn and apn in ALLOWED_APNS):
+                            batch.append(parsed)
 
             # periodic flush
             if batch and (len(batch) >= BATCH_SIZE or (time.time() - last_flush) > FLUSH_INTERVAL):
