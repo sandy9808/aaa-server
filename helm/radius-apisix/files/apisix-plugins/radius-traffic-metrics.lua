@@ -27,7 +27,13 @@ local _M = {
     schema   = schema,
 }
 
-local dict = ngx.shared.radius_metrics
+local function get_dict()
+    local d = ngx.shared.radius_metrics
+    if not d then
+        d = ngx.shared["worker-events-stream"]
+    end
+    return d
+end
 
 local function resolve_namespace(conf)
     if conf.target_namespace and conf.target_namespace ~= "" then
@@ -44,17 +50,17 @@ end
 
 local function record_packet()
     local now = ngx.time()
-    local bucket = dict:get("bucket") or now
+    local bucket = get_dict():get("bucket") or now
     if now - bucket >= 1 then
-        local prev_count = dict:get("count") or 0
-        dict:set("prev_bucket", bucket)
-        dict:set("prev_count", prev_count)
-        dict:set("bucket", now)
-        dict:set("count", 1)
+        local prev_count = get_dict():get("count") or 0
+        get_dict():set("prev_bucket", bucket)
+        get_dict():set("prev_count", prev_count)
+        get_dict():set("bucket", now)
+        get_dict():set("count", 1)
     else
-        dict:incr("count", 1, 0)
+        get_dict():incr("count", 1, 0)
     end
-    dict:incr("total_packets", 1, 0)
+    get_dict():incr("total_packets", 1, 0)
 end
 
 local function sliding_window_pps(conf)
@@ -64,13 +70,13 @@ local function sliding_window_pps(conf)
     for i = 0, win_sec - 1 do
         local t = now - i
         local key = "pps:" .. t
-        local v = dict:get(key)
+        local v = get_dict():get(key)
         if v then
             samples[#samples + 1] = v
         end
     end
-    local current = dict:get("count") or 0
-    dict:set("pps:" .. now, current, win_sec + 5)
+    local current = get_dict():get("count") or 0
+    get_dict():set("pps:" .. now, current, win_sec + 5)
 
     local total = current
     for _, v in ipairs(samples) do
@@ -122,7 +128,7 @@ local function scale_deployment(conf, desired)
     end
 
     desired = math.max(conf.min_replicas or 2, math.min(conf.max_replicas or 10, desired))
-    local last = dict:get("last_scale_time") or 0
+    local last = get_dict():get("last_scale_time") or 0
     if ngx.time() - last < (conf.scale_cooldown or 30) then
         return
     end
@@ -160,8 +166,8 @@ local function scale_deployment(conf, desired)
         ssl_verify = false,
     })
     if res and (res.status == 200 or res.status == 201) then
-        dict:set("last_scale_time", ngx.time())
-        dict:set("desired_replicas", desired)
+        get_dict():set("last_scale_time", ngx.time())
+        get_dict():set("desired_replicas", desired)
         core.log.warn("radius-scaler: ", current, " -> ", desired, " replicas")
     else
         core.log.warn("scale PATCH failed: ", err or res and res.status)
@@ -174,7 +180,7 @@ end
 
 function _M.log(conf, ctx)
     local pps = sliding_window_pps(conf)
-    dict:set("radius_packets_per_second", pps)
+    get_dict():set("radius_packets_per_second", pps)
 
     local desired = math.ceil(pps / (conf.tps_per_replica or 170))
     scale_deployment(conf, desired)
