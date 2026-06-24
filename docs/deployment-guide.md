@@ -1,13 +1,13 @@
 # RADIUS AAA Server — Deployment Guide
 
-Helm chart `helm/radius-apisix` deploys the full RADIUS accounting stack: APISIX UDP load balancer, `aaa-server` (FreeRADIUS + Kafka publisher + mTLS fanout), `kafka-broker`, separate per-APN mTLS receivers (stunnel + socat + freeradius), separate Kafka consumers, and `cdr-processor` (with dedicated PVC).
+Helm chart `helm/radius-apisix` deploys the full RADIUS accounting stack: APISIX UDP load balancer, `aaa-server` (FreeRADIUS + Kafka publisher + optional RADIUS fanout), `kafka-broker`, per-APN Kafka consumers with multi-sink support, Postgres data warehouse (optional), and `cdr-processor` (with dedicated PVC).
 
 ```
 radclient (radius-load) → apisix-radius-lb:1813
-  → aaa-server (rlm_kafka + stunnel client mTLS)
+  → aaa-server (FreeRADIUS + rlm_kafka + optional RADIUS fanout)
   → (parallel paths)
-      - kafka-broker → ola-electric-data-consumer (sinks)
-      - mTLS (stunnel) → ola-electric-data (stunnel server + socat + freeradius)
+      - kafka-broker → per-enterprise consumers (sinks: log/http/radius)
+      - (optional) direct RADIUS fanout to external destinations
 ```
 
 ---
@@ -76,11 +76,11 @@ helm upgrade --install aaa-proxy ./helm/radius-apisix \
   -f my-values.yaml
 ```
 
-Key values for current flow (separate mTLS + Kafka paths):
-- `stunnel.enabled=true` → enables mTLS receiver pods.
-- `cdr.storage.storageClassName=ocs-storagecluster-ceph-rbd` → dedicated PVC.
-- `kafka.enterprises[]` → defines both consumer and mTLS receiver per APN.
-- Separate pods: `<apn>-data` (mTLS: stunnel+socat+freeradius) and `<apn>-data-consumer` (Kafka).
+Key values for current flow (Kafka primary):
+- `cdr.storage.storageClassName=ocs-storagecluster-ceph-rbd` → dedicated PVC (when using file CDRs).
+- `kafka.enterprises[]` → defines per-APN Kafka consumers + sinks.
+- `postgres.enabled` + `postgres.warehouse.enabled` → enables Postgres DW.
+- No separate mTLS receiver pods in the main aaa-server path (use Kafka consumers + sinks or direct fanout).
 
 See root README.md for quick start.
 
@@ -312,57 +312,17 @@ Consumers dispatch the (filtered, selected) record to every configured sink. Thi
 
 Refer to Alepo AAA RADIUS server docs (accounting flows) and FreeRADIUS (rlm_kafka, replicate, accounting policies) for equivalent behaviors.
 
-**Stunnel + socat for secure outgoing RadSec with mTLS (air-gapped self-signed certs via separate Secrets - no kubectl needed):**
+**Note on secure delivery:**
 
-Provide base64 in your values file (generate locally with openssl, base64 the files, put in my-values.yaml, then `helm install -f my-values.yaml`).
+The direct mTLS RadSec path using stunnel + socat sidecars in the aaa-server has been removed. 
 
-The chart creates the Secrets from the base64 data.
+The aaa-server deployment is now a single-container FreeRADIUS + rlm_kafka process (plus optional direct RADIUS fanout via `freeradius.egress.radiusDestinations`).
 
-```yaml
-stunnel:
-  enabled: true
-  certs:
-    server:
-      secretName: stunnel-server-certs
-      ca: <base64 of ca.crt>
-      cert: <base64 of server.crt>
-      key: <base64 of server.key>
-    client:
-      secretName: stunnel-client-certs
-      ca: <base64 of ca.crt>
-      cert: <base64 of client.crt>
-      key: <base64 of client.key>
-```
+For secure/custom delivery to external customers, use:
+- Kafka + per-enterprise consumers with `sinks` (http/https or radius replay)
+- Or the Postgres data warehouse for analytics
 
-Generate example (on your machine):
-
-```bash
-openssl req -x509 -newkey rsa:2048 -keyout ca.key -out ca.crt -days 365 -nodes -subj "/CN=CA"
-# similar for server and client certs
-base64 -w 0 ca.crt > ca.b64
-# use content of *.b64 in the my-values.yaml under the fields
-```
-
-The templates will create the Secrets with the data you provide. Stunnel uses them for mTLS.
-
-```bash
-# CA (shared)
-openssl req -x509 -newkey rsa:2048 -keyout ca.key -out ca.crt -days 365 -nodes -subj "/CN=CA"
-# Server
-openssl req -newkey rsa:2048 -keyout server.key -out server.csr -nodes -subj "/CN=server"
-openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 365
-# Client
-openssl req -newkey rsa:2048 -keyout client.key -out client.csr -nodes -subj "/CN=client"
-openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out client.crt -days 365
-# (Optional legacy) Secrets via kubectl — not required
-# kubectl create secret generic stunnel-server-certs \
-#   --from-file=ca.crt --from-file=server.crt --from-file=server.key -n "${NS}"
-# ... same for client
-```
-
-**Preferred (pure Helm, no kubectl):** put the base64 content directly under `stunnel.certs.*` in your values file (or --set). The chart templates create the two Secrets at install/upgrade time. This is air-gap friendly.
-
-Stunnel sidecars enforce mTLS using the mounted certs (client certs present on aaa-server side too).
+If mTLS to downstream RADIUS is still required, it can be handled at the sink level or via a dedicated sidecar on consumer pods (not in aaa-server).
 
 **CDR generation (Phase 2 - correlates sessions into complete records with sFTP):**
 
@@ -486,27 +446,22 @@ helm upgrade radius helm/radius-apisix -n "${NS}" \
   --set kafka.enterpriseMasking.enabled=false
 ```
 
-## Current Data Flow (UDP → TCP conversion via socat + mTLS RadSec via stunnel)
-
-(See docs/minikube-helm-charts.md for full diagram.)
+## Current Data Flow (Kafka primary)
 
 High-level:
 
 - Source → APISIX (UDP 1813) → aaa-server FreeRADIUS (UDP 1813)
-- FR (with masking + kafka publish) proxies to local UDP 18130 (stunnel-out realm)
-- socat (aaa-server): `UDP4-LISTEN:18130,fork TCP4:127.0.0.1:18131`
-- stunnel (aaa-server client): 127.0.0.1:18131 → mTLS (client certs from stunnel-client-certs Secret) → enterprise svc:1813
-- stunnel (enterprise server [radius-acct-in]): [::]:1813 accepts mTLS (server certs + requireCert from stunnel-server-certs) → 127.0.0.1:18132
-- socat (enterprise): `TCP4-LISTEN:18132,fork UDP4:127.0.0.1:1813`
-- FreeRADIUS (enterprise): receives UDP 1813 (or sinks dispatch)
+- FR (with masking + kafka publish) returns ACK immediately and publishes JSON to Kafka topic `radius-accounting-events`
+- (Optional) RADIUS fanout via `freeradius.egress.radiusDestinations` using the replicate module
+- Kafka consumers (per enterprise) filter and dispatch to sinks (log / http / radius)
 
-Kafka path runs in parallel for async events / CDRs. Internal loopbacks use IPv4/127.0.0.1; external supports IPv6. Certs via separate Secrets (base64 in values → Secret on install). 
+The aaa-server deployment contains only the main FreeRADIUS container. No stunnel or socat sidecars.
 
 | Component | Log / data content |
 |-----------|--------------------|
-| `aaa-server` | Masked (per enterpriseMasking) |
+| `aaa-server` | Masked (per enterpriseMasking) + Kafka publish |
 | Kafka topic | Masked JSON |
-| enterprise pods + sinks | Masked (APN clear) |
+| enterprise consumers + sinks | Masked (APN clear) |
 
 ---
 
