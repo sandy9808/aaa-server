@@ -410,7 +410,8 @@ def run_udp_direct_load_test(args) -> int:
         apns = ["OLA.Electric", "Ather.Motors", "JIOCIOT2"]
 
     target_port = 1813
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    family = socket.AF_INET6 if ":" in args.target else socket.AF_INET
+    sock = socket.socket(family, socket.SOCK_DGRAM)
     interval = 1.0 / max(args.pps, 1)
     end_at = time.time() + args.duration
     sent = 0
@@ -680,8 +681,8 @@ def main():
                         help="Use IPv4 L3 in STL streams (minikube / IPv4 clusters)")
     parser.add_argument("--udp-direct", action="store_true",
                         help="Send RADIUS UDP payloads directly (minikube pod, no TRex server)")
-    parser.add_argument("--interim-interval", type=int, default=10,
-                        help="Interval between interim updates in seconds (default: 10)")
+    parser.add_argument("--interim-interval", type=int, default=2,
+                        help="Interval between interim updates in seconds (default: 2)")
     args = parser.parse_args()
 
     if args.udp_direct and args.ipv4:
