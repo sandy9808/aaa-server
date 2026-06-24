@@ -93,7 +93,7 @@ Implemented full support in `helm/radius-apisix` for:
     - `type: http/https` (curl POST to REST APIs)
     - `type: radius` (radclient replay)
   - Consumers dispatch to all sinks.
-  - stunnel + socat sidecars for secure outgoing RadSec with mTLS in aaa-server and enterprise pods. Separate Secrets by default (stunnel-server-certs, stunnel-client-certs). Provide base64 in your Helm values file (generate openssl locally); chart templates create the Secrets on helm install. No kubectl commands needed. mTLS enforced. Self-signed for air-gapped.
+  - Secure delivery now via Kafka consumers with sinks (http/https/radius) or direct RADIUS fanout. No sidecars in aaa-server.
 
   **Current data flow (Kafka primary):**
   aaa-server publishes to Kafka topic. Kafka consumers per enterprise dispatch to sinks or Postgres DW. Optional direct RADIUS fanout from aaa-server. See [docs/architecture.md](architecture.md) for full steps.
@@ -184,7 +184,7 @@ PPS=10 REPEAT=5 ./minikube-helm-charts/run-radius-load.sh
 
 ### 1. Architecture
 
-**Before (base):** TRex → APISIX → FreeRADIUS proxy → enterprise backends via stunnel/RadSec. No Kafka.
+**Before (base):** TRex → APISIX → FreeRADIUS proxy → direct enterprise backends. No Kafka.
 
 **After (Kafka mode):** TRex → APISIX → `radius-proxy` (rlm_kafka publisher) → Kafka topic → per-APN enterprise consumer deployments.
 
@@ -198,7 +198,7 @@ TRex (Accounting-Request)
                 → jiociot2-data       (consumer group: jiociot2-apn-consumer, APN: JIOCIOT2)
 ```
 
-All stack deployments live under `helm/radius-apisix/templates/kafka/`. Stunnel/socat RadSec proxy path removed.
+All stack deployments live under `helm/radius-apisix/templates/kafka/`. Direct proxy path to enterprises removed in favor of async Kafka delivery.
 
 Kafka is **optional** (`kafka.enabled` in `values.yaml`) but enabled by default.
 
@@ -241,7 +241,7 @@ Build locally with `REGISTRY=docker.io` if Jio registry TLS fails; cluster still
 | Grafana | 5 dashboards (AAA ops, Kafka accounting, APISIX scaling, TRex load test, NTPsec) |
 | PDB | Pod disruption budgets for `radius-proxy` and APISIX |
 | RBAC | APISIX ServiceAccount can scale `radius-proxy` when scaling is enabled |
-| Dummy/stunnel configs | Removed unused `et-dummy`, `proxy-dummy`, stunnel sample trees |
+| Legacy proxy configs | Removed unused `et-dummy`, `proxy-dummy` trees |
 
 ### 5. TRex load testing (`trex/`)
 
@@ -340,7 +340,7 @@ FreeRADIUS answers with `Accounting-Response` — a lightweight ACK. **No accept
 3. `radius-proxy` (FreeRADIUS + `rlm_kafka`) ACKs with **Accounting-Response** and publishes JSON to Kafka topic `radius-accounting-events`.
 4. Per-APN enterprise deployments (`ola-electric-data`, `ather-motors-data`, `jiociot2-data`) consume from Kafka and filter by `Called-Station-Id` / `apn` in the JSON.
 
-There is **no synchronous RadSec/stunnel hop** to enterprise backends in Kafka mode — enterprises receive data from Kafka, not from a second RADIUS proxy leg.
+There is **no direct hop** to enterprise backends in this mode — enterprises receive data from Kafka, not from a second proxy leg.
 
 ### Why this matters for IoT AAA Proxy
 
@@ -458,7 +458,7 @@ FreeRADIUS processing (`radius-proxy-config.yaml`):
 2. **accounting** — **`kafka`** module runs here, then `attr_filter.accounting_response`
 3. Returns **Accounting-Response** to the client immediately after publish attempt
 
-The proxy does **not** forward accounting to OLA/Ather RadSec backends in this mode.
+The proxy does **not** forward accounting directly to enterprise backends in this mode.
 
 ### Step 4 — How rlm_kafka / Kafka module is used
 
@@ -532,7 +532,7 @@ kubectl run radtest -n freeradius --rm -i --restart=Never \
 
 **Added:** `freeradius/`, `scripts/build-freeradius-kafka.sh`, `scripts/deploy.sh`, `scripts/install-trex-load.sh`, `trex/radload.py`, `trex/trex_cfg.yaml`, `trex/trex_cfg.minikube.yaml`, `minikube-helm-charts/`, Kafka/Grafana/APISIX templates, dashboard JSONs, Lua metric plugins, this reference doc.
 
-**Removed:** Redis artifacts, dummy FreeRADIUS trees, stunnel samples, split TRex scripts (`trex_radius_runner.py`, `radius_packet_profile.py`, `pcap_profile.json`, `extract_pcap_profile.py`, `pcap_replay.sh`), large TRex report/capture clutter, redundant README/architecture markdown.
+**Removed:** Redis artifacts, dummy FreeRADIUS trees, legacy proxy samples, split TRex scripts (`trex_radius_runner.py`, `radius_packet_profile.py`, `pcap_profile.json`, `extract_pcap_profile.py`, `pcap_replay.sh`), large TRex report/capture clutter, redundant README/architecture markdown.
 
 **Net:** ~6,800 lines added, ~16,400 lines removed (mostly deleted generated reports and docs).
 
