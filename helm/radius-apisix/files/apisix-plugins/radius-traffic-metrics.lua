@@ -1,11 +1,14 @@
 -- APISIX stream plugin: count RADIUS UDP packets and scale FreeRADIUS proxy.
 -- No KEDA — APISIX is the sole autoscaler via in-cluster K8s API.
+-- Metrics are written to a shared temp file so the HTTP endpoint can read them.
 
 local core = require("apisix.core")
 local http = require("resty.http")
 local cjson = require("cjson.safe")
 
 local plugin_name = "radius-traffic-metrics"
+
+local METRICS_FILE = "/tmp/radius_metrics.json"
 
 local schema = {
     type = "object",
@@ -21,18 +24,54 @@ local schema = {
 }
 
 local _M = {
-    version  = 0.2,
+    version  = 0.4,
     priority = 100,
     name     = plugin_name,
     schema   = schema,
 }
 
+-- Cached reference to the shared dict, resolved lazily once per worker.
+local _dict_cache
+
 local function get_dict()
-    local d = ngx.shared.radius_metrics
-    if not d then
-        d = ngx.shared["worker-events-stream"]
+    if _dict_cache then
+        return _dict_cache
     end
-    return d
+
+    -- Primary: the dict we inject via stream_configuration_snippet
+    local d = ngx.shared.radius_metrics
+    if d then
+        _dict_cache = d
+        return d
+    end
+
+    -- Fallback: use a guaranteed APISIX stream dict so we never crash
+    d = ngx.shared["worker-events-stream"]
+    if d then
+        core.log.warn("radius-traffic-metrics: radius_metrics dict NOT found, falling back to worker-events-stream")
+        _dict_cache = d
+        return d
+    end
+
+    return nil
+end
+
+-- Write metrics to a temp file so the HTTP endpoint plugin can read them.
+-- This bridges the stream/http shared dict isolation in OpenResty.
+local function write_metrics_file(pps, total, desired)
+    local data = cjson.encode({
+        radius_packets_per_second = pps,
+        total_packets = total,
+        desired_replicas = desired,
+        timestamp = ngx.time(),
+    })
+    if not data then return end
+
+    local f = io.open(METRICS_FILE, "w")
+    if f then
+        f:write(data)
+        f:close()
+    end
 end
 
 local function resolve_namespace(conf)
@@ -49,34 +88,40 @@ local function resolve_namespace(conf)
 end
 
 local function record_packet()
+    local dict = get_dict()
+    if not dict then return end
+
     local now = ngx.time()
-    local bucket = get_dict():get("bucket") or now
+    local bucket = dict:get("bucket") or now
     if now - bucket >= 1 then
-        local prev_count = get_dict():get("count") or 0
-        get_dict():set("prev_bucket", bucket)
-        get_dict():set("prev_count", prev_count)
-        get_dict():set("bucket", now)
-        get_dict():set("count", 1)
+        local prev_count = dict:get("count") or 0
+        dict:set("prev_bucket", bucket)
+        dict:set("prev_count", prev_count)
+        dict:set("bucket", now)
+        dict:set("count", 1)
     else
-        get_dict():incr("count", 1, 0)
+        dict:incr("count", 1, 0)
     end
-    get_dict():incr("total_packets", 1, 0)
+    dict:incr("total_packets", 1, 0)
 end
 
 local function sliding_window_pps(conf)
+    local dict = get_dict()
+    if not dict then return 0 end
+
     local now = ngx.time()
     local samples = {}
     local win_sec = conf.window_seconds or 60
     for i = 0, win_sec - 1 do
         local t = now - i
         local key = "pps:" .. t
-        local v = get_dict():get(key)
+        local v = dict:get(key)
         if v then
             samples[#samples + 1] = v
         end
     end
-    local current = get_dict():get("count") or 0
-    get_dict():set("pps:" .. now, current, win_sec + 5)
+    local current = dict:get("count") or 0
+    dict:set("pps:" .. now, current, win_sec + 5)
 
     local total = current
     for _, v in ipairs(samples) do
@@ -122,15 +167,19 @@ local function get_current_replicas(conf)
 end
 
 local function scale_deployment(conf, desired)
+    local dict = get_dict()
     local namespace = resolve_namespace(conf)
     if not namespace then
         return
     end
 
     desired = math.max(conf.min_replicas or 2, math.min(conf.max_replicas or 10, desired))
-    local last = get_dict():get("last_scale_time") or 0
-    if ngx.time() - last < (conf.scale_cooldown or 30) then
-        return
+
+    if dict then
+        local last = dict:get("last_scale_time") or 0
+        if ngx.time() - last < (conf.scale_cooldown or 30) then
+            return
+        end
     end
 
     local current = get_current_replicas(conf)
@@ -166,8 +215,10 @@ local function scale_deployment(conf, desired)
         ssl_verify = false,
     })
     if res and (res.status == 200 or res.status == 201) then
-        get_dict():set("last_scale_time", ngx.time())
-        get_dict():set("desired_replicas", desired)
+        if dict then
+            dict:set("last_scale_time", ngx.time())
+            dict:set("desired_replicas", desired)
+        end
         core.log.warn("radius-scaler: ", current, " -> ", desired, " replicas")
     else
         core.log.warn("scale PATCH failed: ", err or res and res.status)
@@ -179,8 +230,17 @@ function _M.preread(conf, ctx)
 end
 
 function _M.log(conf, ctx)
+    local dict = get_dict()
+    if not dict then return end
+
     local pps = sliding_window_pps(conf)
-    get_dict():set("radius_packets_per_second", pps)
+    dict:set("radius_packets_per_second", pps)
+
+    local total = dict:get("total_packets") or 0
+    local desired_rep = dict:get("desired_replicas") or 0
+
+    -- Write to temp file for the HTTP metrics endpoint to read
+    write_metrics_file(pps, total, desired_rep)
 
     local desired = math.ceil(pps / (conf.tps_per_replica or 170))
     scale_deployment(conf, desired)

@@ -1,8 +1,13 @@
 -- HTTP plugin exposing /radius/metrics in Prometheus format for Grafana.
+-- Reads metrics from /tmp/radius_metrics.json written by the stream plugin.
+-- This bridges the stream/http shared dict isolation in OpenResty.
 
 local core = require("apisix.core")
+local cjson = require("cjson.safe")
 
 local plugin_name = "radius-metrics-endpoint"
+
+local METRICS_FILE = "/tmp/radius_metrics.json"
 
 local schema = {
     type = "object",
@@ -12,7 +17,7 @@ local schema = {
 }
 
 local _M = {
-    version  = 0.1,
+    version  = 0.2,
     priority = 15,
     name     = plugin_name,
     schema   = schema,
@@ -22,16 +27,35 @@ function _M.check_schema(conf)
     return core.schema.check(schema, conf)
 end
 
+local function read_metrics()
+    local f = io.open(METRICS_FILE, "r")
+    if not f then
+        return 0, 0, 0
+    end
+    local content = f:read("*a")
+    f:close()
+
+    if not content or content == "" then
+        return 0, 0, 0
+    end
+
+    local data = cjson.decode(content)
+    if not data then
+        return 0, 0, 0
+    end
+
+    return data.radius_packets_per_second or 0,
+           data.total_packets or 0,
+           data.desired_replicas or 0
+end
+
 function _M.api()
     return {
         {
             methods = { "GET" },
             uri     = "/radius/metrics",
             handler = function()
-                local dict = ngx.shared.radius_metrics
-                local pps = dict:get("radius_packets_per_second") or 0
-                local total = dict:get("total_packets") or 0
-                local desired = dict:get("desired_replicas") or 0
+                local pps, total, desired = read_metrics()
 
                 local body = string.format([[
 # HELP radius_packets_per_second Sliding-window RADIUS UDP PPS at APISIX

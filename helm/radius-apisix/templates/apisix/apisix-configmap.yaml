@@ -12,7 +12,7 @@ data:
     apisix:
       enable_ipv6: {{ .Values.apisix.enableIpv6 }}
       enable_http2: false
-      proxy_mode: "stream"
+      proxy_mode: "http&stream"
       enable_reuseport: true
       node_listen:
         - port: {{ .Values.apisix.metricsPort | default 9080 }}

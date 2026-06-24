@@ -90,7 +90,7 @@ apisix:
   probes:
     enabled: true
     # exec = stream-only APISIX (no :9080 listener); tcp = when HTTP metrics port is up
-    type: exec
+    type: tcp
   enabled: true
   image:
     repository: devopsartifact.jio.com/docker-virtual-all/apache/apisix
