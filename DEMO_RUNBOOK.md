@@ -38,7 +38,7 @@ Expected pods:
 ### 1a. Watch Live Kafka Events (raw from aaa-server)
 
 ```bash
-oc exec -it kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
+oc exec -it kafka-broker-7bbd9fd668-b5zwg -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
@@ -51,21 +51,21 @@ oc exec -it kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
 
 ```bash
 # Show only START events
-oc exec -it kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
+oc exec -it kafka-broker-7bbd9fd668-b5zwg -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
   --from-beginning --max-messages 100 2>/dev/null | grep '"status":"start"' | head -5
 
 # Show only STOP events
-oc exec -it kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
+oc exec -it kafka-broker-7bbd9fd668-b5zwg -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
   --from-beginning --max-messages 100 2>/dev/null | grep '"status":"stop"' | head -5
 
 # Show only INTERIM-UPDATE events
-oc exec -it kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
+oc exec -it kafka-broker-7bbd9fd668-b5zwg -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
@@ -89,7 +89,7 @@ oc logs pod/aaa-server-69d859dff8-b9rdc --tail=50
 ### 2a. Show Volume/Time Counters in Interim Updates
 
 ```bash
-oc exec -it kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
+oc exec -it kafka-broker-7bbd9fd668-b5zwg -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
@@ -107,7 +107,7 @@ oc exec -it kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
 
 ```bash
 # Pick a session_id from any event, then trace its lifecycle:
-SESSION_ID=$(oc exec -it kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
+SESSION_ID=$(oc exec -it kafka-broker-7bbd9fd668-b5zwg -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
@@ -116,7 +116,7 @@ SESSION_ID=$(oc exec -it kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
 
 echo "Tracking session: $SESSION_ID"
 
-oc exec -it kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
+oc exec -it kafka-broker-7bbd9fd668-b5zwg -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
@@ -135,7 +135,7 @@ oc exec -it kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
 ### 3a. Show `interim_interval` Field in Events
 
 ```bash
-oc exec -it kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
+oc exec -it kafka-broker-7bbd9fd668-b5zwg -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
@@ -311,7 +311,7 @@ radius_desired_replicas 2
 ### 7b. Check Kafka Topic Stats
 
 ```bash
-oc exec -it kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
+oc exec -it kafka-broker-7bbd9fd668-b5zwg -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-consumer-groups.sh \
   --bootstrap-server localhost:9092 --describe --all-groups
 ```
@@ -326,12 +326,12 @@ Run this single command to show the entire pipeline in action:
 echo "=== PIPELINE STATUS ===" && \
 echo "" && \
 echo "--- Kafka Topic Messages ---" && \
-oc exec kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
+oc exec kafka-broker-7bbd9fd668-b5zwg -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-run-class.sh kafka.tools.GetOffsetShell \
   --broker-list localhost:9092 --topic radius-accounting-events 2>/dev/null && \
 echo "" && \
 echo "--- Event Counts by Status ---" && \
-oc exec kafka-broker-7bbd9fd668-xwr5v -n $NS -- \
+oc exec kafka-broker-7bbd9fd668-b5zwg -n $NS -- \
   /opt/bitnami/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
   --topic radius-accounting-events \
