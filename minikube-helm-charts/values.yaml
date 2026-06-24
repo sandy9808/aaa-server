@@ -55,6 +55,12 @@ radius-apisix:
   grafana:
     enabled: false
 
+  # Enable for Postgres Data Warehouse testing (central store of all PGW accounting + session correlation)
+  # postgres:
+  #   enabled: true
+  #   warehouse:
+  #     enabled: true
+
   loadGenerator:
     enabled: true
     image:

@@ -5,11 +5,12 @@ RADIUS accounting proxy with support for secure RadSec (stunnel + socat) for out
 ## Features
 
 - Collect and process subscriber accounting records from PGW (session-based Start/Interim/Stop + event-based volume/time/QoS changes via Interim-Updates; operator-defined interim intervals)
-- Support concurrent sessions with high TPS rates for IoT Customers (tuned thread pool, scalable replicas/partitions)
-- Forwarding of accounting records to multiple external customers/destinations simultaneously, based on configurable selection parameters (per-enterprise selectors + APN routing via Kafka consumer groups)
-- Configurable, per-customer filtering for each record format to enable customized data delivery (per-enterprise filter.statuses, min counters, output.format + sinks)
+- **Postgres Data Warehouse**: central store (`accounting_events` + correlated `sessions` tables). Continuous processing loop ingests from Kafka with batching for high volume.
+- Support concurrent sessions with high TPS rates for IoT Customers (tuned thread pool, scalable replicas/partitions, batch DB inserts)
+- Forwarding of accounting records to multiple external customers/destinations simultaneously, based on configurable selection parameters (per-enterprise selectors + APN routing via Kafka consumer groups + DW queries)
+- Configurable, per-customer filtering for each record format to enable customized data delivery (per-enterprise filter.statuses, min counters, output.format + sinks; DW supports rich SQL filtering per APN/customer)
 - 3GPP compliance for session and event based accounting (2.3, 2.4)
-- CDR generation with correlation (2.7)
+- CDR generation with correlation (2.7) — now also persisted in Postgres DW
 - Multi endpoint distribution with RADIUS and HTTPS (2.8)
 - mTLS with stunnel using self-signed certs via Secrets (separate for server and client)
 - IPv6 support

@@ -31,6 +31,15 @@ imagePullSecrets:
 {{- printf "%s.%s.svc.cluster.local:%d" .Values.kafka.service.name (include "radius-apisix.namespace" .) (.Values.kafka.service.port | int) -}}
 {{- end }}
 
+{{- define "radius-apisix.postgresHost" -}}
+{{- printf "%s.%s.svc.cluster.local" .Values.postgres.service.name (include "radius-apisix.namespace" .) -}}
+{{- end }}
+
+{{- define "radius-apisix.postgresDSN" -}}
+{{- $p := .Values.postgres -}}
+{{- printf "host=%s port=%d user=%s password=%s dbname=%s sslmode=disable" (include "radius-apisix.postgresHost" .) ($p.service.port | int) $p.auth.username $p.auth.password $p.auth.database -}}
+{{- end }}
+
 {{- define "radius-apisix.freeradiusBackendImage" -}}
 {{- if .Values.kafka.enabled -}}
 {{- printf "%s:%s" .Values.freeradius.kafkaImage.repository .Values.freeradius.kafkaImage.tag -}}
