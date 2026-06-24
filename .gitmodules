@@ -1,0 +1,6 @@
+[submodule "skills/kubernetes-skill"]
+	path = skills/kubernetes-skill
+	url = https://github.com/LukasNiessen/kubernetes-skill
+[submodule "skills/grafana-skills"]
+	path = skills/grafana-skills
+	url = https://github.com/grafana/skills
