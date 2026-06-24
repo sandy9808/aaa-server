@@ -1,4 +1,4 @@
-FROM devopsartifact.jio.com/docker-virtual-all/python:3.11-slim
+FROM python:3.11-slim
 
 # Install system dependencies needed for psycopg2 (libpq)
 RUN apt-get update -qq && \
