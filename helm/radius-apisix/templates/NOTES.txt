@@ -10,11 +10,16 @@ Build FreeRADIUS+rlm_kafka image before deploy:
 Deploy:
   ./scripts/deploy.sh
 
-Architecture (Kafka mode + Postgres DW):
+Architecture (Kafka + Postgres DW):
   APISIX :1813 -> aaa-server (freeradius-kafka / rlm_kafka + optional RADIUS fanout)
+    - Full PGW accounting: session-based (Start/Interim/Stop) + event-based (volume/time/QoS via Interim)
+    - Operator interim intervals supported
   Topic {{ .Values.kafka.topics.accounting }} -> per-APN enterprise consumers (multi-sink: log/http/radius)
   (when cdr.enabled) -> cdr-processor (session correlator → CDRs on disk)
-  (when postgres.enabled + warehouse.enabled) -> postgres (StatefulSet) + warehouse-writer (Python loop: Kafka batch → accounting_events + sessions tables)
+  (when postgres.enabled + warehouse.enabled) -> postgres (StatefulSet) + warehouse-writer
+    - Continuous loop ingests all records (high-TPS COPY)
+    - Tables: accounting_events, sessions (correlated), accounting_daily
+    - Per-customer selection via allowedApns + retention
 {{- if .Values.loadGenerator.enabled }}
   Load generator: deploy/radius-load (exec /opt/radius-load/run-load.sh)
 {{- end }}

@@ -4,11 +4,18 @@ RADIUS accounting proxy using Kafka for event bus, optional RADIUS fanout, and P
 
 ## Features
 
-- Collect and process subscriber accounting records from PGW (session-based Start/Interim/Stop + event-based volume/time/QoS changes via Interim-Updates; operator-defined interim intervals)
-- **Postgres Data Warehouse**: central store (`accounting_events` + correlated `sessions` tables). Continuous processing loop ingests from Kafka with batching for high volume.
-- Support concurrent sessions with high TPS rates for IoT Customers (tuned thread pool, scalable replicas/partitions, batch DB inserts)
-- Forwarding of accounting records to multiple external customers/destinations simultaneously, based on configurable selection parameters (per-enterprise selectors + APN routing via Kafka consumer groups + DW queries)
-- Configurable, per-customer filtering for each record format to enable customized data delivery (per-enterprise filter.statuses, min counters, output.format + sinks; DW supports rich SQL filtering per APN/customer)
+- Collect and process subscriber accounting records from PGW:
+  - Session-based (Start, Interim-Update, Stop)
+  - Event-based (volume, time, QoS changes via Interim-Updates)
+  - Support for interim updates per operator-defined intervals (`Acct-Interim-Interval`)
+- **Postgres Data Warehouse**: full structured storage + correlation.
+  - `accounting_events` (raw records with octets/packets/interim_interval + raw_json)
+  - `sessions` (live correlated CDRs)
+  - `accounting_daily` (aggregates)
+  - Continuous ingester loop with high-TPS COPY, retention, per-customer `allowedApns` selection.
+- Support concurrent sessions with high TPS rates for IoT Customers (tuned FreeRADIUS thread pool, Kafka partitions, ingester COPY batching)
+- Forwarding of accounting records to multiple external customers/destinations simultaneously, based on configurable selection parameters (per-enterprise selectors + APN routing via Kafka + DW `allowedApns`)
+- Configurable, per-customer filtering for each record format (enterprise `filter` + `sinks`, DW `allowedApns` + SQL)
 - 3GPP compliance for session and event based accounting (2.3, 2.4)
 - CDR generation with correlation (2.7) — now also persisted in Postgres DW
 - Multi endpoint distribution with RADIUS and HTTPS/REST (2.8)
@@ -28,7 +35,9 @@ The current data flow for accounting records is Kafka-centric:
 
 Kafka consumers (one per enterprise/customer) then consume the events and dispatch to configured sinks (log, http/https, radius).
 
-See [docs/architecture.md](docs/architecture.md) for the full diagram.
+The same events feed the optional Postgres Data Warehouse (continuous ingester loop) for structured queries, correlation, and analytics.
+
+See [docs/architecture.md](docs/architecture.md) for the full diagram and DW details.
 
 See [docs/architecture.md](docs/architecture.md), [docs/deployment-guide.md](docs/deployment-guide.md) and [docs/minikube-helm-charts.md](docs/minikube-helm-charts.md) for more.
 

@@ -465,41 +465,63 @@ The aaa-server deployment contains only the main FreeRADIUS container. No stunne
 
 ---
 
-## Postgres Data Warehouse (new)
+## Postgres Data Warehouse
 
-Use Postgres as the central analytics / data warehouse for all subscriber accounting records.
+Postgres is used as a central data warehouse for collecting and processing subscriber accounting records from PGW.
 
+### Accounting support
+- **Session-based accounting**: Start, Interim-Update, Stop (Acct-Status-Type 1/3/2).
+- **Event-based accounting**: Volume, time, and QoS changes delivered via Interim-Update records.
+- **Interim updates**: Full support for operator-defined intervals (the `Acct-Interim-Interval` attribute is captured and honored; the proxy transparently forwards whatever interval the PGW/operator configures).
+
+All records are published by the `aaa-server` to the shared Kafka topic and ingested by the `warehouse-writer`.
+
+### Tables
+- `accounting_events`: Raw fact table (one row per accounting request). Includes all enriched fields (octets, packets, session_time, interim_interval, 3GPP attrs, raw_json).
+- `sessions`: Correlated session records (live updated by the ingester for complete CDRs with duration and totals).
+- `accounting_daily`: Daily aggregates per APN (for fast reporting).
+
+### Configuration
 ```yaml
 postgres:
   enabled: true
   warehouse:
     enabled: true
     batchSize: 200
+    flushIntervalSeconds: 5
     correlateSessions: true
+    allowedApns: ""        # selection parameter — only persist matching APNs (per-customer)
+    retentionDays: 90      # ingester prunes old data
 ```
 
-- `accounting_events` table: every Start/Interim/Stop (session + event-based records with octets, packets, interim_interval, 3GPP attrs, raw_json).
-- `sessions` table: correlated view (updated in the continuous ingester loop).
-- The `warehouse-writer` deployment runs a Python Kafka→Postgres processing **loop** (poll → batch → insert → flush on size/timer).
-- All data from PGW flows through Kafka → writer (high TPS friendly with COPY + batch).
-- Configurable selection: `postgres.warehouse.allowedApns: "OLA.Electric,JIOCIOT2"` + per-enterprise sinks (type: postgres) for filtered delivery.
-- High-TPS + retention: `retentionDays: 90` (ingester prunes old rows in the continuous loop).
-- Per-customer: query by `apn` + your `filter` criteria. Example:
-  ```sql
-  SELECT * FROM accounting_events
-  WHERE apn = 'OLA.Electric' AND status = 'stop' AND input_octets > 1000000
-  ORDER BY received_at DESC LIMIT 100;
-  ```
-- Enable in minikube for testing: `POSTGRES=1 ./minikube-helm-charts/deploy.sh` or uncomment in values.
-- The ingester loop includes reconnection, rate logging, event_time, COPY batching for high TPS.
+The ingester runs a continuous loop:
+- Consumes Kafka events
+- High-TPS `COPY` inserts + batching
+- Updates sessions for correlation
+- Applies retention and APN filters
+- Includes reconnection + rate logging
 
-Connect / inspect:
+### Per-customer
+- Use `allowedApns` for DW subsetting.
+- Enterprises can also declare `sinks: [{type: postgres}]` for additional filtered writes.
+- Query with your APN + filters (see `sample_queries.sql`).
+
+### Enable
+- Minikube: `POSTGRES=1 ./minikube-helm-charts/deploy.sh`
+- Or set in values and run normal Helm upgrade.
+
+### Usage
 ```bash
 kubectl logs -n freeradius deploy/warehouse-writer -f
 kubectl exec -it statefulset/postgres -n freeradius -- psql -U radiusdw -d radius_accounting
+# \i /docker-entrypoint-initdb.d/schema.sql   (if needed)
 ```
 
-See `files/warehouse/ingest_to_postgres.py` (the loop) + `files/warehouse/README.md`.
+See:
+- `files/warehouse/ingest_to_postgres.py`
+- `files/warehouse/sample_queries.sql`
+- `helm/radius-apisix/files/warehouse/README.md`
+- `helm/radius-apisix/values.yaml` (postgres section)
 
 ## Minikube chart updates
 

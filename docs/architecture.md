@@ -28,13 +28,11 @@ flowchart TB
         K["kafka-broker:9092<br/>topic: radius-accounting-events<br/>3 partitions · 72h retention"]
     end
 
-    subgraph coldpath["Cold path — per-APN (Kafka consumers + mTLS receivers)"]
+    subgraph coldpath["Cold path — per-APN (Kafka consumers + DW)"]
         OLA_K["ola-electric-data-consumer<br/>(Kafka consumer + sinks)"]
-        # mTLS direct path removed; consumers now deliver via sinks or DW
         ATH_K["ather-motors-data-consumer"]
-        ATH_M["ather-motors-data"]
         JIO_K["jiociot2-data-consumer"]
-        JIO_M["jiociot2-data"]
+        DW["postgres + warehouse-writer<br/>(Data Warehouse: events + sessions)"]
         MASK["format-accounting-detail.sh<br/>mask PII at print time"]
     end
 
@@ -55,17 +53,18 @@ flowchart TB
     K --> OLA_K
     K --> ATH_K
     K --> JIO_K
+    K --> DW
 
     OLA_K --> MASK
     ATH_K --> MASK
     JIO_K --> MASK
     MASK -->|"masked kubectl logs / sinks"| OLA_OUT["Enterprise / partner view"]
-
-    # Direct mTLS path removed. Delivery via Kafka consumers + sinks or Postgres DW.
+    DW -->|"SQL queries (events, sessions, aggregates)"| DW_OUT["Analytics / DW consumers"]
 
     AAA -.-> G
     APISIX -.-> G
     K -.-> G
+    DW -.-> G
 ```
 
 ---
@@ -210,6 +209,30 @@ See [docs/deployment-guide.md](deployment-guide.md) for full steps.
 
 ---
 
+## Postgres Data Warehouse
+
+The Postgres DW provides structured, queryable storage for all accounting records:
+
+- `accounting_events`: Append-only fact table for every Start/Interim/Stop record.
+  - Captures full session-based (Start/Interim/Stop) and event-based accounting (volume, time, QoS changes carried in Interim-Updates).
+  - Includes operator-defined interim intervals (`interim_interval` from Acct-Interim-Interval).
+  - Typed columns for octets/packets + `raw_json` for fidelity + 3GPP attrs.
+- `sessions`: Correlated session state (Start → Interims → Stop). Updated live by the ingester. Acts as in-DB CDRs.
+- `accounting_daily`: Daily aggregates per APN for fast analytics.
+
+The `warehouse-writer` runs a continuous processing loop:
+- Consumes from the same `radius-accounting-events` Kafka topic.
+- High-TPS path: batched `COPY` into Postgres.
+- Per-customer support via `allowedApns` (selection parameter).
+- Retention pruning (configurable `retentionDays`).
+- Also maintains session correlation.
+
+This enables:
+- Rich SQL queries for billing, analytics, per-customer views.
+- Complements real-time Kafka sinks.
+
+See `files/warehouse/sample_queries.sql` and `helm/radius-apisix/files/warehouse/README.md`.
+
 ## Why Kafka sits in the middle
 
 Kafka enables the core requirements:
@@ -217,6 +240,7 @@ Kafka enables the core requirements:
 - High TPS concurrent IoT sessions (decoupled async delivery)
 - Simultaneous forwarding to multiple external customers based on configurable selection
 - Per-customer filtering + customized record formats
+- Durable feed into the Postgres Data Warehouse
 
 | Without Kafka | With Kafka |
 |---------------|------------|
@@ -239,13 +263,13 @@ namespace: freeradius
 ├── ather-motors-data-consumer
 ├── jiociot2-data-consumer
 ├── cdr-processor             (session correlator → CDRs on dedicated PVC + optional sFTP)
-├── postgres                  (optional Data Warehouse)
+├── postgres                  (optional Data Warehouse - StatefulSet)
 ├── warehouse-writer          (Kafka → Postgres ingester loop)
 ├── radius-load               (optional — minikube load generator)
 └── grafana                   (dashboards — optional in minikube)
 ```
 
-Helm chart: `helm/radius-apisix/` (v0.7.0)  
+Helm chart: `helm/radius-apisix/`  
 Minikube umbrella: `minikube-helm-charts/`
 
 ---
