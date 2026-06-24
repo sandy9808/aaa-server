@@ -526,7 +526,8 @@ postgres:
 - `accounting_events` table: every Start/Interim/Stop (session + event-based records with octets, packets, interim_interval, 3GPP attrs, raw_json).
 - `sessions` table: correlated view (updated in the continuous ingester loop).
 - The `warehouse-writer` deployment runs a Python Kafka→Postgres processing **loop** (poll → batch → insert → flush on size/timer).
-- All data from PGW flows through Kafka → writer (high TPS friendly).
+- All data from PGW flows through Kafka → writer (high TPS friendly with COPY + batch).
+- Configurable selection: `postgres.warehouse.allowedApns: "OLA.Electric,JIOCIOT2"` to only persist a subset (works with your enterprise selectors).
 - Per-customer: query by `apn` + your `filter` criteria. Example:
   ```sql
   SELECT * FROM accounting_events
