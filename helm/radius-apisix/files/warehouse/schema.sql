@@ -42,7 +42,9 @@ CREATE TABLE IF NOT EXISTS accounting_events (
 
     -- Operator interim configuration + event context
     interim_interval    INTEGER,                        -- Acct-Interim-Interval as requested by operator/PGW
-    -- Additional event markers for QoS/volume/time triggers can be added here or in raw_json
+
+    -- Event time for time-series / DW queries (populated from message when available)
+    event_time          TIMESTAMPTZ,
 
     -- Full fidelity
     raw_json            JSONB NOT NULL,                 -- original Kafka message for re-processing / extensibility
@@ -54,6 +56,7 @@ CREATE TABLE IF NOT EXISTS accounting_events (
 CREATE INDEX IF NOT EXISTS idx_accounting_events_apn_time ON accounting_events (apn, received_at DESC);
 CREATE INDEX IF NOT EXISTS idx_accounting_events_session ON accounting_events (session_id, received_at);
 CREATE INDEX IF NOT EXISTS idx_accounting_events_status ON accounting_events (status, received_at);
+CREATE INDEX IF NOT EXISTS idx_accounting_events_event_time ON accounting_events (event_time);
 CREATE INDEX IF NOT EXISTS idx_accounting_events_raw_gin ON accounting_events USING GIN (raw_json);
 
 -- Correlated sessions table (updated in place by ingester loop).

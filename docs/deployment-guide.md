@@ -534,14 +534,16 @@ postgres:
   WHERE apn = 'OLA.Electric' AND status = 'stop' AND input_octets > 1000000
   ORDER BY received_at DESC LIMIT 100;
   ```
-- Enable in minikube for testing: uncomment in `minikube-helm-charts/values.yaml`.
+- Enable in minikube for testing: `POSTGRES=1 ./minikube-helm-charts/deploy.sh` or uncomment in values.
+- The ingester loop includes reconnection, rate logging, event_time, COPY batching for high TPS.
 
-Connect from pod:
+Connect / inspect:
 ```bash
-kubectl exec -it deploy/warehouse-writer -n freeradius -- psql "host=postgres port=5432 user=radiusdw password=... dbname=radius_accounting"
+kubectl logs -n freeradius deploy/warehouse-writer -f
+kubectl exec -it statefulset/postgres -n freeradius -- psql -U radiusdw -d radius_accounting
 ```
 
-See `files/warehouse/schema.sql` and `files/warehouse/ingest_to_postgres.py` for the exact loop + schema.
+See `files/warehouse/ingest_to_postgres.py` (the loop) + `files/warehouse/README.md`.
 
 ## Minikube chart updates
 

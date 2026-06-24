@@ -56,10 +56,14 @@ CORRELATE = os.environ.get("CORRELATE_SESSIONS", "true").lower() == "true"
 # This allows the central DW to only persist records for selected customers if desired.
 ALLOWED_APNS = set(x.strip() for x in os.environ.get("ALLOWED_APNS", "").split(",") if x.strip())
 
+# Stats for the loop
+TOTAL_PROCESSED = 0
+CYCLE_START = time.time()
+
 print(f"[*] Postgres DW Ingester starting")
 print(f"[*] Broker={BROKER} Topic={TOPIC} Group={GROUP}")
 print(f"[*] PG DSN (sanitized) host={BROKER.split(':')[0] if ':' in BROKER else 'postgres'} db={POSTGRES_DSN.split('dbname=')[-1].split()[0] if 'dbname=' in POSTGRES_DSN else 'radius_accounting'}")
-print(f"[*] Batch={BATCH_SIZE} Flush={FLUSH_INTERVAL}s CorrelateSessions={CORRELATE}")
+print(f"[*] Batch={BATCH_SIZE} Flush={FLUSH_INTERVAL}s CorrelateSessions={CORRELATE} AllowedApns={ALLOWED_APNS or 'ALL'}")
 
 # Global state
 running = True
@@ -138,8 +142,21 @@ def make_session_key(msg: Dict[str, Any]) -> str:
     chg = extract_field(msg, "charging_id", "3GPP-Charging-Id", default="")
     return f"{sid}:{chg}" if chg else sid
 
+def get_event_time(msg: Dict[str, Any]) -> Optional[str]:
+    """Try to extract a good event timestamp from the record for DW time-based queries."""
+    ts = extract_field(msg, "event_timestamp", "Event-Timestamp", "event_ts")
+    if ts:
+        try:
+            # Accept epoch seconds or ISO
+            if str(ts).isdigit():
+                return datetime.fromtimestamp(int(ts), tz=timezone.utc).isoformat()
+            return ts
+        except Exception:
+            pass
+    return None
+
 def flush_batch(force: bool = False):
-    global batch, last_flush
+    global batch, last_flush, TOTAL_PROCESSED
     if not batch:
         return
     now = time.time()
@@ -156,6 +173,7 @@ def flush_batch(force: bool = False):
         for m in batch:
             apn = extract_field(m, "apn", "called_station", default="unknown")
             status = extract_field(m, "status", default="interim")
+            et = get_event_time(m) or ""
             writer.writerow([
                 apn, status,
                 extract_field(m, "session_id") or "",
@@ -175,15 +193,19 @@ def flush_batch(force: bool = False):
                 to_int(extract_field(m, "input_packets")),
                 to_int(extract_field(m, "output_packets")),
                 to_int(extract_field(m, "interim_interval")),
+                et,
                 json.dumps(m, ensure_ascii=False)
             ])
         buf.seek(0)
+        # Note: schema has event_time column after the usage fields
         cols = ("apn", "status", "session_id", "charging_id", "acct_unique_session_id",
                 "username", "calling_station", "nas_ip", "nas_ipv6", "framed_ip",
                 "framed_ipv6_prefix", "rat_type", "sgsn_mcc_mnc",
                 "session_time", "input_octets", "output_octets", "input_packets", "output_packets",
-                "interim_interval", "raw_json")
+                "interim_interval", "event_time", "raw_json")
         cur.copy_from(buf, "accounting_events", columns=cols, sep='\t')
+
+        TOTAL_PROCESSED += len(batch)
 
         # 2. Correlated sessions (loop-friendly updates)
         if CORRELATE:
@@ -259,28 +281,36 @@ def flush_batch(force: bool = False):
         last_flush = time.time()
 
 def main_loop():
-    global batch
+    global batch, TOTAL_PROCESSED, CYCLE_START
 
-    consumer = KafkaConsumer(
-        TOPIC,
-        bootstrap_servers=BROKER,
-        group_id=GROUP,
-        enable_auto_commit=True,
-        auto_offset_reset="earliest",
-        value_deserializer=lambda v: v.decode("utf-8", errors="ignore"),
-        consumer_timeout_ms=1000,  # allow periodic flush
-    )
+    def make_consumer():
+        return KafkaConsumer(
+            TOPIC,
+            bootstrap_servers=BROKER,
+            group_id=GROUP,
+            enable_auto_commit=True,
+            auto_offset_reset="earliest",
+            value_deserializer=lambda v: v.decode("utf-8", errors="ignore"),
+            consumer_timeout_ms=1000,
+            max_poll_records=500,
+        )
 
-    print("[*] Kafka consumer started. Entering main processing loop...", flush=True)
+    print("[*] Entering resilient main processing loop (reconnects on failure)...", flush=True)
 
-    try:
-        get_pg_connection()  # early connect + schema
-    except Exception as e:
-        print(f"[warn] Initial PG connect failed (will retry in loop): {e}", flush=True)
+    consumer = None
+    last_rate_log = time.time()
 
     while running:
         try:
-            msg_pack = consumer.poll(timeout_ms=1000)
+            if consumer is None:
+                consumer = make_consumer()
+                print("[*] Kafka consumer (re)connected.", flush=True)
+                try:
+                    get_pg_connection()
+                except Exception as e:
+                    print(f"[warn] PG connect in loop: {e}", flush=True)
+
+            msg_pack = consumer.poll(timeout_ms=800)
             for tp, messages in msg_pack.items():
                 for msg in messages:
                     parsed = parse_message(msg.value)
@@ -289,25 +319,39 @@ def main_loop():
                         if not ALLOWED_APNS or (apn and apn in ALLOWED_APNS):
                             batch.append(parsed)
 
-            # periodic flush
-            if batch and (len(batch) >= BATCH_SIZE or (time.time() - last_flush) > FLUSH_INTERVAL):
+            now = time.time()
+            # periodic flush + rate log
+            do_flush = bool(batch) and (len(batch) >= BATCH_SIZE or (now - last_flush) > FLUSH_INTERVAL)
+            if do_flush:
+                flush_batch()
+                # rough rate
+                elapsed = max(1, now - CYCLE_START)
+                rate = TOTAL_PROCESSED / elapsed
+                print(f"[DW] total={TOTAL_PROCESSED} rate~{rate:.1f}/s batch_pending={len(batch)}", flush=True)
+                last_rate_log = now
+
+            if batch and (now - last_flush) > FLUSH_INTERVAL:
                 flush_batch()
 
         except Exception as e:
-            print(f"[warn] loop error: {e}", flush=True)
-            time.sleep(2)
+            print(f"[warn] loop error (will reconnect): {e}", flush=True)
+            time.sleep(3)
+            try:
+                if consumer:
+                    consumer.close()
+            except:
+                pass
+            consumer = None
             try:
                 get_pg_connection()
             except:
                 pass
 
-        # safety flush
-        if batch and (time.time() - last_flush) > FLUSH_INTERVAL:
-            flush_batch()
-
-    # final
+    # final shutdown
     flush_batch(force=True)
-    consumer.close()
+    if consumer:
+        consumer.close()
+    print(f"[*] Shutdown. Total processed this run: {TOTAL_PROCESSED}", flush=True)
 
 if __name__ == "__main__":
     main_loop()
