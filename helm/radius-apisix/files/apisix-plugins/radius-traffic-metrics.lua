@@ -60,7 +60,8 @@ end
 local function sliding_window_pps(conf)
     local now = ngx.time()
     local samples = {}
-    for i = 0, conf.window_seconds - 1 do
+    local win_sec = conf.window_seconds or 60
+    for i = 0, win_sec - 1 do
         local t = now - i
         local key = "pps:" .. t
         local v = dict:get(key)
@@ -69,19 +70,19 @@ local function sliding_window_pps(conf)
         end
     end
     local current = dict:get("count") or 0
-    dict:set("pps:" .. now, current, conf.window_seconds + 5)
+    dict:set("pps:" .. now, current, win_sec + 5)
 
     local total = current
     for _, v in ipairs(samples) do
         total = total + v
     end
-    return total / conf.window_seconds
+    return total / win_sec
 end
 
 local function get_current_replicas(conf)
     local namespace = resolve_namespace(conf)
     if not namespace then
-        return conf.min_replicas
+        return conf.min_replicas or 2
     end
 
     local httpc = http.new()
@@ -89,7 +90,7 @@ local function get_current_replicas(conf)
     local token_path = "/var/run/secrets/kubernetes.io/serviceaccount/token"
     local f = io.open(token_path, "r")
     if not f then
-        return conf.min_replicas
+        return conf.min_replicas or 2
     end
     local token = f:read("*a")
     f:close()
@@ -98,7 +99,7 @@ local function get_current_replicas(conf)
     local port = os.getenv("KUBERNETES_SERVICE_PORT") or "443"
     local url = string.format(
         "https://%s:%s/apis/apps/v1/namespaces/%s/deployments/%s",
-        host, port, namespace, conf.target_deployment
+        host, port, namespace, conf.target_deployment or "aaa-server"
     )
 
     local res, err = httpc:request_uri(url, {
@@ -108,10 +109,10 @@ local function get_current_replicas(conf)
     })
     if not res or res.status ~= 200 then
         core.log.warn("scale: GET deployment failed: ", err or res and res.status)
-        return conf.min_replicas
+        return conf.min_replicas or 2
     end
     local body = cjson.decode(res.body)
-    return (body and body.spec and body.spec.replicas) or conf.min_replicas
+    return (body and body.spec and body.spec.replicas) or (conf.min_replicas or 2)
 end
 
 local function scale_deployment(conf, desired)
@@ -120,9 +121,9 @@ local function scale_deployment(conf, desired)
         return
     end
 
-    desired = math.max(conf.min_replicas, math.min(conf.max_replicas, desired))
+    desired = math.max(conf.min_replicas or 2, math.min(conf.max_replicas or 10, desired))
     local last = dict:get("last_scale_time") or 0
-    if ngx.time() - last < conf.scale_cooldown then
+    if ngx.time() - last < (conf.scale_cooldown or 30) then
         return
     end
 
@@ -143,7 +144,7 @@ local function scale_deployment(conf, desired)
     local port = os.getenv("KUBERNETES_SERVICE_PORT") or "443"
     local url = string.format(
         "https://%s:%s/apis/apps/v1/namespaces/%s/deployments/%s/scale",
-        host, port, namespace, conf.target_deployment
+        host, port, namespace, conf.target_deployment or "aaa-server"
     )
 
     local body = cjson.encode({
@@ -175,7 +176,7 @@ function _M.log(conf, ctx)
     local pps = sliding_window_pps(conf)
     dict:set("radius_packets_per_second", pps)
 
-    local desired = math.ceil(pps / conf.tps_per_replica)
+    local desired = math.ceil(pps / (conf.tps_per_replica or 170))
     scale_deployment(conf, desired)
 end
 

@@ -46,7 +46,7 @@ data:
       event:
         worker_connections: 65535
       http:
-        lua_shared_dict:
+        custom_lua_shared_dict:
           radius_metrics: 20m
       stream:
         proxy_responses: 1
@@ -61,7 +61,6 @@ data:
           lrucache-lock-stream: 10m
           worker-events-stream: 10m
           tars-stream: 1m
-          radius_metrics: 20m
       error_log_level: warn
       error_log: /dev/stderr
 {{- end }}
