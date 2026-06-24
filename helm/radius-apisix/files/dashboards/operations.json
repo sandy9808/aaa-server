@@ -548,7 +548,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(rate(container_cpu_usage_seconds_total{pod=~\"apisix.*\",container!=\"\",container!=\"POD\"}[5m])) by (container)",
+          "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=~\".*\", pod=~\"apisix.*\",container!=\"\",container!=\"POD\"}[5m])) by (container)",
           "range": true,
           "refId": "A",
           "legendFormat": "{{container}}"
@@ -642,7 +642,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(container_memory_working_set_bytes{pod=~\"apisix.*\",container!=\"\",container!=\"POD\"}) by (container)",
+          "expr": "sum(container_memory_working_set_bytes{namespace=~\".*\", pod=~\"apisix.*\",container!=\"\",container!=\"POD\"}) by (container)",
           "range": true,
           "refId": "A",
           "legendFormat": "{{container}}"
@@ -939,7 +939,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(container_memory_working_set_bytes{pod=~\"aaa-server.*\",container!=\"\",container!=\"POD\"}) by (pod)",
+          "expr": "sum(container_memory_working_set_bytes{namespace=~\".*\", pod=~\"aaa-server.*\",container!=\"\",container!=\"POD\"}) by (pod)",
           "range": true,
           "refId": "A",
           "legendFormat": "{{pod}}"
@@ -1046,7 +1046,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(rate(container_cpu_usage_seconds_total{pod=~\"kafka-broker.*\",container!=\"\",container!=\"POD\"}[5m])) by (pod)",
+          "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=~\".*\", pod=~\"kafka-broker.*\",container!=\"\",container!=\"POD\"}[5m])) by (pod)",
           "range": true,
           "refId": "A",
           "legendFormat": "{{pod}}"
@@ -1140,7 +1140,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(container_memory_working_set_bytes{pod=~\"kafka-broker.*\",container!=\"\",container!=\"POD\"}) by (pod)",
+          "expr": "sum(container_memory_working_set_bytes{namespace=~\".*\", pod=~\"kafka-broker.*\",container!=\"\",container!=\"POD\"}) by (pod)",
           "range": true,
           "refId": "A",
           "legendFormat": "{{pod}}"
@@ -1342,7 +1342,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(rate(container_cpu_usage_seconds_total{pod=~\"(postgres|warehouse-writer).*\",container!=\"\",container!=\"POD\"}[5m])) by (pod)",
+          "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=~\".*\", pod=~\"(postgres|warehouse-writer).*\",container!=\"\",container!=\"POD\"}[5m])) by (pod)",
           "range": true,
           "refId": "A",
           "legendFormat": "{{pod}}"
@@ -1600,7 +1600,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(container_memory_working_set_bytes{pod=~\"(postgres|warehouse-writer).*\",container!=\"\",container!=\"POD\"}) by (pod)",
+          "expr": "sum(container_memory_working_set_bytes{namespace=~\".*\", pod=~\"(postgres|warehouse-writer).*\",container!=\"\",container!=\"POD\"}) by (pod)",
           "range": true,
           "refId": "A",
           "legendFormat": "{{pod}}"

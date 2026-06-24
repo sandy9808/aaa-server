@@ -24,13 +24,13 @@ data:
           {{- else }}
           - "0.0.0.0:1813"
           {{- end }}
-    {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled }}
-    {{- if .Values.apisix.scaling.enabled }}
+    {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled .Values.grafana.enabled }}
+    {{- if or .Values.apisix.scaling.enabled .Values.grafana.enabled }}
     plugins:
       - radius-metrics-endpoint
     {{- end }}
     stream_plugins:
-      {{- if .Values.apisix.scaling.enabled }}
+      {{- if or .Values.apisix.scaling.enabled .Values.grafana.enabled }}
       - radius-traffic-metrics
       {{- end }}
       {{- if .Values.apisix.accessLog.enabled }}
