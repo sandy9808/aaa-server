@@ -182,37 +182,47 @@ def flush_batch(force: bool = False):
     conn, cur = get_pg_connection()
     try:
         # High TPS COPY path (append-only DW table). Excellent for IoT volume.
-        import csv
+        # Formatted in tab-separated values using backslash escaping for Postgres COPY TEXT mode.
         from io import StringIO
-        buf = StringIO()
-        writer = csv.writer(buf, delimiter='\t', quoting=csv.QUOTE_MINIMAL)
+        
+        def pg_escape(val):
+            if val is None:
+                return "\\N"
+            val_str = str(val)
+            return val_str.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
+
+        lines = []
         for m in batch:
             apn = extract_field(m, "apn", "called_station", default="unknown")
             status = extract_field(m, "status", default="interim")
-            et = get_event_time(m) or ""
-            writer.writerow([
-                apn, status,
-                extract_field(m, "session_id") or "",
-                extract_field(m, "charging_id") or "",
-                extract_field(m, "acct_unique_session_id") or "",
-                extract_field(m, "username") or "",
-                extract_field(m, "calling_station") or "",
-                extract_field(m, "nas_ip") or "",
-                extract_field(m, "nas_ipv6") or "",
-                extract_field(m, "framed_ip") or "",
-                extract_field(m, "framed_ipv6_prefix") or "",
-                extract_field(m, "rat_type") or "",
-                extract_field(m, "sgsn_mcc_mnc") or "",
-                to_int(extract_field(m, "session_time")),
-                to_int(extract_field(m, "input_octets")),
-                to_int(extract_field(m, "output_octets")),
-                to_int(extract_field(m, "input_packets")),
-                to_int(extract_field(m, "output_packets")),
-                to_int(extract_field(m, "interim_interval")),
-                et,
-                json.dumps(m, ensure_ascii=False)
-            ])
-        buf.seek(0)
+            et = get_event_time(m)
+            
+            row = [
+                pg_escape(apn),
+                pg_escape(status),
+                pg_escape(extract_field(m, "session_id")),
+                pg_escape(extract_field(m, "charging_id")),
+                pg_escape(extract_field(m, "acct_unique_session_id")),
+                pg_escape(extract_field(m, "username")),
+                pg_escape(extract_field(m, "calling_station")),
+                pg_escape(extract_field(m, "nas_ip")),
+                pg_escape(extract_field(m, "nas_ipv6")),
+                pg_escape(extract_field(m, "framed_ip")),
+                pg_escape(extract_field(m, "framed_ipv6_prefix")),
+                pg_escape(extract_field(m, "rat_type")),
+                pg_escape(extract_field(m, "sgsn_mcc_mnc")),
+                pg_escape(to_int(extract_field(m, "session_time"))),
+                pg_escape(to_int(extract_field(m, "input_octets"))),
+                pg_escape(to_int(extract_field(m, "output_octets"))),
+                pg_escape(to_int(extract_field(m, "input_packets"))),
+                pg_escape(to_int(extract_field(m, "output_packets"))),
+                pg_escape(to_int(extract_field(m, "interim_interval"))),
+                pg_escape(et),
+                pg_escape(json.dumps(m, ensure_ascii=False))
+            ]
+            lines.append("\t".join(row) + "\n")
+            
+        buf = StringIO("".join(lines))
         # Note: schema has event_time column after the usage fields
         cols = ("apn", "status", "session_id", "charging_id", "acct_unique_session_id",
                 "username", "calling_station", "nas_ip", "nas_ipv6", "framed_ip",
