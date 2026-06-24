@@ -1,4 +1,4 @@
-{{- if and .Values.apisix.enabled (or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled) }}
+{{- if and .Values.apisix.enabled (or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled .Values.grafana.enabled) }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -8,7 +8,7 @@ metadata:
     app.kubernetes.io/name: {{ include "radius-apisix.name" . }}
     app.kubernetes.io/instance: {{ .Release.Name }}
 data:
-  {{- if .Values.apisix.scaling.enabled }}
+  {{- if or .Values.apisix.scaling.enabled .Values.grafana.enabled }}
   radius-traffic-metrics.lua: |
 {{ .Files.Get "files/apisix-plugins/radius-traffic-metrics.lua" | indent 4 }}
   radius-metrics-endpoint.lua: |
