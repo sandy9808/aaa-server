@@ -245,7 +245,14 @@ helm upgrade --install radius helm/radius-apisix -n "${NS}" \
   -f my-prod-overrides.yaml
 ```
 
-### 3GPP Compliance features (2.3/2.4/2.7/2.8)
+### PGW Accounting Collection & Processing (session + event based, interim updates)
+
+- Supports full collection of subscriber accounting records from PGW / NAS:
+  - Session-based: Accounting-Start, Interim-Update, Accounting-Stop.
+  - Event-based: Interim-Updates triggered by volume, time, or QoS changes.
+  - Operator-defined interim updates: The proxy accepts and processes whatever Acct-Interim-Interval the operator/PGW configures (no hard-coded override). All Interims are published to Kafka with session_time / octets / packets counters.
+- All record types flow through the same hot path (aaa-server) → Kafka for reliable multi-customer fan-out.
+- See FreeRADIUS accounting docs and Alepo AAA RADIUS accounting behavior for standard Interim/Start/Stop + event triggers.
 
 **RADIUS fanout (multi-destination) from aaa-server:**
 
@@ -261,14 +268,26 @@ freeradius:
 
 This adds `home_server` + replicate so Accounting-Requests (Start/Interim/Stop) are also sent to the listed RADIUS endpoints.
 
-**Multi-protocol sinks per enterprise (log / http / radius):**
+**Multi-protocol sinks per enterprise + configurable per-customer selection & filtering (multiple external customers simultaneously):**
+
+The solution supports forwarding accounting records (session + event) to multiple external customers/destinations at the same time, using Kafka consumer groups (independent, parallel delivery). Selection is based on configurable parameters (apn primary + selectors).
 
 ```yaml
 kafka:
   enterprises:
     - name: ola-electric
       apn: OLA.Electric
-      ...
+      # Configurable selection parameters (used by consumer to decide record assignment)
+      selectors:
+        - field: called_station
+          match: "OLA.Electric"
+      # Per-customer filtering (customized data delivery per record format)
+      filter:
+        statuses: ["start", "interim", "stop"]
+        min_input_octets: 0
+        min_session_time: 0
+      output:
+        format: "json"   # json | detail
       sinks:
         - type: log
         - type: http
@@ -279,9 +298,19 @@ kafka:
           host: "10.30.0.50"
           port: 1813
           secret: "rad-secret"
+    # Another customer gets its own filtered view simultaneously
+    - name: billing-partner-2
+      apn: OLA.Electric
+      filter:
+        statuses: ["stop"]   # only final records for this customer
+      sinks:
+        - type: http
+          url: "https://partner2.example.com/acct"
 ```
 
-Consumers dispatch the record to every sink (log | http/https for Phase 2 REST API egress | radius). Use the `freeradius-kafka` image for `radius` sinks (needs `radclient`).
+Consumers dispatch the (filtered, selected) record to every configured sink. This enables customized per-customer data delivery.
+
+Refer to Alepo AAA RADIUS server docs (accounting flows) and FreeRADIUS (rlm_kafka, replicate, accounting policies) for equivalent behaviors.
 
 **Stunnel + socat for secure outgoing RadSec with mTLS (air-gapped self-signed certs via separate Secrets - no kubectl needed):**
 

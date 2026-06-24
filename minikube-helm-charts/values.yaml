@@ -19,7 +19,7 @@ radius-apisix:
       - stdout
     stack:
       proxy:
-        replicas: 1
+        replicas: 1  # For minikube testing; use 2+ in prod for high IoT TPS
     service:
       ipFamilies:
         - IPv4

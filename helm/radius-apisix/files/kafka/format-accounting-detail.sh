@@ -52,6 +52,11 @@ format_accounting_detail() {
 	session_time=$(json_get_num session_time "$json")
 	input_octets=$(json_get_num input_octets "$json")
 	output_octets=$(json_get_num output_octets "$json")
+	input_packets=$(json_get_num input_packets "$json")
+	output_packets=$(json_get_num output_packets "$json")
+	interim_interval=$(json_get_num interim_interval "$json")
+	charging_id=$(json_get_str charging_id "$json")
+	rat_type=$(json_get_str rat_type "$json")
 
 	acct_status=$(status_to_acct_type "$status")
 
@@ -61,12 +66,17 @@ format_accounting_detail() {
 	[ -n "$called_station" ] && printf 'Called-Station-Id = "%s"\n' "$called_station"
 	[ -n "$calling_station" ] && printf 'Calling-Station-Id = "%s"\n' "$calling_station"
 	[ -n "$session_id" ] && printf 'Acct-Session-Id = "%s"\n' "$session_id"
+	[ -n "$charging_id" ] && printf '3GPP-Charging-Id = "%s"\n' "$charging_id"
 	[ -n "$nas_ip" ] && printf 'NAS-IP-Address = %s\n' "$nas_ip"
 	[ -n "$nas_ipv6" ] && printf 'NAS-IPv6-Address = %s\n' "$nas_ipv6"
 	[ -n "$framed_ip" ] && printf 'Framed-IP-Address = %s\n' "$framed_ip"
 	[ -n "$session_time" ] && printf 'Acct-Session-Time = %s\n' "$session_time"
 	[ -n "$input_octets" ] && printf 'Acct-Input-Octets = %s\n' "$input_octets"
 	[ -n "$output_octets" ] && printf 'Acct-Output-Octets = %s\n' "$output_octets"
+	[ -n "$input_packets" ] && printf 'Acct-Input-Packets = %s\n' "$input_packets"
+	[ -n "$output_packets" ] && printf 'Acct-Output-Packets = %s\n' "$output_packets"
+	[ -n "$interim_interval" ] && [ "$interim_interval" != "0" ] && printf 'Acct-Interim-Interval = %s\n' "$interim_interval"
+	[ -n "$rat_type" ] && printf '3GPP-RAT-Type = %s\n' "$rat_type"
 	printf 'Event-Timestamp = "%s"\n' "$event_ts"
 	[ -n "$acct_unique" ] && printf 'Acct-Unique-Session-Id = "%s"\n' "$acct_unique"
 	printf 'Timestamp = %s\n' "$ts_sec"

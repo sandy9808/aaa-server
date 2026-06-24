@@ -222,12 +222,19 @@ See [docs/deployment-guide.md](deployment-guide.md) and [docs/minikube-helm-char
 
 ## Why Kafka sits in the middle
 
+Kafka enables the core requirements:
+- Collect/process PGW subscriber records (session-based Start/Interim/Stop + event-based volume/time/QoS Interims)
+- High TPS concurrent IoT sessions (decoupled async delivery)
+- Simultaneous forwarding to multiple external customers based on configurable selection
+- Per-customer filtering + customized record formats
+
 | Without Kafka | With Kafka |
 |---------------|------------|
 | `aaa-server` blocked if enterprise is slow | Publish and ACK immediately |
 | One backend per RADIUS hop | Many consumer groups on one topic |
 | No replay after delivery | 72h retention + consumer offset replay |
 | Hard to add new APN consumer | Add deployment + consumer group in Helm |
+| Difficult per-customer filtering/selection | Consumer-side configurable selectors + filters per enterprise |
 
 ---
 

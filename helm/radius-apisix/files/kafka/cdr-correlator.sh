@@ -32,8 +32,11 @@ emit_cdr() {
 
     in=${in_octets:-0}
     out=${out_octets:-0}
+    in_pkts=${in_pkts:-0}
+    out_pkts=${out_pkts:-0}
+    ii_val=${interim_interval:-0}
 
-    cdr_json="{\"cdr_id\":\"${sid}\",\"apn\":\"${apn:-}\",\"username\":\"${username:-}\",\"calling_station\":\"${calling_station:-}\",\"session_id\":\"${sid}\",\"charging_id\":\"${charging_id:-}\",\"rat_type\":\"${rat_type:-}\",\"start_ts\":${start_ts},\"stop_ts\":${stop_ts},\"duration_sec\":${dur},\"input_octets\":${in},\"output_octets\":${out},\"nas_ip\":\"${nas_ip:-}\",\"framed_ip\":\"${framed_ip:-}\",\"status\":\"complete\",\"generated_at\":\"$(date -Iseconds)\"}"
+    cdr_json="{\"cdr_id\":\"${sid}\",\"apn\":\"${apn:-}\",\"username\":\"${username:-}\",\"calling_station\":\"${calling_station:-}\",\"session_id\":\"${sid}\",\"charging_id\":\"${charging_id:-}\",\"rat_type\":\"${rat_type:-}\",\"start_ts\":${start_ts},\"stop_ts\":${stop_ts},\"duration_sec\":${dur},\"input_octets\":${in},\"output_octets\":${out},\"input_packets\":${in_pkts},\"output_packets\":${out_pkts},\"nas_ip\":\"${nas_ip:-}\",\"framed_ip\":\"${framed_ip:-}\",\"interim_interval\":${ii_val},\"status\":\"complete\",\"generated_at\":\"$(date -Iseconds)\"}"
 
     fname="${CDR_DIR}/cdr-${sid}-$(date +%s).json"
     echo "$cdr_json" > "$fname"
@@ -86,6 +89,9 @@ update_session() {
     t=$(getn session_time)
     i=$(getn input_octets)
     o=$(getn output_octets)
+    ipkts=$(getn input_packets)
+    opkts=$(getn output_packets)
+    ii=$(getn interim_interval)
 
     ts=$(date +%s)
 
@@ -102,13 +108,21 @@ update_session() {
             echo "start_ts=$ts"
             echo "in_octets=${i:-0}"
             echo "out_octets=${o:-0}"
+            echo "in_pkts=${ipkts:-0}"
+            echo "out_pkts=${opkts:-0}"
+            echo "interim_interval=${ii:-0}"
         } > "$sf"
     else
         . "$sf" 2>/dev/null || true
         new_in=${i:-0}
         new_out=${o:-0}
+        new_ipk=${ipkts:-0}
+        new_opk=${opkts:-0}
         [ "${new_in}" -gt "${in_octets:-0}" ] 2>/dev/null && in_octets=$new_in || in_octets=${in_octets:-0}
         [ "${new_out}" -gt "${out_octets:-0}" ] 2>/dev/null && out_octets=$new_out || out_octets=${out_octets:-0}
+        [ "${new_ipk}" -gt "${in_pkts:-0}" ] 2>/dev/null && in_pkts=$new_ipk || in_pkts=${in_pkts:-0}
+        [ "${new_opk}" -gt "${out_pkts:-0}" ] 2>/dev/null && out_pkts=$new_opk || out_pkts=${out_pkts:-0}
+        [ "${ii:-0}" -gt "${interim_interval:-0}" ] 2>/dev/null && interim_interval=$ii || interim_interval=${interim_interval:-0}
         {
             echo "sid='$sid'"
             echo "charging_id='$chg'"
@@ -121,6 +135,9 @@ update_session() {
             echo "start_ts=${start_ts:-$ts}"
             echo "in_octets=${in_octets}"
             echo "out_octets=${out_octets}"
+            echo "in_pkts=${in_pkts}"
+            echo "out_pkts=${out_pkts}"
+            echo "interim_interval=${interim_interval}"
             echo "last_update=$ts"
         } > "$sf"
     fi
