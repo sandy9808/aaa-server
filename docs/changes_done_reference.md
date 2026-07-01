@@ -730,7 +730,7 @@ Added full Prometheus support (built-in APISIX prometheus stream plugin + option
   - `templates/monitoring/prometheus-config.yaml`
   - `templates/monitoring/prometheus.yaml` (Deployment + Service)
 - `PodMonitor` updated to scrape both custom `/radius/metrics` and the standard prometheus path.
-- Grafana datasource auto-switches between OpenShift thanos-querier (with bearer) and local Prometheus.
+- Grafana defaults to APISIX's own Prometheus endpoint (:9091) for latency metrics. Optional self-hosted Prometheus or thanos still supported.
 - Enhanced access logs (`$upstream_connect_time` + Lua lines).
 - New dedicated doc: `docs/observability-prometheus-and-latency.md`.
 

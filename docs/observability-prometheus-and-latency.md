@@ -88,19 +88,17 @@ These directly surface time spent inside the proxy vs time talking to the upstre
 
 ### 4. Prometheus Scraping
 
-**OpenShift local Prometheus (recommended in prod):**
-- Uses existing `grafana.prometheusUrl` (thanos-querier) + bearer token.
-- `PodMonitor` resources (for apisix + aaa-server) scrape:
-  - `/radius/metrics`
-  - `/apisix/prometheus/metrics` (when prometheus plugin enabled)
-- Annotation-based discovery also present (`prometheus.io/*` on the apisix pod).
+**Default (recommended for latency):**
+- Grafana is provisioned to point directly at `http://apisix-radius-lb.<ns>.svc.cluster.local:9091`
+- This gives direct access to the latency metrics (`/apisix/prometheus/metrics`) from the plugin running inside APISIX.
+- This is the cleanest way to track "latency introduced by the proxy platform" for TRex accounting records.
+- `PodMonitor` allows OpenShift monitoring to scrape the endpoints when desired.
 
 **Self-hosted Prometheus (own deployment):**
 - Set `prometheus.enabled: true`.
-- Deploys a `prometheus` Deployment + Service using a generated `prometheus.yml` ConfigMap.
-- Static scrape jobs target the in-cluster services.
-- Grafana datasource automatically switches to the internal URL (`http://...-prometheus.<ns>:9090`).
-- No bearer token patching is performed.
+- Deploys a separate `prometheus` Deployment + Service.
+- Grafana datasource switches to the internal self-hosted URL.
+- Useful if you want a dedicated scraper + longer retention inside the namespace.
 
 ## Configuration
 
@@ -112,18 +110,19 @@ apisix:
     enabled: true
     exportPort: 9091
 
-prometheus:          # self-hosted Prometheus server
+prometheus:          # self-hosted Prometheus server (optional)
   enabled: false
   image:
-    repository: prom/prometheus
+    repository: devopsartifact.jio.com/docker-virtual-all/prometheus/prometheus
     tag: "v2.47.0"
   port: 9090
   retention: 24h
 
 grafana:
-  prometheusUrl: "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091"
-  bearerTokenAuth: true
-  tlsSkipVerify: true
+  # Provisioning automatically uses APISIX on port 9091 for latency metrics.
+  # Set prometheusUrl only if you want to override to an external Prometheus.
+  bearerTokenAuth: false
+  tlsSkipVerify: false
 ```
 
 ### Minikube example (self-contained)
@@ -155,7 +154,7 @@ kubectl logs -n freeradius deploy/apisix-radius-lb -c apisix | grep "RADIUS stre
 
 - Prometheus datasource is auto-provisioned (name: `Prometheus`, uid: `prometheus`).
 - When `prometheus.enabled=true` the URL points inside the namespace.
-- Otherwise it points at the configured OpenShift Thanos endpoint (with token injection).
+- The separate self-hosted Prometheus (when `prometheus.enabled=true`) points Grafana to the local scraper instead.
 
 Add panels for:
 - Histogram quantiles of `apisix_*_latency` buckets

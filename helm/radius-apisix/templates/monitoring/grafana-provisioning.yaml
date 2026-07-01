@@ -20,9 +20,12 @@ data:
         uid: prometheus
         access: proxy
         {{- if .Values.prometheus.enabled }}
+        # Self-hosted Prometheus deployment
         url: "http://{{ include "radius-apisix.name" . }}-prometheus.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:{{ .Values.prometheus.port | default 9090 }}"
         {{- else }}
-        url: {{ .Values.grafana.prometheusUrl }}
+        # Default: point directly at APISIX's Prometheus exporter (port 9091).
+        # Recommended for latency metrics coming from the built-in prometheus stream plugin.
+        url: "http://apisix-radius-lb.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:{{ .Values.apisix.prometheus.exportPort | default 9091 }}"
         {{- end }}
         isDefault: true
         editable: true

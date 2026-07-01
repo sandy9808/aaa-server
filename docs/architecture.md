@@ -190,7 +190,7 @@ A separate `cdr-processor` deployment (when `cdr.enabled`) correlates Start/Inte
 | `cdr-processor` | `bitnamilegacy/kafka:3.9.0` | TCP 9092 | Session correlator (Start+Interim+Stop → complete CDRs) + local file + sFTP |
 | `postgres` + `warehouse-writer` | bitnamilegacy/postgresql + python | TCP 5432 | **Data Warehouse**: raw `accounting_events` + correlated `sessions`. Continuous Python loop consumes Kafka and performs batched inserts (supports session+event accounting, interim updates, multi-customer queries) |
 | Grafana | `grafana/grafana:10.0.3` | HTTP | Ops dashboards |
-| Prometheus (optional self-hosted) | `prom/prometheus` | HTTP | Scrapes APISIX prometheus plugin + custom metrics (alternative to OpenShift thanos) |
+| Prometheus (optional self-hosted) | `devopsartifact.jio.com/docker-virtual-all/prometheus/prometheus` | HTTP | Optional dedicated scraper (only if `prometheus.enabled: true`); APISIX serves the latency metrics directly on :9091 by default |
 
 ---
 
@@ -272,7 +272,7 @@ namespace: freeradius
 ├── radius-load               (optional — minikube load generator)
 ├── grafana                   (dashboards — optional in minikube)
 └── prometheus                (optional self-hosted; uses APISIX /radius/metrics + /apisix/prometheus/metrics)
-    (OpenShift cluster monitoring / thanos-querier is used by default when available)
+    (defaults to APISIX :9091 Prometheus exporter for direct latency metrics)
 
 Prometheus integration enables detailed measurement of **latency introduced by the APISIX proxy platform** for TRex-generated accounting records (see docs/observability-prometheus-and-latency.md).
 ```

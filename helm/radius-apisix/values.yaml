@@ -323,9 +323,13 @@ grafana:
   adminPassword: admin
   service:
     type: ClusterIP
-  prometheusUrl: "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091"
-  tlsSkipVerify: true
-  bearerTokenAuth: true
+  # Optional override for the Prometheus datasource URL in Grafana.
+  # By default, the chart automatically configures Grafana to use
+  # http://apisix-radius-lb.<namespace>.svc.cluster.local:9091
+  # (the APISIX Prometheus plugin endpoint) for latency metrics.
+  prometheusUrl: ""
+  tlsSkipVerify: false
+  bearerTokenAuth: false
   dashboards:
     enabled: true
     # Empty = use top-level `namespace` above
@@ -373,12 +377,14 @@ service:
     externalTrafficPolicy: Local
 
 # Optional self-hosted Prometheus (for non-OpenShift / minikube without cluster monitoring).
-# When enabled, Grafana datasource will point to the in-cluster prometheus instead of thanos.
-# Otherwise uses OpenShift local prometheus (thanos-querier) if grafana.bearerTokenAuth etc configured.
+# When enabled: Grafana points to this deployment (port 9090).
+# When disabled (default): Grafana points directly at the APISIX Prometheus endpoint
+# (http://apisix-radius-lb.<ns>.svc.cluster.local:9091) for latency metrics from the APISIX plugin.
+# This is the preferred setup for tracking latency introduced by the proxy.
 prometheus:
   enabled: false
   image:
-    repository: prom/prometheus
+    repository: devopsartifact.jio.com/docker-virtual-all/prometheus/prometheus
     tag: "v2.47.0"
     pullPolicy: IfNotPresent
   port: 9090

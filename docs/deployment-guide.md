@@ -9,7 +9,7 @@ radclient (radius-load) → apisix-radius-lb:1813
       - kafka-broker → per-enterprise consumers (sinks: log/http/radius)
       - (optional) direct RADIUS fanout to external destinations
 
-Prometheus (OpenShift thanos-querier or self-hosted) scrapes APISIX for latency + traffic metrics on the accounting path.
+Prometheus metrics (served directly by APISIX on :9091 + optional self-hosted scraper) are used for latency tracking on the accounting ingress path.
 ```
 
 ---
@@ -59,7 +59,7 @@ If omitted, uses cluster default StorageClass. PVC is created automatically when
 
 ### Intentional fixed DNS (not deployment namespace)
 
-- `grafana.prometheusUrl` → OpenShift cluster monitoring (`openshift-monitoring.svc.cluster.local`) — environment-specific, not the RADIUS namespace.
+- `grafana.prometheusUrl` → defaults to APISIX service on port 9091 (direct access to latency metrics from the prometheus plugin). Can be changed to thanos-querier if desired.
 
 ---
 
@@ -352,7 +352,7 @@ cdr:
 | `apisix.hostNetwork` | `true` | UDP :1813 on node network |
 | `freeradius.listen.ipv6addr` | `"::"` | IPv6 RADIUS |
 | `service.apisixLb.type` | `LoadBalancer` | External UDP entry |
-| `grafana.enabled` | `true` | Dashboards + Thanos datasource |
+| `grafana.enabled` | `true` | Dashboards (defaults to APISIX :9091 Prometheus for latency metrics) |
 | `apisix.prometheus.enabled` | `true` | APISIX built-in prometheus plugin (latency metrics on :9091) |
 | `prometheus.enabled` | `false` | Deploy self-hosted Prometheus (uses custom + APISIX metrics) |
 
@@ -378,12 +378,10 @@ kubectl port-forward -n "${NS}" svc/radius-apisix-grafana 3000:3000
 
 The chart supports two Prometheus backends so you can measure **latency introduced by the APISIX proxy** for TRex-generated RADIUS accounting records:
 
-1. **OpenShift local** (default in prod):
-   - Point Grafana at `grafana.prometheusUrl` (thanos-querier).
-   - `PodMonitor` resources + pod annotations scrape both:
-     - `/radius/metrics` (custom: pps, desired replicas)
-     - `/apisix/prometheus/metrics` (when enabled)
-   - Uses the built-in APISIX prometheus stream plugin (modeled on the iperf reference charts in `iperf-reference/.../apisix/templates`).
+1. **Default** (recommended):
+   - `grafana.prometheusUrl` points at APISIX itself (`apisix-radius-lb:9091`).
+   - This directly gives you the latency metrics exposed by the APISIX prometheus plugin.
+   - PodMonitor (when enabled) allows central scraping as well.
 
 2. **Self-hosted Prometheus**:
    ```yaml
@@ -402,9 +400,9 @@ apisix:
     enabled: true          # enables built-in plugin + exporter on 9091
     exportPort: 9091
 prometheus:
-  enabled: false           # set true for self-hosted
+  enabled: false           # set true only if you want a separate Prometheus scraper pod
 grafana:
-  bearerTokenAuth: true    # for OpenShift thanos; false for self-hosted
+  bearerTokenAuth: false   # only needed if pointing at external OAuth-protected Prometheus
 ```
 
 **Verifying latency details**
