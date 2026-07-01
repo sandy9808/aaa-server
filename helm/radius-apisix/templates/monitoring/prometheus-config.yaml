@@ -1,0 +1,44 @@
+{{- if .Values.prometheus.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "radius-apisix.name" . }}-prometheus-config
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app.kubernetes.io/name: {{ include "radius-apisix.name" . }}-prometheus
+    app.kubernetes.io/instance: {{ .Release.Name }}
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: {{ .Values.prometheus.scrapeInterval | default "15s" }}
+      evaluation_interval: 15s
+
+    scrape_configs:
+      # APISIX custom radius metrics (PPS, scaling) + any other /metrics on 9080
+      - job_name: 'apisix-radius-custom'
+        static_configs:
+          - targets: ['apisix-radius-lb.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:{{ .Values.apisix.metricsPort | default 9080 }}']
+        metrics_path: /radius/metrics
+        scrape_interval: 15s
+
+      # Standard APISIX prometheus plugin metrics (latency, upstream, requests etc.)
+      # This gives the detailed latency introduced by the proxy (follows APISIX latency guide)
+      - job_name: 'apisix'
+        static_configs:
+          - targets: ['apisix-radius-lb.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:{{ .Values.apisix.prometheus.exportPort | default 9091 }}']
+        metrics_path: /apisix/prometheus/metrics
+        scrape_interval: 15s
+
+      # Kafka exporter (if present on 9308)
+      - job_name: 'kafka'
+        static_configs:
+          - targets: ['kafka-broker.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:9308']
+        scrape_interval: 15s
+
+      # AAA server (if exposes /metrics on its "metrics" port; falls back gracefully)
+      - job_name: 'aaa-server'
+        static_configs:
+          - targets: ['aaa-server.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:{{ .Values.apisix.metricsPort | default 9080 }}']
+        metrics_path: /metrics
+        scrape_interval: 15s
+{{- end }}

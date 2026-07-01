@@ -79,6 +79,23 @@ The `aaa-server` Deployment has only the main FreeRADIUS container.
 
 PII masking (User-Name, Calling-Station-Id, NAS/Framed IPs) is implemented at **aaa-server** FreeRADIUS level (`update request` attributes before kafka + detail). Masked data appears in aaa-server logs, the Kafka topic, and all enterprise consumers/sinks. APN remains clear for routing. See masking-account-info.md.
 
+## Observability & Latency (Prometheus)
+
+For local testing of proxy-introduced latency on TRex accounting traffic you can enable Prometheus + Grafana together:
+
+```bash
+# via command line or edit minikube-helm-charts/values.yaml
+--set radius-apisix.prometheus.enabled=true \
+--set radius-apisix.grafana.enabled=true \
+--set radius-apisix.grafana.bearerTokenAuth=false
+```
+
+- Self-hosted Prometheus scrapes `/radius/metrics` and `/apisix/prometheus/metrics`.
+- Access logs include `session_time` and `upstream_connect_time`.
+- Grafana datasource automatically points at the local Prometheus.
+
+See the dedicated guide: `docs/observability-prometheus-and-latency.md` (contains the exact reference patterns taken from `iperf-reference/.../apisix/templates`).
+
 Delivery to partners uses Kafka consumers + sinks.
 
 ```bash

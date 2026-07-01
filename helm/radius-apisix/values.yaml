@@ -116,6 +116,15 @@ apisix:
     minReplicas: 1
     maxReplicas: 10
     cooldownSeconds: 30
+  # Prometheus plugin (built-in) for APISIX - exposes standard latency, upstream, request metrics etc.
+  # Reference: iperf-reference/.../apisix/templates cm-apisix-config-*.yaml
+  # This enables detailed latency breakdown (apisix_latency, upstream_latency) per the APISIX latency guide.
+  # Use OpenShift local prometheus (via PodMonitor + thanos) or own deployment.
+  prometheus:
+    enabled: true
+    exportPort: 9091
+    # export ip is derived from enableIpv6; set to 0.0.0.0 or [::] 
+    # port is exposed for scraping by prometheus (OpenShift monitoring or standalone)
 
 kafka:
   enabled: true
@@ -362,3 +371,24 @@ service:
     ipFamilies:
       - IPv6
     externalTrafficPolicy: Local
+
+# Optional self-hosted Prometheus (for non-OpenShift / minikube without cluster monitoring).
+# When enabled, Grafana datasource will point to the in-cluster prometheus instead of thanos.
+# Otherwise uses OpenShift local prometheus (thanos-querier) if grafana.bearerTokenAuth etc configured.
+prometheus:
+  enabled: false
+  image:
+    repository: prom/prometheus
+    tag: "v2.47.0"
+    pullPolicy: IfNotPresent
+  port: 9090
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  retention: 24h
+  # Scrape interval
+  scrapeInterval: 15s

@@ -20,6 +20,7 @@ RADIUS accounting proxy using Kafka for event bus, optional RADIUS fanout, and P
 - CDR generation with correlation (2.7) — now also persisted in Postgres DW
 - Multi endpoint distribution with RADIUS and HTTPS/REST (2.8)
 - IPv6 support
+- **Observability & Latency Monitoring**: Built-in APISIX prometheus plugin + custom metrics + optional self-hosted Prometheus. Exposes detailed latency breakdown (APISIX internal, upstream interaction, session time) for accounting ingress from TRex. Supports both OpenShift local Prometheus (thanos-querier) and standalone Prometheus deployments. See [docs/observability-prometheus-and-latency.md](docs/observability-prometheus-and-latency.md).
 
 ## Data Flow
 
@@ -40,6 +41,16 @@ The same events feed the optional Postgres Data Warehouse (continuous ingester l
 See [docs/architecture.md](docs/architecture.md) for the full diagram and DW details.
 
 See [docs/architecture.md](docs/architecture.md), [docs/deployment-guide.md](docs/deployment-guide.md) and [docs/minikube-helm-charts.md](docs/minikube-helm-charts.md) for more.
+
+## Observability
+
+Prometheus metrics (standard APISIX + custom RADIUS) + Grafana dashboards are available.
+
+- OpenShift: uses cluster monitoring (thanos-querier) via `grafana.bearerTokenAuth`.
+- Standalone: enable `prometheus.enabled: true` for an in-cluster Prometheus that Grafana auto-discovers.
+- Latency details for the APISIX proxy layer (critical for TRex-generated accounting records) are exposed via the built-in prometheus plugin on port 9091 and enhanced access logs.
+
+Dedicated guide: [docs/observability-prometheus-and-latency.md](docs/observability-prometheus-and-latency.md) (includes reference to iperf chart patterns used).
 
 ## Usage
 

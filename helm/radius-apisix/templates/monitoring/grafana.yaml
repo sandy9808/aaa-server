@@ -23,9 +23,10 @@ spec:
       serviceAccount: {{ .Values.serviceAccount.name }}
       serviceAccountName: {{ .Values.serviceAccount.name }}
       initContainers:
-        {{- if .Values.grafana.bearerTokenAuth }}
+        {{- if and .Values.grafana.bearerTokenAuth (not .Values.prometheus.enabled) }}
         # Patch the provisioned datasource config with the live SA token so Grafana
         # can authenticate against OpenShift's OAuth-protected Prometheus/Thanos.
+        # Skipped when using self-hosted prometheus.enabled (internal no-auth).
         - name: patch-datasource-token
           image: "{{ .Values.grafana.image.repository }}:{{ .Values.grafana.image.tag }}"
           imagePullPolicy: {{ .Values.grafana.image.pullPolicy }}
@@ -105,7 +106,7 @@ spec:
             # Grafana persistent data (dashboards copied here by initContainer)
             - name: grafana-storage
               mountPath: /var/lib/grafana
-            {{- if .Values.grafana.bearerTokenAuth }}
+            {{- if and .Values.grafana.bearerTokenAuth (not .Values.prometheus.enabled) }}
             # Datasource provisioning — token-patched copy written by initContainer
             - name: datasources-live
               mountPath: /etc/grafana/provisioning/datasources
@@ -122,7 +123,7 @@ spec:
       volumes:
         - name: grafana-storage
           emptyDir: {}
-        {{- if .Values.grafana.bearerTokenAuth }}
+        {{- if and .Values.grafana.bearerTokenAuth (not .Values.prometheus.enabled) }}
         # Template datasource config (contains __BEARER_TOKEN__ placeholder)
         - name: datasources-tpl
           configMap:

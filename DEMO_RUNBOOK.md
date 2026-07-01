@@ -291,22 +291,23 @@ oc logs deploy/cdr-processor -n $NS --tail=20 -f
 
 ---
 
-## 7. APISIX Metrics & Grafana
+## 7. APISIX Metrics, Prometheus & Grafana (Latency)
 
-### 7a. Check Prometheus Scrape is Working
+### 7a. Check Custom + Standard Prometheus Metrics
+
+The APISIX pod now exposes both custom and the built-in prometheus plugin metrics (for latency introduced by the proxy on TRex accounting records).
 
 ```bash
-# From inside the cluster or port-forward:
-oc exec -it deploy/apisix-radius-lb -n $NS -- \
-  curl -s http://localhost:9080/radius/metrics
+# Custom (pps + scaler)
+kubectl port-forward -n $NS svc/apisix-radius-lb 9080:9080
+curl -s http://localhost:9080/radius/metrics
+
+# Built-in APISIX (latency, upstream, etc.) — requires apisix.prometheus.enabled
+kubectl port-forward -n $NS svc/apisix-radius-lb 9091:9091
+curl -s http://localhost:9091/apisix/prometheus/metrics | grep -E 'latency|upstream|apisix_'
 ```
 
-Expected output:
-```
-radius_packets_per_second 12.34
-radius_packets_total 56789
-radius_desired_replicas 2
-```
+See the full guide: `docs/observability-prometheus-and-latency.md` (includes reference to iperf chart ConfigMaps used for the prometheus plugin setup).
 
 ### 7b. Check Kafka Topic Stats
 

@@ -24,7 +24,7 @@ data:
           {{- else }}
           - "0.0.0.0:1813"
           {{- end }}
-    {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled .Values.grafana.enabled }}
+    {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled .Values.grafana.enabled .Values.apisix.prometheus.enabled }}
     {{- if or .Values.apisix.scaling.enabled .Values.grafana.enabled }}
     plugins:
       - radius-metrics-endpoint
@@ -36,6 +36,17 @@ data:
       {{- if .Values.apisix.accessLog.enabled }}
       - radius-stream-access-log
       {{- end }}
+      {{- if .Values.apisix.prometheus.enabled }}
+      - prometheus
+      {{- end }}
+    {{- end }}
+    {{- if .Values.apisix.prometheus.enabled }}
+    plugin_attr:
+      prometheus:
+        export_addr:
+          ip: "{{- if .Values.apisix.enableIpv6 -}}[::]{{- else -}}0.0.0.0{{- end }}"
+          port: {{ .Values.apisix.prometheus.exportPort | default 9091 }}
+        export_uri: /apisix/prometheus/metrics
     {{- end }}
     deployment:
       role: data_plane
@@ -53,7 +64,7 @@ data:
         enable_access_log: true
         access_log: {{ .Values.apisix.accessLog.path | default "/dev/stdout" }}
         access_log_format: |
-          [$time_local] | Client IP: $remote_addr | Upstream IP: $upstream_addr | Protocol: $protocol | Status Code: $status | Session Time: $session_time sec
+          [$time_local] | Client IP: $remote_addr | Upstream IP: $upstream_addr | Protocol: $protocol | Status Code: $status | Session Time: $session_time sec | Upstream Connect: $upstream_connect_time sec
         access_log_format_escape: default
         lua_shared_dict:
           etcd-cluster-health-check-stream: 10m

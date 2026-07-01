@@ -19,10 +19,14 @@ data:
         type: prometheus
         uid: prometheus
         access: proxy
+        {{- if .Values.prometheus.enabled }}
+        url: "http://{{ include "radius-apisix.name" . }}-prometheus.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:{{ .Values.prometheus.port | default 9090 }}"
+        {{- else }}
         url: {{ .Values.grafana.prometheusUrl }}
+        {{- end }}
         isDefault: true
         editable: true
-        {{- if .Values.grafana.bearerTokenAuth }}
+        {{- if and (not .Values.prometheus.enabled) .Values.grafana.bearerTokenAuth }}
         jsonData:
           tlsSkipVerify: {{ .Values.grafana.tlsSkipVerify | default false }}
           httpMethod: GET

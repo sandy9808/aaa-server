@@ -38,6 +38,7 @@ flowchart TB
 
     subgraph observe["Observability"]
         G["Grafana dashboards<br/>AAA ops · Kafka · APISIX"]
+        P["Prometheus (OpenShift thanos or self-hosted)<br/>APISIX built-in + custom /radius/metrics<br/>Latency breakdown for proxy"]
     end
 
     LOAD -->|"Accounting-Request UDP"| LB
@@ -63,8 +64,10 @@ flowchart TB
 
     AAA -.-> G
     APISIX -.-> G
+    APISIX -.-> P
     K -.-> G
     DW -.-> G
+    G -.-> P
 ```
 
 ---
@@ -187,6 +190,7 @@ A separate `cdr-processor` deployment (when `cdr.enabled`) correlates Start/Inte
 | `cdr-processor` | `bitnamilegacy/kafka:3.9.0` | TCP 9092 | Session correlator (Start+Interim+Stop → complete CDRs) + local file + sFTP |
 | `postgres` + `warehouse-writer` | bitnamilegacy/postgresql + python | TCP 5432 | **Data Warehouse**: raw `accounting_events` + correlated `sessions`. Continuous Python loop consumes Kafka and performs batched inserts (supports session+event accounting, interim updates, multi-customer queries) |
 | Grafana | `grafana/grafana:10.0.3` | HTTP | Ops dashboards |
+| Prometheus (optional self-hosted) | `prom/prometheus` | HTTP | Scrapes APISIX prometheus plugin + custom metrics (alternative to OpenShift thanos) |
 
 ---
 
@@ -266,7 +270,11 @@ namespace: freeradius
 ├── postgres                  (optional Data Warehouse - StatefulSet)
 ├── warehouse-writer          (Kafka → Postgres ingester loop)
 ├── radius-load               (optional — minikube load generator)
-└── grafana                   (dashboards — optional in minikube)
+├── grafana                   (dashboards — optional in minikube)
+└── prometheus                (optional self-hosted; uses APISIX /radius/metrics + /apisix/prometheus/metrics)
+    (OpenShift cluster monitoring / thanos-querier is used by default when available)
+
+Prometheus integration enables detailed measurement of **latency introduced by the APISIX proxy platform** for TRex-generated accounting records (see docs/observability-prometheus-and-latency.md).
 ```
 
 Helm chart: `helm/radius-apisix/`  
@@ -283,3 +291,4 @@ Minikube umbrella: `minikube-helm-charts/`
 | [changes_done_reference.md](changes_done_reference.md) | Delta log and FAQs |
 | [minikube-helm-charts/README.md](minikube-helm-charts/README.md) | Local testing quick start |
 | [ntpsec-setup/README.md](ntpsec-setup/README.md) | NTS time server (separate from RADIUS path) |
+| [observability-prometheus-and-latency.md](observability-prometheus-and-latency.md) | Prometheus setup (OpenShift vs self-hosted) + APISIX latency metrics for accounting ingress |

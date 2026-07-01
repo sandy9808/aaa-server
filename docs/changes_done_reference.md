@@ -75,7 +75,7 @@ radius-load (radclient) → apisix-radius-lb:1813
 | `radius-kafka` → `kafka-broker` | Bitnami Kafka service/deployment |
 | TRex minikube pod → `radius-load` Deployment | radclient + PCAP txt; `helm/radius-apisix` `loadGenerator` |
 
-**Key docs:** [docs/deployment-guide.md](deployment-guide.md) · [docs/architecture.md](architecture.md) · [docs/masking-account-info.md](masking-account-info.md)
+**Key docs:** [docs/deployment-guide.md](deployment-guide.md) · [docs/architecture.md](architecture.md) · [docs/masking-account-info.md](masking-account-info.md) · [docs/observability-prometheus-and-latency.md](observability-prometheus-and-latency.md)
 
 ---
 
@@ -711,3 +711,34 @@ Review diff before applying; destructive to current Kafka-mode layout.
 - NAS-IPv6, PGW identifier, VLAN 392 (802.1Q)
 - 3 APNs with production naming: `OLA.Electric`, `Ather.Motors`, `JIOCIOT2`
 - Field engine randomizes IPv6 source suffix and UDP source port per packet
+
+---
+
+## Observability & Latency Feature (Prometheus for APISIX Accounting Ingress)
+
+Added full Prometheus support (built-in APISIX prometheus stream plugin + optional self-hosted Prometheus deployment) specifically to expose **details of latency introduced by the proxy platform**.
+
+### Why
+- TRex / radload sends accounting records to apisix-radius-lb:1813.
+- Need precise breakdown of time spent in APISIX (downstream + NGINX + Lua plugins) vs time to upstream (aaa-server).
+- Follows the official APISIX latency model and the patterns used in the iperf reference deployments.
+
+### What was added
+- `apisix.prometheus.enabled` (default true): enables the `prometheus` stream plugin, sets `plugin_attr`, attaches to the 1813 route.
+- Exporter on port 9091 serving `/apisix/prometheus/metrics`.
+- New files:
+  - `templates/monitoring/prometheus-config.yaml`
+  - `templates/monitoring/prometheus.yaml` (Deployment + Service)
+- `PodMonitor` updated to scrape both custom `/radius/metrics` and the standard prometheus path.
+- Grafana datasource auto-switches between OpenShift thanos-querier (with bearer) and local Prometheus.
+- Enhanced access logs (`$upstream_connect_time` + Lua lines).
+- New dedicated doc: `docs/observability-prometheus-and-latency.md`.
+
+### Configuration
+See values.yaml (apisix.prometheus + top-level prometheus) and the new observability doc.
+
+### Rollback note
+This is additive; disabling `apisix.prometheus.enabled` and `prometheus.enabled` returns to previous behavior.
+
+**Related reference used:**
+`iperf-reference/iperf/helm-jioblaze/jioblaze-2/charts/apisix/templates/cm-apisix-config-*.yaml` and route config.

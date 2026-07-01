@@ -49,6 +49,11 @@ spec:
             - containerPort: {{ .Values.apisix.metricsPort | default 9080 }}
               protocol: TCP
               name: metrics
+            {{- if .Values.apisix.prometheus.enabled }}
+            - containerPort: {{ .Values.apisix.prometheus.exportPort | default 9091 }}
+              protocol: TCP
+              name: prometheus
+            {{- end }}
           {{- if .Values.apisix.probes.enabled }}
           {{- if eq (.Values.apisix.probes.type | default "exec") "tcp" }}
           readinessProbe:
