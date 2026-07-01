@@ -1,4 +1,5 @@
-{{- if .Values.prometheus.enabled }}
+{{- if and .Values.prometheus .Values.prometheus.enabled }}
+{{- $p := .Values.prometheus }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -23,17 +24,17 @@ spec:
     spec:
       containers:
         - name: prometheus
-          image: "{{ .Values.prometheus.image.repository }}:{{ .Values.prometheus.image.tag }}"
-          imagePullPolicy: {{ .Values.prometheus.image.pullPolicy }}
+          image: "{{ $p.image.repository | default "devopsartifact.jio.com/docker-virtual-all/prometheus/prometheus" }}:{{ $p.image.tag | default "v2.47.0" }}"
+          imagePullPolicy: {{ $p.image.pullPolicy | default "IfNotPresent" }}
           args:
             - --config.file=/etc/prometheus/prometheus.yml
             - --storage.tsdb.path=/prometheus
-            - --storage.tsdb.retention.time={{ .Values.prometheus.retention | default "24h" }}
+            - --storage.tsdb.retention.time={{ $p.retention | default "24h" }}
             - --web.console.libraries=/usr/share/prometheus/console_libraries
             - --web.console.templates=/usr/share/prometheus/consoles
             - --web.enable-lifecycle
           ports:
-            - containerPort: {{ .Values.prometheus.port | default 9090 }}
+            - containerPort: {{ $p.port | default 9090 }}
               name: web
           volumeMounts:
             - name: prometheus-config
@@ -41,7 +42,7 @@ spec:
             - name: prometheus-storage
               mountPath: /prometheus
           resources:
-            {{- toYaml .Values.prometheus.resources | nindent 12 }}
+            {{- toYaml ($p.resources | default dict) | nindent 12 }}
       volumes:
         - name: prometheus-config
           configMap:
@@ -59,7 +60,7 @@ metadata:
 spec:
   type: ClusterIP
   ports:
-    - port: {{ .Values.prometheus.port | default 9090 }}
+    - port: {{ $p.port | default 9090 }}
       targetPort: web
       protocol: TCP
       name: web

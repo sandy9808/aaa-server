@@ -1,4 +1,4 @@
-{{- if or .Values.grafana.enabled .Values.prometheus.enabled }}
+{{- if or .Values.grafana.enabled (and .Values.prometheus .Values.prometheus.enabled) }}
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
@@ -15,7 +15,7 @@ spec:
     - port: metrics
       path: /radius/metrics
       interval: 15s
-    {{- if .Values.apisix.prometheus.enabled }}
+    {{- if and .Values.apisix .Values.apisix.prometheus .Values.apisix.prometheus.enabled }}
     - port: prometheus
       path: /apisix/prometheus/metrics
       interval: 15s

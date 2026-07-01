@@ -1,4 +1,5 @@
-{{- if .Values.prometheus.enabled }}
+{{- if and .Values.prometheus .Values.prometheus.enabled }}
+{{- $p := .Values.prometheus }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -10,7 +11,7 @@ metadata:
 data:
   prometheus.yml: |
     global:
-      scrape_interval: {{ .Values.prometheus.scrapeInterval | default "15s" }}
+      scrape_interval: {{ $p.scrapeInterval | default "15s" }}
       evaluation_interval: 15s
 
     scrape_configs:
@@ -25,7 +26,7 @@ data:
       # This gives the detailed latency introduced by the proxy (follows APISIX latency guide)
       - job_name: 'apisix'
         static_configs:
-          - targets: ['apisix-radius-lb.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:{{ .Values.apisix.prometheus.exportPort | default 9091 }}']
+          - targets: ['apisix-radius-lb.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:{{ if and .Values.apisix .Values.apisix.prometheus }}{{ .Values.apisix.prometheus.exportPort | default 9091 }}{{ else }}9091{{ end }}']
         metrics_path: /apisix/prometheus/metrics
         scrape_interval: 15s
 

@@ -19,17 +19,18 @@ data:
         type: prometheus
         uid: prometheus
         access: proxy
-        {{- if .Values.prometheus.enabled }}
+        {{- $prometheusEnabled := and .Values.prometheus .Values.prometheus.enabled }}
+        {{- if $prometheusEnabled }}
         # Self-hosted Prometheus deployment
         url: "http://{{ include "radius-apisix.name" . }}-prometheus.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:{{ .Values.prometheus.port | default 9090 }}"
         {{- else }}
         # Default: point directly at APISIX's Prometheus exporter (port 9091).
         # Recommended for latency metrics coming from the built-in prometheus stream plugin.
-        url: "http://apisix-radius-lb.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:{{ .Values.apisix.prometheus.exportPort | default 9091 }}"
+        url: "http://apisix-radius-lb.{{ include "radius-apisix.namespace" . }}.svc.cluster.local:{{ if and .Values.apisix .Values.apisix.prometheus }}{{ .Values.apisix.prometheus.exportPort | default 9091 }}{{ else }}9091{{ end }}"
         {{- end }}
         isDefault: true
         editable: true
-        {{- if and (not .Values.prometheus.enabled) .Values.grafana.bearerTokenAuth }}
+        {{- if and (not $prometheusEnabled) .Values.grafana.bearerTokenAuth }}
         jsonData:
           tlsSkipVerify: {{ .Values.grafana.tlsSkipVerify | default false }}
           httpMethod: GET

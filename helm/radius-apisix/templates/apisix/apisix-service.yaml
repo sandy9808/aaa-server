@@ -30,7 +30,7 @@ spec:
       port: {{ .Values.apisix.metricsPort | default 9080 }}
       targetPort: {{ .Values.apisix.metricsPort | default 9080 }}
       protocol: TCP
-    {{- if .Values.apisix.prometheus.enabled }}
+    {{- if and .Values.apisix .Values.apisix.prometheus .Values.apisix.prometheus.enabled }}
     - name: prometheus
       port: {{ .Values.apisix.prometheus.exportPort | default 9091 }}
       targetPort: {{ .Values.apisix.prometheus.exportPort | default 9091 }}

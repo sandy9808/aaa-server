@@ -24,7 +24,7 @@ data:
           {{- else }}
           - "0.0.0.0:1813"
           {{- end }}
-    {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled .Values.grafana.enabled .Values.apisix.prometheus.enabled }}
+    {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled .Values.grafana.enabled (and .Values.apisix .Values.apisix.prometheus .Values.apisix.prometheus.enabled) }}
     {{- if or .Values.apisix.scaling.enabled .Values.grafana.enabled }}
     plugins:
       - radius-metrics-endpoint
@@ -36,11 +36,11 @@ data:
       {{- if .Values.apisix.accessLog.enabled }}
       - radius-stream-access-log
       {{- end }}
-      {{- if .Values.apisix.prometheus.enabled }}
+      {{- if and .Values.apisix .Values.apisix.prometheus .Values.apisix.prometheus.enabled }}
       - prometheus
       {{- end }}
     {{- end }}
-    {{- if .Values.apisix.prometheus.enabled }}
+    {{- if and .Values.apisix .Values.apisix.prometheus .Values.apisix.prometheus.enabled }}
     plugin_attr:
       prometheus:
         export_addr:
