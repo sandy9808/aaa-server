@@ -58,11 +58,13 @@ end
 
 -- Write metrics to a temp file so the HTTP endpoint plugin can read them.
 -- This bridges the stream/http shared dict isolation in OpenResty.
-local function write_metrics_file(pps, total, desired)
+local function write_metrics_file(pps, total, desired, avg_session_time, last_session_time)
     local data = cjson.encode({
         radius_packets_per_second = pps,
         total_packets = total,
         desired_replicas = desired,
+        avg_session_time_seconds = avg_session_time or 0,
+        last_session_time_seconds = last_session_time or 0,
         timestamp = ngx.time(),
     })
     if not data then return end
@@ -239,8 +241,22 @@ function _M.log(conf, ctx)
     local total = dict:get("total_packets") or 0
     local desired_rep = dict:get("desired_replicas") or 0
 
+    -- Record latency (session_time) for proxy latency visibility
+    -- session_time is the total time this RADIUS datagram spent being handled by APISIX
+    local session_time = tonumber(ngx.var.session_time or 0) or 0
+    if session_time > 0 then
+        dict:incr("latency_sum", session_time, 0)
+        dict:incr("latency_count", 1, 0)
+        dict:set("last_session_time", session_time)
+    end
+
+    local lat_sum = dict:get("latency_sum") or 0
+    local lat_count = dict:get("latency_count") or 0
+    local avg_lat = lat_count > 0 and (lat_sum / lat_count) or 0
+    local last_lat = dict:get("last_session_time") or 0
+
     -- Write to temp file for the HTTP metrics endpoint to read
-    write_metrics_file(pps, total, desired_rep)
+    write_metrics_file(pps, total, desired_rep, avg_lat, last_lat)
 
     local desired = math.ceil(pps / (conf.tps_per_replica or 170))
     scale_deployment(conf, desired)
