@@ -336,6 +336,11 @@ grafana:
     namespace: ""
     labelKey: grafana_dashboard
     labelValue: "1"
+  # Enable anonymous access so you can view dashboards without logging in.
+  # Useful for demos / internal tools. Set orgRole to "Viewer" or "Admin".
+  anonymous:
+    enabled: false
+    orgRole: "Viewer"
 
 podDisruptionBudget:
   enabled: true

@@ -99,7 +99,11 @@ spec:
             - name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH
               value: /var/lib/grafana/dashboards/operations.json
             - name: GF_AUTH_ANONYMOUS_ENABLED
-              value: "false"
+              value: "{{ .Values.grafana.anonymous.enabled | default false }}"
+            {{- if .Values.grafana.anonymous.enabled }}
+            - name: GF_AUTH_ANONYMOUS_ORG_ROLE
+              value: "{{ .Values.grafana.anonymous.orgRole | default "Viewer" }}"
+            {{- end }}
             - name: GF_LOG_LEVEL
               value: warn
           volumeMounts:
