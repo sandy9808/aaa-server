@@ -243,7 +243,15 @@ function _M.log(conf, ctx)
     write_metrics_file(pps, total, desired_rep)
 
     local desired = math.ceil(pps / (conf.tps_per_replica or 170))
-    scale_deployment(conf, desired)
+    -- Defer scaling to a timer because HTTP calls (resty.http / ngx.socket) are
+    -- disabled in the log_by_lua context (stream log phase).
+    local ok, err = ngx.timer.at(0, function(premature)
+        if premature then return end
+        scale_deployment(conf, desired)
+    end)
+    if not ok then
+        core.log.warn("failed to schedule scaling timer: ", err)
+    end
 end
 
 return _M
