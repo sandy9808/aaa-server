@@ -21,12 +21,12 @@ docker build --platform linux/arm64 \
 
 echo "[*] Pulling dependency images..."
 docker pull bitnamilegacy/kafka:3.9.0
-docker pull apache/apisix:3.11.0-debian
+docker pull devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/iperf_edge/apisix:3.11
 
 echo "[*] Loading into minikube..."
 minikube image load "sandy007x/freeradius-kafka:${TAG}"
 minikube image load "sandy007x/radius-load:${LOAD_TAG}"
 minikube image load bitnamilegacy/kafka:3.9.0
-minikube image load apache/apisix:3.11.0-debian
+minikube image load devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/iperf_edge/apisix:3.11
 
 echo "[✓] Images ready in minikube"

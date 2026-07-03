@@ -93,8 +93,8 @@ apisix:
     type: tcp
   enabled: true
   image:
-    repository: devopsartifact.jio.com/docker-virtual-all/apache/apisix
-    tag: "3.11.0-debian"
+    repository: devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/iperf_edge/apisix
+    tag: '3.11'
     pullPolicy: IfNotPresent
   hostNetwork: true
   replicas: 1

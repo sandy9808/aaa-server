@@ -33,7 +33,7 @@ kubectl get deploy -n freeradius
 |------------|-------|------|
 | `aaa-server` | `sandy007x/freeradius-kafka` | Heart — RADIUS + Kafka publish (+ optional RADIUS fanout) |
 | `kafka-broker` | `bitnamilegacy/kafka` | Event bus (decouples producer/consumers) |
-| `apisix-radius-lb` | `apache/apisix` | UDP :1813 LB |
+| `apisix-radius-lb` | `devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/iperf_edge/apisix:3.11` | UDP :1813 LB |
 | `radius-load` | `sandy007x/radius-load` | radclient (sleep ∞; exec load on demand) |
 | `*-consumer` | `bitnamilegacy/kafka` | Per-APN: Kafka consumer + sinks |
 

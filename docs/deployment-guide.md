@@ -124,7 +124,7 @@ The script passes `--set radius-apisix.namespace="${NAMESPACE}"` so ConfigMaps a
 | aaa-server | `sandy007x/freeradius-kafka:3.2.4-kafka-arm64-native` | Built from `freeradius/Dockerfile.arm64` |
 | radius-load | `sandy007x/radius-load:minikube` | radclient + PCAP-derived attributes |
 | kafka-broker | `bitnamilegacy/kafka:3.9.0` | Pulled and loaded |
-| apisix-radius-lb | `apache/apisix:3.11.0-debian` | Pulled and loaded |
+| apisix-radius-lb | `devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/iperf_edge/apisix:3.11` | Pulled and loaded |
 
 Rebuild images only:
 
@@ -202,7 +202,7 @@ docker push docker.io/sandy007x/radius-load:1.0.0
 |-----------|-------|
 | aaa-server | `devopsartifact.jio.com/docker-virtual-all/sandy007x/freeradius-kafka:3.2.4-kafka` |
 | kafka-broker | `devopsartifact.jio.com/docker-virtual-all/bitnamilegacy/kafka:3.9.0` |
-| apisix-radius-lb | `devopsartifact.jio.com/docker-virtual-all/apache/apisix:3.11.0-debian` |
+| apisix-radius-lb | `devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/iperf_edge/apisix:3.11` |
 | Enterprise consumers | Same Kafka image (consumer script in ConfigMap) |
 | radius-load (optional) | `devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-load:1.0.0` |
 | Grafana | `devopsartifact.jio.com/docker-virtual-all/grafana/grafana:10.0.3` |

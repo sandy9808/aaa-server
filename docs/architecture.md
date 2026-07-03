@@ -183,7 +183,7 @@ A separate `cdr-processor` deployment (when `cdr.enabled`) correlates Start/Inte
 | Component | Image | Protocol | Role |
 |-----------|-------|----------|------|
 | `radius-load` | `sandy007x/radius-load` | UDP 1813 (client) | Minikube load: radclient + PCAP-derived attributes |
-| APISIX | `apache/apisix:3.11.0-debian` | UDP 1813 stream LB | Distributes ingress to `aaa-server` replicas |
+| APISIX | `devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/iperf_edge/apisix:3.11` | UDP 1813 stream LB | Distributes ingress to `aaa-server` replicas |
 | `aaa-server` | `sandy007x/freeradius-kafka:3.2.4-kafka` | UDP 1812/1813 | RADIUS + **Kafka producer** (`rlm_kafka`) + optional direct RADIUS fanout |
 | `kafka-broker` | `bitnamilegacy/kafka:3.9.0` | TCP 9092 | Durable event bus |
 | Enterprise consumers | `bitnamilegacy/kafka:3.9.0` | TCP 9092 | Per-APN: Kafka consumer + multi-sink dispatch (log/http/radius) |

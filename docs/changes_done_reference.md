@@ -361,7 +361,7 @@ Without Kafka, those records live only in FreeRADIUS detail logs or synchronous 
 | FreeRADIUS base | `devopsartifact.jio.com/docker-virtual-all/freeradius/freeradius-server` | `latest` |
 | FreeRADIUS + Kafka | `devopsartifact.jio.com/docker-virtual-all/sandy007x/freeradius-kafka` | `3.2.4-kafka` |
 | Docker Hub (push target) | `docker.io/sandy007x/freeradius-kafka` | `3.2.4-kafka` |
-| APISIX | `devopsartifact.jio.com/docker-virtual-all/apache/apisix` | `3.11.0-debian` |
+| APISIX | `devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/iperf_edge/apisix` | `3.11` |
 | Kafka broker + APN consumers | `devopsartifact.jio.com/docker-virtual-all/bitnamilegacy/kafka` | `3.9.0` |
 | Grafana | `devopsartifact.jio.com/docker-virtual-all/grafana/grafana` | `10.0.3` |
 | radius-load (minikube) | `sandy007x/radius-load` | `minikube` / `1.0.0` |
@@ -632,7 +632,7 @@ Hot path (UDP → ACK) and cold path (Kafka → enterprise) scale independently.
 
 | Component | Image | Purpose |
 |-----------|-------|---------|
-| APISIX | `apache/apisix:3.11.0-debian` | UDP :1813 stream LB to `aaa-server` |
+| APISIX | `devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/iperf_edge/apisix:3.11` | UDP :1813 stream LB to `aaa-server` |
 | aaa-server | `sandy007x/freeradius-kafka:3.2.4-kafka` | RADIUS + Kafka producer (`rlm_kafka`) |
 | kafka-broker | `bitnamilegacy/kafka:3.9.0` | In-cluster event bus |
 | Enterprise consumers | `bitnamilegacy/kafka:3.9.0` | Per-APN Kafka readers + masked stdout |
