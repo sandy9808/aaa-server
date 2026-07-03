@@ -16,6 +16,7 @@ EXPOSE 8080
 # Debug on by default for demo (shows detailed errors).
 # Re-reloader is OFF in the container (avoids fork + lost logs in k8s/OpenShift).
 ENV PORT=8080
+ENV HOST=::
 ENV DEBUG=true
 ENV FLASK_DEBUG=1
 ENV FLASK_USE_RELOADER=0

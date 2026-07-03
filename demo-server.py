@@ -261,6 +261,9 @@ def healthz():
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", 8080))
+    # For IPv6-only clusters (or dual-stack), bind to :: so we listen on IPv6.
+    # "0.0.0.0" is IPv4-only and will not work in a pure IPv6 cluster.
+    host = os.getenv("HOST", "::")
     debug_str = os.getenv("DEBUG", os.getenv("FLASK_DEBUG", "")).lower()
     debug = debug_str not in ("false", "0", "no", "off", "")
     # In containers / k8s we almost never want the reloader (it forks + can hide logs).
@@ -268,6 +271,6 @@ if __name__ == "__main__":
     use_reloader = os.getenv("FLASK_USE_RELOADER", "0").lower() in ("1", "true", "yes")
     logger.info("🚀 Starting AAA Proxy Demo Server")
     logger.info(f"   Postgres DSN: {POSTGRES_DSN}")
-    logger.info(f"   Listening on port {port}")
+    logger.info(f"   Listening on {host}:{port}")
     logger.info(f"   Debug mode: {'on' if debug else 'off'} (reloader: {'on' if use_reloader else 'off'})")
-    app.run(host="0.0.0.0", port=port, debug=debug, use_reloader=use_reloader)
+    app.run(host=host, port=port, debug=debug, use_reloader=use_reloader)
