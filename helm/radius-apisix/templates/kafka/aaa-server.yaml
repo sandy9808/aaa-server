@@ -60,10 +60,10 @@ spec:
               subPath: clients.conf
             - name: aaa-server-config
               mountPath: {{ .Values.freeradius.configDir }}/mods-available/date
-              subPath: date-enabled
+              subPath: date
             - name: aaa-server-config
               mountPath: {{ .Values.freeradius.configDir }}/mods-enabled/date
-              subPath: date-enabled
+              subPath: date
             - name: aaa-server-config
               mountPath: {{ .Values.freeradius.configDir }}/sites-enabled/default
               subPath: default

@@ -19,7 +19,7 @@ data:
         {{- end }}
         secret   = testing123
     }
-  date-enabled: |
+  date: |
     date {
         format = "%s"
     }
