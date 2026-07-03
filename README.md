@@ -53,6 +53,8 @@ Prometheus metrics (standard APISIX + custom RADIUS) + Grafana dashboards are av
 
 Dedicated guide: [docs/observability-prometheus-and-latency.md](docs/observability-prometheus-and-latency.md) (includes reference to iperf chart patterns used).
 
+In addition to proxy-introduced latency, we also instrument the FreeRADIUS server itself (Option A) to capture real application latency (`server_time` + `app_latency` fields) inside the accounting records sent to Kafka. See the same doc for details.
+
 ## Usage
 
 ### Prerequisites

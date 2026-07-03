@@ -90,13 +90,118 @@ UDP is connectionless, so there isn't a "request duration" metric comparable to 
 
 ## 3. If you need latency, you have a few options
 
-### Option A (Recommended): Measure at the application
+### Option A (Recommended): Measure at the application (Server-Side App Latency)
 
 If your RADIUS accounting server sends a response (Accounting-Response), instrument the server to record:
 
-response_timestamp - request_timestamp
+**app_latency = response_timestamp - request_timestamp**
 
-This gives the true application latency.
+This gives the **true end-to-end application latency** (time spent inside FreeRADIUS processing the accounting record), independent of the proxy.
+
+#### How It Is Implemented (Current Code)
+
+1. **In FreeRADIUS site configuration** (`helm/radius-apisix/templates/kafka/aaa-server-config.yaml`):
+   - Early in the `accounting {}` section (right after masking), we capture the server receive time:
+     ```unlang
+     update request {
+         Tmp-Integer-0 := "%{date:%s}"
+     }
+     ```
+   - The `date` module is loaded reliably:
+     - Config file mounted at both `mods-available/date` and `mods-enabled/date`
+     - Explicit inline definition inside the `modules {}` block in `radiusd.conf`
+     - `instantiate { date }` to ensure the xlat is available
+
+2. **In rlm_kafka messages** (`helm/radius-apisix/templates/kafka/kafka-config.yaml` → `messages.conf`):
+   - At message emission time (when the Kafka module runs), we record the current time and compute the delta:
+     ```json
+     "server_time": "%{date:%s}",
+     "app_latency": "%{expr: %{date:%s} - %{Tmp-Integer-0} }"
+     ```
+
+3. **Result**: Every Start/Interim/Stop JSON published to the `radius-accounting-events` Kafka topic now contains the two fields.
+
+#### Where to See the Server-Side Latency
+
+- **In the raw Kafka payload** (most direct):
+  - The fields `server_time` and `app_latency` (in seconds, with sub-second precision possible via expr) are inside the JSON messages sent by the `kafka` module.
+
+- **Consumer logs** (the per-enterprise consumers):
+  ```bash
+  kubectl logs -l apn=OLA.Electric -n <namespace> --tail=50 | grep -E 'server_time|app_latency'
+  # same for ather-motors, jiociot2 etc.
+  ```
+
+- **Warehouse writer logs** (ingests into Postgres):
+  ```bash
+  kubectl logs deploy/warehouse-writer -n <namespace> --tail=30
+  ```
+
+- **Postgres (recommended for analysis)**:
+  ```sql
+  -- Via warehouse-writer pod or psql
+  SELECT 
+      session_id,
+      status,
+      server_time,
+      app_latency,
+      event_timestamp,
+      raw_json->>'server_time' as raw_server_time,
+      raw_json->>'app_latency' as raw_app_latency
+  FROM accounting_events
+  ORDER BY received_at DESC
+  LIMIT 20;
+  ```
+  Note: Extra fields live in `raw_json` (JSONB) + may be promoted to top-level columns later.
+
+- **Demo UI / API**:
+  - The demo events endpoint (`/api/events`) and UI events tab surface rows from Postgres.
+  - Look for the `server_time` / `app_latency` columns in the table or raw event JSON.
+
+- **aaa-server pod logs** (with verbose mode):
+  ```bash
+  # Enable full logs
+  --set freeradius.detailedLog.enabled=true
+  kubectl logs deploy/aaa-server -n <namespace> | grep -E 'Tmp-Integer|date:%s|accounting'
+  ```
+
+- **Grafana**:
+  - Currently focused on APISIX proxy latency.
+  - You can add custom panels querying `raw_json` or dedicated columns from the Postgres datasource.
+
+#### How to Enable
+
+It is enabled by default when using the `freeradius.stack` + `kafka` path (the normal aaa-server deployment).
+
+To force verbose output while debugging latency:
+```bash
+helm upgrade --install ... \
+  --set freeradius.detailedLog.enabled=true
+```
+
+#### Important Notes
+
+- `app_latency` measures time **inside** the FreeRADIUS server between receiving the packet and emitting the Kafka message (very close to response time).
+- This is complementary to (and usually larger than) the APISIX "introduced" latency.
+- Requires the `date` module (we ship both file + inline definition to avoid parse errors like `Failed parsing expanded string: %{date:%s}`).
+- Works for Start, Interim-Update, and Stop records.
+
+#### Troubleshooting the Date Module
+
+If you see:
+```
+Failed parsing expanded string: %{date:%s}
+        ^ Invalid variable expansion
+```
+
+We fixed it by:
+- Mounting `date { format = "%s" }` to both `mods-available/` and `mods-enabled/`
+- Adding an explicit `date { ... }` block inside the `modules {}` section of our custom `radiusd.conf`
+- Keeping `instantiate { date }`
+
+After changes, always do a full `helm upgrade` (the checksum annotation on the Deployment will trigger a rollout).
+
+This Option A approach gives you the real "3rd point" latency the team was looking for (client → proxy → server processing).
 
 ### Important Config
 
