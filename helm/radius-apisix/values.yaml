@@ -402,7 +402,7 @@ loadGenerator:
   replicas: 1
   image:
     repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-load
-    tag: "20260703-1713"
+    tag: "20260703-1739"
     pullPolicy: Always
   radiusTarget: ""
   secret: testing123
