@@ -23,6 +23,11 @@ data:
     date {
         format = "%s"
     }
+  date-enabled: |
+    # The 'date' module is defined explicitly inside the modules {} block
+    # in this radiusd.conf (below) so that the %{date:%s} xlat is known
+    # during site parsing. This file in mods-enabled/ is a placeholder to
+    # avoid loading a duplicate definition from the $INCLUDE.
   radiusd.conf: |
     prefix = {{ .Values.freeradius.installPrefix }}
     exec_prefix = {{ .Values.freeradius.installPrefix }}
