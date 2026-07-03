@@ -20,8 +20,6 @@ RADIUS accounting proxy using Kafka for event bus, optional RADIUS fanout, and P
 - CDR generation with correlation (2.7) — now also persisted in Postgres DW
 - Multi endpoint distribution with RADIUS and HTTPS/REST (2.8)
 - IPv6 support
-- **Observability & Latency Monitoring**: Built-in APISIX prometheus plugin + custom metrics + optional self-hosted Prometheus. Grafana defaults to APISIX's own Prometheus endpoint (:9091) for tracking latency introduced by the proxy. See [docs/observability-prometheus-and-latency.md](docs/observability-prometheus-and-latency.md).
-
 ## Data Flow
 
 The current data flow for accounting records is Kafka-centric:
@@ -46,14 +44,7 @@ See [docs/architecture.md](docs/architecture.md), [docs/deployment-guide.md](doc
 
 Prometheus metrics (standard APISIX + custom RADIUS) + Grafana dashboards are available.
 
-- By default Grafana points directly at the APISIX Prometheus endpoint (`:9091`) for latency metrics.
-- Optional self-hosted Prometheus or OpenShift thanos-querier also supported.
 - Standalone: enable `prometheus.enabled: true` for an in-cluster Prometheus that Grafana auto-discovers.
-- Latency details for the APISIX proxy layer (critical for TRex-generated accounting records) are exposed via the built-in prometheus plugin on port 9091 and enhanced access logs.
-
-Dedicated guide: [docs/observability-prometheus-and-latency.md](docs/observability-prometheus-and-latency.md) (includes reference to iperf chart patterns used).
-
-In addition to proxy-introduced latency, we also instrument the FreeRADIUS server itself (Option A) to capture real application latency (`server_time` + `app_latency` fields) inside the accounting records sent to Kafka. See the same doc for details.
 
 ## Usage
 

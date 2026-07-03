@@ -58,15 +58,11 @@ end
 
 -- Write metrics to a temp file so the HTTP endpoint plugin can read them.
 -- This bridges the stream/http shared dict isolation in OpenResty.
-local function write_metrics_file(pps, total, desired, avg_session_time, last_session_time, avg_introduced, last_introduced)
+local function write_metrics_file(pps, total, desired)
     local data = cjson.encode({
         radius_packets_per_second = pps,
         total_packets = total,
         desired_replicas = desired,
-        avg_session_time_seconds = avg_session_time or 0,
-        last_session_time_seconds = last_session_time or 0,
-        avg_introduced_latency_seconds = avg_introduced or 0,
-        last_introduced_latency_seconds = last_introduced or 0,
         timestamp = ngx.time(),
     })
     if not data then return end
@@ -243,44 +239,8 @@ function _M.log(conf, ctx)
     local total = dict:get("total_packets") or 0
     local desired_rep = dict:get("desired_replicas") or 0
 
-    -- Record latency details for proxy-introduced latency visibility
-    -- session_time = total time at APISIX
-    -- upstream_first_byte_time = time until first byte from upstream (backend + RTT)
-    -- introduced_latency ≈ session_time - upstream_first_byte_time (APISIX overhead)
-    local session_time = tonumber(ngx.var.session_time or 0) or 0
-    local upstream_first = tonumber(ngx.var.upstream_first_byte_time or 0) or 0
-    local introduced = math.max(0, session_time - upstream_first)
-
-    if session_time > 0 then
-        dict:incr("latency_sum", session_time, 0)
-        dict:incr("latency_count", 1, 0)
-        dict:set("last_session_time", session_time)
-    end
-
-    if upstream_first > 0 then
-        dict:incr("upstream_first_sum", upstream_first, 0)
-        dict:incr("upstream_first_count", 1, 0)
-        dict:set("last_upstream_first_byte", upstream_first)
-    end
-
-    if session_time > 0 then
-        dict:incr("introduced_sum", introduced, 0)
-        dict:incr("introduced_count", 1, 0)
-        dict:set("last_introduced_latency", introduced)
-    end
-
-    local lat_sum = dict:get("latency_sum") or 0
-    local lat_count = dict:get("latency_count") or 0
-    local avg_lat = lat_count > 0 and (lat_sum / lat_count) or 0
-    local last_lat = dict:get("last_session_time") or 0
-
-    local intro_sum = dict:get("introduced_sum") or 0
-    local intro_count = dict:get("introduced_count") or 0
-    local avg_intro = intro_count > 0 and (intro_sum / intro_count) or 0
-    local last_intro = dict:get("last_introduced_latency") or 0
-
     -- Write to temp file for the HTTP metrics endpoint to read
-    write_metrics_file(pps, total, desired_rep, avg_lat, last_lat, avg_intro, last_intro)
+    write_metrics_file(pps, total, desired_rep)
 
     local desired = math.ceil(pps / (conf.tps_per_replica or 170))
     scale_deployment(conf, desired)

@@ -52,7 +52,7 @@ See `sample_queries.sql` (includes per-customer filters, event detection via Int
 ## Grafana
 When both `grafana.enabled` and `postgres.enabled` are true, a "Postgres-DW" datasource is auto-provisioned.
 
-Prometheus + APISIX latency metrics (for proxy overhead on accounting records) are independent of the DW. See top-level `docs/observability-prometheus-and-latency.md`.
+Prometheus metrics are independent of the DW. (APISIX latency doc removed).
 
 ## High TPS tips
 - Tune `batchSize` (default 200) and writer replicas.

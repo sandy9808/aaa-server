@@ -38,7 +38,7 @@ flowchart TB
 
     subgraph observe["Observability"]
         G["Grafana dashboards<br/>AAA ops · Kafka · APISIX"]
-        P["Prometheus (OpenShift thanos or self-hosted)<br/>APISIX built-in + custom /radius/metrics<br/>Latency breakdown for proxy"]
+        P["Prometheus (OpenShift thanos or self-hosted)<br/>APISIX built-in + custom /radius/metrics"]
     end
 
     LOAD -->|"Accounting-Request UDP"| LB
@@ -190,7 +190,7 @@ A separate `cdr-processor` deployment (when `cdr.enabled`) correlates Start/Inte
 | `cdr-processor` | `bitnamilegacy/kafka:3.9.0` | TCP 9092 | Session correlator (Start+Interim+Stop → complete CDRs) + local file + sFTP |
 | `postgres` + `warehouse-writer` | bitnamilegacy/postgresql + python | TCP 5432 | **Data Warehouse**: raw `accounting_events` + correlated `sessions`. Continuous Python loop consumes Kafka and performs batched inserts (supports session+event accounting, interim updates, multi-customer queries) |
 | Grafana | `grafana/grafana:10.0.3` | HTTP | Ops dashboards |
-| Prometheus (optional self-hosted) | `devopsartifact.jio.com/docker-virtual-all/prometheus/prometheus` | HTTP | Optional dedicated scraper (only if `prometheus.enabled: true`); APISIX serves the latency metrics directly on :9091 by default |
+| Prometheus (optional self-hosted) | `devopsartifact.jio.com/docker-virtual-all/prometheus/prometheus` | HTTP | Optional dedicated scraper (only if `prometheus.enabled: true`) |
 
 ---
 
@@ -272,9 +272,9 @@ namespace: freeradius
 ├── radius-load               (optional — minikube load generator)
 ├── grafana                   (dashboards — optional in minikube)
 └── prometheus                (optional self-hosted; uses APISIX /radius/metrics + /apisix/prometheus/metrics)
-    (defaults to APISIX :9091 Prometheus exporter for direct latency metrics)
+    (defaults to APISIX :9091 Prometheus exporter)
 
-Prometheus integration enables detailed measurement of **latency introduced by the APISIX proxy platform** for TRex-generated accounting records (see docs/observability-prometheus-and-latency.md).
+Prometheus integration enables metrics from APISIX.
 ```
 
 Helm chart: `helm/radius-apisix/`  
@@ -291,4 +291,4 @@ Minikube umbrella: `minikube-helm-charts/`
 | [changes_done_reference.md](changes_done_reference.md) | Delta log and FAQs |
 | [minikube-helm-charts/README.md](minikube-helm-charts/README.md) | Local testing quick start |
 | [ntpsec-setup/README.md](ntpsec-setup/README.md) | NTS time server (separate from RADIUS path) |
-| [observability-prometheus-and-latency.md](observability-prometheus-and-latency.md) | Prometheus setup (OpenShift vs self-hosted) + APISIX latency metrics for accounting ingress |
+| [observability-prometheus-and-latency.md](observability-prometheus-and-latency.md) | (removed - APISIX latency docs) |

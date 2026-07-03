@@ -310,7 +310,7 @@ kubectl port-forward -n $NS svc/apisix-radius-lb 9091:9091
 curl -s http://localhost:9091/apisix/prometheus/metrics | grep -E 'apisix_stream_(session_duration|upstream_latency)'
 ```
 
-See the full guide: `docs/observability-prometheus-and-latency.md`.
+(APISIX latency guide removed).
 
 **Note on logs:** Access logs are emitted from the `log` phase and should contain complete values for upstream, status, upstream_connect and upstream_first_byte. (We no longer emit from preread to avoid incomplete data.)
 

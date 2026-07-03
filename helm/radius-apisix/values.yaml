@@ -122,19 +122,11 @@ apisix:
     minReplicas: 1
     maxReplicas: 10
     cooldownSeconds: 30
-  # Prometheus plugin (built-in) for APISIX - exposes standard latency, upstream, request metrics etc.
-  # Reference: iperf-reference/.../apisix/templates cm-apisix-config-*.yaml
-  # This enables detailed latency breakdown (apisix_latency, upstream_latency) per the APISIX latency guide.
-  # Use OpenShift local prometheus (via PodMonitor + thanos) or own deployment.
   prometheus:
-    enabled: true
+    enabled: false
     exportPort: 9091
     # export ip is derived from enableIpv6; set to 0.0.0.0 or [::] 
     # port is exposed for scraping by prometheus (OpenShift monitoring or standalone)
-  # UDP stream timeout for session duration measurement.
-  # Controls when APISIX considers a UDP "session" closed for latency metrics like
-  # apisix_stream_session_duration and apisix_stream_upstream_latency (provided by the prometheus plugin in stream context).
-  # For RADIUS (short request-response), a small value like 5s is usually sufficient.
   udpTimeout: 5s
 
 kafka:

@@ -555,7 +555,7 @@
           "refId": "A"
         }
       ],
-      "title": "APISIX Last Session Latency",
+      "title": "(removed - APISIX latency)",
       "type": "stat",
       "fieldConfig": {
         "defaults": {
@@ -684,7 +684,7 @@
           "refId": "A"
         }
       ],
-      "title": "UDP Upstream p95 Latency (ms)",
+      "title": "(removed - APISIX latency)",
       "type": "stat",
       "fieldConfig": {
         "defaults": {

@@ -44,7 +44,7 @@ Observability / Latency (Prometheus):
   - Standard APISIX metrics (including proxy latency): port 9091 /apisix/prometheus/metrics
   - Custom RADIUS metrics: port 9080 /radius/metrics
   - Self-hosted Prometheus (optional): deploy/{{ include "radius-apisix.name" . }}-prometheus
-  See docs/observability-prometheus-and-latency.md for details and how to measure APISIX-introduced latency on TRex accounting traffic.
+  (APISIX latency docs removed).
 
 ## Helm Uninstall & Storage (PVC/PV)
 helm uninstall radius-apisix -n <ns>
