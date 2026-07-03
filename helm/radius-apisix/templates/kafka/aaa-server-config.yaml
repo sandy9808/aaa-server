@@ -160,6 +160,10 @@ data:
 {{- end }}
             }
 {{- end }}
+            # Capture start time for app-level latency (response - request at server)
+            update request {
+                Tmp-Integer-0 := "%{date:%s}"
+            }
 {{- if .Values.freeradius.accountingLog.enabled }}
             detail
 {{- end }}
