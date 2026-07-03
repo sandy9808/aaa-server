@@ -1,4 +1,5 @@
-{{- if .Values.grafana.enabled }}
+{{- if (.Values.grafana.enabled | default false) }}
+{{- $grafana := .Values.grafana | default dict }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -20,10 +21,11 @@ spec:
         app.kubernetes.io/name: {{ include "radius-apisix.name" . }}-grafana
         app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
+      {{- $grafana := .Values.grafana | default dict }}
       serviceAccount: {{ .Values.serviceAccount.name }}
       serviceAccountName: {{ .Values.serviceAccount.name }}
       initContainers:
-        {{- if .Values.grafana.bearerTokenAuth }}
+        {{- if $grafana.bearerTokenAuth }}
         # Patch the provisioned datasource config with the live SA token.
         # Only used when pointing Grafana at an OAuth-protected external Prometheus
         # (e.g. thanos-querier). Not needed for APISIX direct endpoint or self-hosted prom.
@@ -98,11 +100,12 @@ spec:
               value: /var/lib/grafana
             - name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH
               value: /var/lib/grafana/dashboards/operations.json
+            {{- $grafana := .Values.grafana | default dict }}
             - name: GF_AUTH_ANONYMOUS_ENABLED
-              value: "{{ .Values.grafana.anonymous.enabled | default false }}"
-            {{- if .Values.grafana.anonymous.enabled }}
+              value: {{ $grafana.anonymous.enabled | default false | quote }}
+            {{- if $grafana.anonymous.enabled }}
             - name: GF_AUTH_ANONYMOUS_ORG_ROLE
-              value: "{{ .Values.grafana.anonymous.orgRole | default "Viewer" }}"
+              value: {{ $grafana.anonymous.orgRole | default "Viewer" | quote }}
             {{- end }}
             - name: GF_LOG_LEVEL
               value: warn
@@ -110,7 +113,7 @@ spec:
             # Grafana persistent data (dashboards copied here by initContainer)
             - name: grafana-storage
               mountPath: /var/lib/grafana
-            {{- if .Values.grafana.bearerTokenAuth }}
+            {{- if $grafana.bearerTokenAuth }}
             # Datasource provisioning — token-patched copy written by initContainer
             - name: datasources-live
               mountPath: /etc/grafana/provisioning/datasources
@@ -127,7 +130,7 @@ spec:
       volumes:
         - name: grafana-storage
           emptyDir: {}
-        {{- if .Values.grafana.bearerTokenAuth }}
+        {{- if $grafana.bearerTokenAuth }}
         # Template datasource config (contains __BEARER_TOKEN__ placeholder)
         - name: datasources-tpl
           configMap:
@@ -157,7 +160,7 @@ metadata:
     app.kubernetes.io/name: {{ include "radius-apisix.name" . }}-grafana
     app.kubernetes.io/instance: {{ .Release.Name }}
 spec:
-  type: {{ .Values.grafana.service.type }}
+  type: {{ $grafana.service.type | default "ClusterIP" }}
   ports:
     - port: 3000
       targetPort: 3000

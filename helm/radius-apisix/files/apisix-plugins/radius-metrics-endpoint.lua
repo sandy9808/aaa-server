@@ -28,30 +28,32 @@ end
 local function read_metrics()
     local f = io.open(METRICS_FILE, "r")
     if not f then
-        return 0, 0, 0, 0
+        return 0, 0, 0, 0, 0, 0, 0
     end
     local content = f:read("*a")
     f:close()
 
     if not content or content == "" then
-        return 0, 0, 0, 0
+        return 0, 0, 0, 0, 0, 0, 0
     end
 
     local data = cjson.decode(content)
     if not data then
-        return 0, 0, 0, 0
+        return 0, 0, 0, 0, 0, 0, 0
     end
 
     return data.radius_packets_per_second or 0,
            data.total_packets or 0,
            data.desired_replicas or 0,
            data.avg_session_time_seconds or 0,
-           data.last_session_time_seconds or 0
+           data.last_session_time_seconds or 0,
+           data.avg_introduced_latency_seconds or 0,
+           data.last_introduced_latency_seconds or 0
 end
 
 -- Respond directly in access phase — no upstream needed.
 function _M.access(conf, ctx)
-    local pps, total, desired, avg_lat, last_lat = read_metrics()
+    local pps, total, desired, avg_lat, last_lat, avg_intro, last_intro = read_metrics()
 
     local body = string.format([[
 # HELP radius_packets_per_second Sliding-window RADIUS UDP PPS at APISIX
@@ -69,7 +71,13 @@ radius_avg_session_time_seconds %.3f
 # HELP radius_last_session_time_seconds Last observed session time (latency) for a RADIUS packet
 # TYPE radius_last_session_time_seconds gauge
 radius_last_session_time_seconds %.3f
-]], pps, total, desired, avg_lat, last_lat)
+# HELP radius_avg_introduced_latency_seconds Average latency introduced by APISIX (session_time - upstream_first_byte_time)
+# TYPE radius_avg_introduced_latency_seconds gauge
+radius_avg_introduced_latency_seconds %.3f
+# HELP radius_last_introduced_latency_seconds Last observed latency introduced by APISIX for a RADIUS packet
+# TYPE radius_last_introduced_latency_seconds gauge
+radius_last_introduced_latency_seconds %.3f
+]], pps, total, desired, avg_lat, last_lat, avg_intro, last_intro)
 
     return core.response.exit(200, body, { ["Content-Type"] = "text/plain; charset=utf-8" })
 end

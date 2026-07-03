@@ -29,7 +29,7 @@ data:
               scale_cooldown: {{ .Values.apisix.scaling.cooldownSeconds }}
             {{- end }}
             {{- if and .Values.apisix .Values.apisix.prometheus .Values.apisix.prometheus.enabled }}
-            prometheus: {}
+            stream-prometheus: {}
             {{- end }}
           {{- end }}
     upstreams:
