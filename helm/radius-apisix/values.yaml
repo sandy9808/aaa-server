@@ -348,14 +348,15 @@ grafana:
     orgRole: "Viewer"
 
 # Demo UI (plain HTML + simple server for showing Postgres data)
-# Build (when connected): docker build -f Dockerfile.demo -t sandy007x/radius-demo-ui .
-# docker push sandy007x/radius-demo-ui
-# Then mirror/tag for internal: devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-demo-ui
+# Always use a unique tag for each push (e.g. date-time) to avoid cache issues:
+# docker build --platform linux/amd64 -f Dockerfile.demo -t sandy007x/radius-demo-ui:20260703-1410 .
+# docker push sandy007x/radius-demo-ui:20260703-1410
+# Then tag for internal: docker tag ... devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-demo-ui:20260703-1410
 demo:
   enabled: true
   image:
     repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-demo-ui
-    tag: "latest"
+    tag: "20260703-1410"
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
