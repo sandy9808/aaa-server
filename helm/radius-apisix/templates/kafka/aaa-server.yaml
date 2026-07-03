@@ -36,6 +36,9 @@ spec:
           imagePullPolicy: {{ .Values.freeradius.kafkaImage.pullPolicy | default .Values.freeradius.image.pullPolicy }}
           command:
             {{- toYaml .Values.freeradius.radiusdCommand | nindent 12 }}
+            {{- if .Values.freeradius.detailedLog.enabled }}
+            - "-X"
+            {{- end }}
           ports:
             - containerPort: 1812
               protocol: UDP

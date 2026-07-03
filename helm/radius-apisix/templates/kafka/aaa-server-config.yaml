@@ -19,7 +19,7 @@ data:
         {{- end }}
         secret   = testing123
     }
-  mods-enabled/date: |
+  date: |
     date {
         format = "%s"
     }
@@ -215,7 +215,12 @@ data:
 {{- if .Values.freeradius.accountingLog.enabled }}
   detail: |
     detail {
-        filename = {{ .Values.freeradius.accountingLog.destination | default "/var/log/freeradius/accounting.log" | quote }}
+        {{- $dest := .Values.freeradius.accountingLog.destination | default "/var/log/freeradius/accounting.log" }}
+        {{- if .Values.freeradius.detailedLog.enabled }}
+        filename = "/dev/stdout"
+        {{- else }}
+        filename = {{ $dest | quote }}
+        {{- end }}
         permissions = 0644
         locking = no
     }
