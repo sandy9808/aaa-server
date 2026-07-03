@@ -76,6 +76,26 @@ Because we enable the `prometheus` plugin for stream routes, Prometheus also get
 
 These are available on the standard `/apisix/prometheus/metrics` endpoint (port 9091).
 
+## 2. What metrics are available for stream traffic?
+
+If stream Prometheus metrics are enabled, you'll typically see metrics such as:
+
+- active stream connections (TCP)
+- bytes in/out
+- total sessions
+
+UDP is connectionless, so there isn't a "request duration" metric comparable to HTTP.
+
+## 3. If you need latency, you have a few options
+
+### Option A (Recommended): Measure at the application
+
+If your RADIUS accounting server sends a response (Accounting-Response), instrument the server to record:
+
+response_timestamp - request_timestamp
+
+This gives the true application latency.
+
 ### Important Config
 
 **Stream timeouts** (affects session duration measurement):
