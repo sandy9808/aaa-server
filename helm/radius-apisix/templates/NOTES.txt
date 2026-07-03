@@ -52,8 +52,8 @@ helm uninstall radius-apisix -n <ns>
 By design, PVCs are NOT auto-deleted on uninstall (protects your data).
 If you want to empty/delete PVs completely (THIS DELETES ALL DATA):
 
-  kubectl -n <ns> delete pvc postgres-pvc cdr-pvc --ignore-not-found
-  # For StatefulSet postgres data:
+  kubectl -n <ns> delete pvc cdr-pvc --ignore-not-found
+  # For StatefulSet postgres data (created via volumeClaimTemplates):
   kubectl -n <ns> delete pvc -l app=postgres --ignore-not-found || true
 
 After delete, the PVs will be released/emptied (depends on storageClass reclaimPolicy).
