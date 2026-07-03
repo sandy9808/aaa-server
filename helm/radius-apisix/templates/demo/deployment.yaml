@@ -33,18 +33,25 @@ spec:
               value: {{ (index .Values "demo" "debug") | default "true" | quote }}
             - name: FLASK_DEBUG
               value: {{ (index .Values "demo" "debug") | default "true" | quote }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 2
+            failureThreshold: 30
           readinessProbe:
             httpGet:
               path: /healthz
               port: 8080
-            initialDelaySeconds: 3
+            initialDelaySeconds: 10
             periodSeconds: 5
             timeoutSeconds: 3
           livenessProbe:
             httpGet:
               path: /healthz
               port: 8080
-            initialDelaySeconds: 10
+            initialDelaySeconds: 30
             periodSeconds: 15
             timeoutSeconds: 5
           resources:

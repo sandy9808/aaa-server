@@ -252,11 +252,12 @@ def serve_demo():
     return send_from_directory('/app', 'demo.html')
 
 
-# Lightweight health endpoints for k8s probes and OpenShift Route health checks
+# Lightweight health endpoints for k8s probes and OpenShift Route health checks.
+# Return plain text for maximum compatibility with probes.
 @app.route('/health')
 @app.route('/healthz')
-def health():
-    return jsonify({"status": "ok", "service": "radius-demo-ui"}), 200
+def healthz():
+    return 'OK'
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", 8080))

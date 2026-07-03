@@ -9,6 +9,10 @@ metadata:
   annotations:
     # Helps with some router configs
     haproxy.router.openshift.io/timeout: 60s
+    # Force no sticky sessions (not needed for this demo)
+    haproxy.router.openshift.io/disable_cookies: "true"
+    # More aggressive health checking from router
+    haproxy.router.openshift.io/health-check-interval: 5s
 spec:
   {{- if .Values.demo.route.host }}
   host: {{ .Values.demo.route.host }}
