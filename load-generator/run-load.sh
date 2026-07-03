@@ -12,12 +12,12 @@ REPEAT="${REPEAT:-1}"
 # If ACCT_FILE is explicitly set and exists, use only that one.
 # Otherwise, run ALL *.radclient.txt files present in the image.
 if [ -n "${ACCT_FILE:-}" ] && [ -f "${ACCT_FILE}" ]; then
-  FILES=("${ACCT_FILE}")
+  FILES_LIST="$ACCT_FILE"
 else
-  FILES=(/opt/radius-load/*.radclient.txt)
+  FILES_LIST=$(ls /opt/radius-load/*.radclient.txt 2>/dev/null || true)
 fi
 
-if [ "${#FILES[@]}" -eq 0 ] || [ ! -f "${FILES[0]}" ]; then
+if [ -z "$FILES_LIST" ]; then
   echo "[!] No radclient txt files found in /opt/radius-load/" >&2
   exit 1
 fi
@@ -29,12 +29,13 @@ else
 fi
 
 echo "[*] radius-load → ${RADIUS_TARGET}:1813"
-echo "[*] files: ${FILES[*]}  repeat=${REPEAT} pps=${PPS}"
+echo "[*] files: $FILES_LIST  repeat=${REPEAT} pps=${PPS}"
 
 sent=0
 fail=0
 
-for ACCT_FILE in "${FILES[@]}"; do
+# Split on newlines/spaces (filenames have no spaces)
+for ACCT_FILE in $FILES_LIST; do
   if [ ! -f "${ACCT_FILE}" ]; then
     continue
   fi
@@ -55,7 +56,8 @@ for ACCT_FILE in "${FILES[@]}"; do
       esac
       sent=$((sent + 1))
       if printf '%s\n' "${line}" | radclient "${RADIUS_TARGET}:1813" acct "${RADIUS_SECRET}" >/dev/null 2>&1; then
-        echo "[✓] #${sent} rep=${rep}/${REPEAT} file=$(basename "${ACCT_FILE}") $(echo "${line}" | cut -d, -f1-3)"
+        fname=${ACCT_FILE##*/}
+        echo "[✓] #${sent} rep=${rep}/${REPEAT} file=$fname $(echo "${line}" | cut -d, -f1-3)"
       else
         fail=$((fail + 1))
         echo "[!] #${sent} radclient failed: ${line}" >&2
