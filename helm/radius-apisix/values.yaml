@@ -19,9 +19,10 @@ freeradius:
   accountingLog:
     enabled: true
     destination: /var/log/freeradius/accounting.log
-  # Toggle for detailed logs in the freeradius pod (aaa-server).
-  # When true: full verbose logging + -X flag (like current behavior, all accounting details to stdout if destination set)
-  # When false: only relevant logs, no -X, accounting detail goes to file (not stdout)
+  # Toggle named detailedLog.enabled (false/true)
+  #   true  => show all the logs in the freeradius pod in the stdout just like now, turn on the -X flag
+  #   false => show only relevant logs of the accounting, turn off the -X flag (detail still captured to file if accountingLog.enabled)
+  # Usage: add to your helm install/upgrade: --set freeradius.detailedLog.enabled=false
   detailedLog:
     enabled: true
 
