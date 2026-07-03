@@ -8,16 +8,17 @@ RADIUS_TARGET="${RADIUS_TARGET:-apisix-radius-lb}"
 RADIUS_SECRET="${RADIUS_SECRET:-testing123}"
 PPS="${PPS:-10}"
 REPEAT="${REPEAT:-1}"
-ACCT_FILE="${ACCT_FILE:-/opt/radius-load/atp-42_23062022.radclient.txt}"
 
-if [ ! -f "${ACCT_FILE}" ]; then
-  echo "[!] Missing ${ACCT_FILE}" >&2
-  exit 1
+# If ACCT_FILE is explicitly set and exists, use only that one.
+# Otherwise, run ALL *.radclient.txt files present in the image.
+if [ -n "${ACCT_FILE:-}" ] && [ -f "${ACCT_FILE}" ]; then
+  FILES=("${ACCT_FILE}")
+else
+  FILES=(/opt/radius-load/*.radclient.txt)
 fi
 
-LINE_COUNT=$(grep -cve '^[[:space:]]*$' "${ACCT_FILE}" || true)
-if [ "${LINE_COUNT}" -eq 0 ]; then
-  echo "[!] No accounting lines in ${ACCT_FILE}" >&2
+if [ "${#FILES[@]}" -eq 0 ] || [ ! -f "${FILES[0]}" ]; then
+  echo "[!] No radclient txt files found in /opt/radius-load/" >&2
   exit 1
 fi
 
@@ -28,28 +29,43 @@ else
 fi
 
 echo "[*] radius-load → ${RADIUS_TARGET}:1813"
-echo "[*] file=${ACCT_FILE} lines=${LINE_COUNT} repeat=${REPEAT} pps=${PPS}"
+echo "[*] files: ${FILES[*]}  repeat=${REPEAT} pps=${PPS}"
 
 sent=0
 fail=0
-rep=1
-while [ "${rep}" -le "${REPEAT}" ]; do
-  while IFS= read -r line || [ -n "${line}" ]; do
-    case "${line}" in
-      "" | \#*) continue ;;
-    esac
-    sent=$((sent + 1))
-    if printf '%s\n' "${line}" | radclient "${RADIUS_TARGET}:1813" acct "${RADIUS_SECRET}" >/dev/null 2>&1; then
-      echo "[✓] #${sent} rep=${rep}/${REPEAT} $(echo "${line}" | cut -d, -f1-3)"
-    else
-      fail=$((fail + 1))
-      echo "[!] #${sent} radclient failed: ${line}" >&2
-    fi
-    if [ "${INTERVAL}" != "0" ]; then
-      sleep "${INTERVAL}"
-    fi
-  done < "${ACCT_FILE}"
-  rep=$((rep + 1))
+
+for ACCT_FILE in "${FILES[@]}"; do
+  if [ ! -f "${ACCT_FILE}" ]; then
+    continue
+  fi
+
+  LINE_COUNT=$(grep -cve '^[[:space:]]*$' "${ACCT_FILE}" || true)
+  if [ "${LINE_COUNT}" -eq 0 ]; then
+    echo "[!] No accounting lines in ${ACCT_FILE}" >&2
+    continue
+  fi
+
+  echo "[*] Processing file=${ACCT_FILE} lines=${LINE_COUNT}"
+
+  rep=1
+  while [ "${rep}" -le "${REPEAT}" ]; do
+    while IFS= read -r line || [ -n "${line}" ]; do
+      case "${line}" in
+        "" | \#*) continue ;;
+      esac
+      sent=$((sent + 1))
+      if printf '%s\n' "${line}" | radclient "${RADIUS_TARGET}:1813" acct "${RADIUS_SECRET}" >/dev/null 2>&1; then
+        echo "[✓] #${sent} rep=${rep}/${REPEAT} file=$(basename "${ACCT_FILE}") $(echo "${line}" | cut -d, -f1-3)"
+      else
+        fail=$((fail + 1))
+        echo "[!] #${sent} radclient failed: ${line}" >&2
+      fi
+      if [ "${INTERVAL}" != "0" ]; then
+        sleep "${INTERVAL}"
+      fi
+    done < "${ACCT_FILE}"
+    rep=$((rep + 1))
+  done
 done
 
 echo "[✓] Done: sent=${sent} failed=${fail}"
