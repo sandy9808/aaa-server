@@ -101,6 +101,7 @@
                     <i class="fa-solid fa-sync text-slate-600"></i>
                     <span>Refresh</span>
                 </button>
+                <span id="last-update" class="text-xs text-slate-400 ml-2"></span>
             </div>
         </div>
     </div>
@@ -576,6 +577,8 @@
                     document.getElementById('stat-apns').textContent = statsRes.unique_apns || 0;
                     document.getElementById('stat-volume').textContent = statsRes.total_volume_gb || 0;
                 }
+                const lastEl = document.getElementById('last-update');
+                if (lastEl) lastEl.textContent = 'Last updated: ' + new Date().toLocaleTimeString();
 
                 currentEvents = eventsRes && eventsRes.length ? eventsRes : [];
                 currentSessions = sessionsRes && sessionsRes.length ? sessionsRes : [];
