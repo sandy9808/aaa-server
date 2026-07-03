@@ -180,6 +180,8 @@
                         <option value="stop">stop</option>
                     </select>
                     
+                    <input type="text" id="filter-session-id" placeholder="Session ID" onkeyup="filterEvents()" class="text-sm border rounded-xl px-3 py-1 w-40">
+                    
                     <!-- Date range -->
                     <input type="date" id="filter-from" onchange="filterEvents()" class="text-sm border rounded-xl px-3 py-1" placeholder="From">
                     <input type="date" id="filter-to" onchange="filterEvents()" class="text-sm border rounded-xl px-3 py-1" placeholder="To">
@@ -516,11 +518,13 @@
             data = data.filter(e => {
                 const vol = (e.input_octets || 0) + (e.output_octets || 0);
                 const date = e.received_at ? e.received_at.substring(0,10) : '';
+                const sessFilter = document.getElementById('filter-session-id').value.toLowerCase();
                 
                 return (!from || date >= from) &&
                        (!to || date <= to) &&
                        vol >= minVol &&
-                       (!search || (e.session_id || '').toLowerCase().includes(search) || (e.apn || '').toLowerCase().includes(search));
+                       (!search || (e.session_id || '').toLowerCase().includes(search) || (e.apn || '').toLowerCase().includes(search)) &&
+                       (!sessFilter || (e.session_id || '').toLowerCase().includes(sessFilter));
             });
             
             renderEvents(data);
