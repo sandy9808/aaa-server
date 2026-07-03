@@ -111,34 +111,34 @@
         <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
             <div class="bg-white border rounded-3xl p-5 metric-card">
                 <div class="text-sm text-slate-500 mb-1">Total Events</div>
-                <div id="stat-events" class="text-4xl font-semibold tracking-tighter">12,847</div>
+                <div id="stat-events" class="text-4xl font-semibold tracking-tighter">0</div>
                 <div class="text-xs text-emerald-600 mt-1 flex items-center gap-1">
                     <i class="fa-solid fa-arrow-up"></i> 
-                    <span>1.2k today</span>
+                    <span id="stat-events-today">0 today</span>
                 </div>
             </div>
             
             <div class="bg-white border rounded-3xl p-5 metric-card">
                 <div class="text-sm text-slate-500 mb-1">Complete CDRs</div>
-                <div id="stat-cdrs" class="text-4xl font-semibold tracking-tighter">3,241</div>
+                <div id="stat-cdrs" class="text-4xl font-semibold tracking-tighter">0</div>
                 <div class="text-xs text-emerald-600 mt-1">Correlated in DB</div>
             </div>
             
             <div class="bg-white border rounded-3xl p-5 metric-card">
                 <div class="text-sm text-slate-500 mb-1">Active Sessions</div>
-                <div id="stat-active" class="text-4xl font-semibold tracking-tighter">184</div>
+                <div id="stat-active" class="text-4xl font-semibold tracking-tighter">0</div>
                 <div class="text-xs text-amber-600 mt-1">Currently open</div>
             </div>
             
             <div class="bg-white border rounded-3xl p-5 metric-card">
                 <div class="text-sm text-slate-500 mb-1">Unique APNs</div>
-                <div id="stat-apns" class="text-4xl font-semibold tracking-tighter">3</div>
+                <div id="stat-apns" class="text-4xl font-semibold tracking-tighter">0</div>
                 <div class="text-xs text-slate-400 mt-1">OLA • Ather • JIOCIOT2</div>
             </div>
             
             <div class="bg-white border rounded-3xl p-5 metric-card">
                 <div class="text-sm text-slate-500 mb-1">Total Volume</div>
-                <div id="stat-volume" class="text-4xl font-semibold tracking-tighter">28.4</div>
+                <div id="stat-volume" class="text-4xl font-semibold tracking-tighter">0</div>
                 <div class="text-xs text-slate-400 mt-1">GB transferred</div>
             </div>
         </div>
@@ -578,6 +578,7 @@
 
                 if (statsRes) {
                     document.getElementById('stat-events').textContent = statsRes.total_events || 0;
+                    document.getElementById('stat-events-today').textContent = (statsRes.events_today || 0) + ' today';
                     document.getElementById('stat-cdrs').textContent = statsRes.total_cdrs || 0;
                     document.getElementById('stat-active').textContent = statsRes.active_sessions || 0;
                     document.getElementById('stat-apns').textContent = statsRes.unique_apns || 0;

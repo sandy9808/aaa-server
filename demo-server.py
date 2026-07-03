@@ -228,12 +228,16 @@ def get_stats():
     vol_bytes = rows[0]['vol'] if rows else 0
     vol_gb = round(vol_bytes / (1024*1024*1024), 1) if vol_bytes else 0
     
+    rows = run_query("SELECT COUNT(*) as cnt FROM accounting_events WHERE received_at >= CURRENT_DATE")
+    today = rows[0]['cnt'] if rows else 0
+    
     return jsonify({
-        "total_events": total_events or 12847,
-        "total_cdrs": total_cdrs or 3241,
-        "active_sessions": active or 184,
-        "unique_apns": apns or 3,
-        "total_volume_gb": vol_gb or 28.4,
+        "total_events": total_events,
+        "total_cdrs": total_cdrs,
+        "active_sessions": active,
+        "unique_apns": apns,
+        "total_volume_gb": vol_gb,
+        "events_today": today,
     })
 
 @app.route("/api/events")
