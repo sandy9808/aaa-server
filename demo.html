@@ -341,34 +341,7 @@
         let currentEvents = [];
         let currentSessions = [];
 
-        // Sample data based on the actual schema
-        const sampleEvents = [
-            { received_at: "2026-07-03T07:15:12Z", apn: "OLA.Electric", status: "start", session_id: "240502000350EEEE0010333100000001003F47CA", charging_id: "7843921", input_octets: 0, output_octets: 0, session_time: 0 },
-            { received_at: "2026-07-03T07:15:22Z", apn: "OLA.Electric", status: "interim", session_id: "240502000350EEEE0010333100000001003F47CA", charging_id: "7843921", input_octets: 125000, output_octets: 89000, session_time: 45 },
-            { received_at: "2026-07-03T07:16:45Z", apn: "Ather.Motors", status: "start", session_id: "240502000350EEEE0010333100000001003F48AB", charging_id: "7843922", input_octets: 0, output_octets: 0, session_time: 0 },
-            { received_at: "2026-07-03T07:17:10Z", apn: "JIOCIOT2", status: "stop", session_id: "240502000350EEEE0010333100000001003F49CD", charging_id: "7843923", input_octets: 2450000, output_octets: 1870000, session_time: 720 },
-        ];
-
-        const sampleSessions = [
-            { 
-                session_key: "240502000350EEEE0010333100000001003F47CA", apn: "OLA.Electric", status: "complete", 
-                start_ts: "2026-07-03T07:15:12Z", stop_ts: "2026-07-03T07:25:45Z", duration_sec: 633, 
-                input_octets: 1245000, output_octets: 987000, record_count: 14,
-                raw_json: { apn: "OLA.Electric", session_id: "240502000350EEEE0010333100000001003F47CA", events: 14, total_bytes: 2232000, cdr_type: "complete", source: "postgres_sessions" }
-            },
-            { 
-                session_key: "240502000350EEEE0010333100000001003F48AB", apn: "Ather.Motors", status: "active", 
-                start_ts: "2026-07-03T07:16:45Z", stop_ts: null, duration_sec: 125, 
-                input_octets: 45000, output_octets: 32000, record_count: 3,
-                raw_json: { apn: "Ather.Motors", session_id: "240502000350EEEE0010333100000001003F48AB", events: 3, status: "still_active" }
-            },
-            { 
-                session_key: "240502000350EEEE0010333100000001003F49CD", apn: "JIOCIOT2", status: "complete", 
-                start_ts: "2026-07-03T07:10:20Z", stop_ts: "2026-07-03T07:22:30Z", duration_sec: 730, 
-                input_octets: 2450000, output_octets: 1870000, record_count: 11,
-                raw_json: { apn: "JIOCIOT2", session_id: "240502000350EEEE0010333100000001003F49CD", events: 11, total_bytes: 4320000, cdr_type: "complete" }
-            },
-        ];
+        // Only real data from DB or empty arrays. No fake/sample data to ensure realtime from database.
 
         function formatBytes(bytes) {
             if (!bytes) return '0 B';
@@ -520,7 +493,7 @@
             const minVol = parseFloat(document.getElementById('filter-min-volume').value) * 1024 * 1024 || 0;
             const search = document.getElementById('filter-search').value.toLowerCase();
             
-            let data = currentEvents.length ? currentEvents : sampleEvents;
+            let data = currentEvents.length ? currentEvents : [];
             
             data = data.filter(e => {
                 const vol = (e.input_octets || 0) + (e.output_octets || 0);
@@ -540,7 +513,7 @@
             const minVol = parseFloat(document.getElementById('filter-min-volume').value) * 1024 * 1024 || 0; // reuse for simplicity
             const search = document.getElementById('filter-search').value.toLowerCase();
             
-            let data = currentSessions.length ? currentSessions : sampleSessions;
+            let data = currentSessions.length ? currentSessions : [];
             
             data = data.filter(s => {
                 const vol = (s.input_octets || 0) + (s.output_octets || 0);
@@ -585,8 +558,8 @@
                     document.getElementById('stat-volume').textContent = statsRes.total_volume_gb || 0;
                 }
 
-                currentEvents = eventsRes && eventsRes.length ? eventsRes : sampleEvents;
-                currentSessions = sessionsRes && sessionsRes.length ? sessionsRes : sampleSessions;
+                currentEvents = eventsRes && eventsRes.length ? eventsRes : [];
+                currentSessions = sessionsRes && sessionsRes.length ? sessionsRes : [];
 
                 renderEvents(currentEvents);
                 renderSessions(currentSessions);
@@ -608,8 +581,8 @@
 
             } catch (e) {
                 console.error('Failed to load live data, using samples:', e);
-                currentEvents = sampleEvents;
-                currentSessions = sampleSessions;
+                currentEvents = [];
+                currentSessions = [];
                 renderEvents(currentEvents);
                 renderSessions(currentSessions);
                 renderUniqueInfo();

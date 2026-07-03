@@ -52,137 +52,7 @@ except ImportError:
     HAS_PSYCOPG = False
     print("⚠️  psycopg2 not installed. Using sample data only.")
 
-# ====================== SAMPLE DATA ======================
-SAMPLE_EVENTS = [
-    {
-        "received_at": "2026-07-03T07:15:12Z",
-        "apn": "OLA.Electric",
-        "status": "start",
-        "session_id": "240502000350EEEE0010333100000001003F47CA",
-        "charging_id": "7843921",
-        "username": "user@ola",
-        "calling_station": "00:11:22:33:44:55",
-        "nas_ip": "10.0.0.1",
-        "nas_ipv6": "::1",
-        "framed_ip": "192.168.1.100",
-        "framed_ipv6_prefix": "2001:db8::/64",
-        "rat_type": "EUTRAN",
-        "sgsn_mcc_mnc": "404-86",
-        "session_time": 0,
-        "input_octets": 0,
-        "output_octets": 0,
-        "input_packets": 0,
-        "output_packets": 0,
-        "interim_interval": 300,
-        "event_time": "2026-07-03T07:15:12Z",
-        "raw_json": {"status": "start", "apn": "OLA.Electric"}
-    },
-    {
-        "received_at": "2026-07-03T07:15:22Z",
-        "apn": "OLA.Electric",
-        "status": "interim",
-        "session_id": "240502000350EEEE0010333100000001003F47CA",
-        "charging_id": "7843921",
-        "username": "user@ola",
-        "calling_station": "00:11:22:33:44:55",
-        "nas_ip": "10.0.0.1",
-        "nas_ipv6": "::1",
-        "framed_ip": "192.168.1.100",
-        "framed_ipv6_prefix": "2001:db8::/64",
-        "rat_type": "EUTRAN",
-        "sgsn_mcc_mnc": "404-86",
-        "session_time": 45,
-        "input_octets": 125000,
-        "output_octets": 89000,
-        "input_packets": 120,
-        "output_packets": 85,
-        "interim_interval": 300,
-        "event_time": "2026-07-03T07:15:22Z",
-        "raw_json": {"status": "interim", "apn": "OLA.Electric", "input_octets": 125000}
-    },
-    {
-        "received_at": "2026-07-03T07:16:45Z",
-        "apn": "Ather.Motors",
-        "status": "start",
-        "session_id": "240502000350EEEE0010333100000001003F48AB",
-        "charging_id": "7843922",
-        "username": "user@ather",
-        "calling_station": "aa:bb:cc:dd:ee:ff",
-        "nas_ip": "10.0.0.2",
-        "nas_ipv6": "::2",
-        "framed_ip": "192.168.1.101",
-        "framed_ipv6_prefix": "2001:db8:1::/64",
-        "rat_type": "EUTRAN",
-        "sgsn_mcc_mnc": "404-86",
-        "session_time": 0,
-        "input_octets": 0,
-        "output_octets": 0,
-        "input_packets": 0,
-        "output_packets": 0,
-        "interim_interval": 300,
-        "event_time": "2026-07-03T07:16:45Z",
-        "raw_json": {"status": "start", "apn": "Ather.Motors"}
-    },
-    {
-        "received_at": "2026-07-03T07:17:10Z",
-        "apn": "JIOCIOT2",
-        "status": "stop",
-        "session_id": "240502000350EEEE0010333100000001003F49CD",
-        "charging_id": "7843923",
-        "username": "user@jio",
-        "calling_station": "11:22:33:44:55:66",
-        "nas_ip": "10.0.0.3",
-        "nas_ipv6": "::3",
-        "framed_ip": "192.168.1.102",
-        "framed_ipv6_prefix": "2001:db8:2::/64",
-        "rat_type": "EUTRAN",
-        "sgsn_mcc_mnc": "404-86",
-        "session_time": 720,
-        "input_octets": 2450000,
-        "output_octets": 1870000,
-        "input_packets": 2400,
-        "output_packets": 1800,
-        "interim_interval": 300,
-        "event_time": "2026-07-03T07:17:10Z",
-        "raw_json": {"status": "stop", "apn": "JIOCIOT2", "session_time": 720}
-    },
-]
-
-SAMPLE_SESSIONS = [
-    {
-        "session_key": "240502000350EEEE0010333100000001003F47CA",
-        "apn": "OLA.Electric",
-        "status": "complete",
-        "start_ts": "2026-07-03T07:15:12Z",
-        "stop_ts": "2026-07-03T07:25:45Z",
-        "duration_sec": 633,
-        "input_octets": 1245000,
-        "output_octets": 987000,
-        "record_count": 14,
-    },
-    {
-        "session_key": "240502000350EEEE0010333100000001003F48AB",
-        "apn": "Ather.Motors",
-        "status": "active",
-        "start_ts": "2026-07-03T07:16:45Z",
-        "stop_ts": None,
-        "duration_sec": 125,
-        "input_octets": 45000,
-        "output_octets": 32000,
-        "record_count": 3,
-    },
-    {
-        "session_key": "240502000350EEEE0010333100000001003F49CD",
-        "apn": "JIOCIOT2",
-        "status": "complete",
-        "start_ts": "2026-07-03T07:10:20Z",
-        "stop_ts": "2026-07-03T07:22:30Z",
-        "duration_sec": 730,
-        "input_octets": 2450000,
-        "output_octets": 1870000,
-        "record_count": 11,
-    },
-]
+# No sample data - always use real DB or empty results for realtime view.
 
 def get_db_connection():
     if not USE_REAL_POSTGRES or not HAS_PSYCOPG:
@@ -268,19 +138,7 @@ def get_events():
     rows = run_query(query, params)
     
     if rows is None:
-        # Use sample
-        rows = SAMPLE_EVENTS[:limit]
-        if apn:
-            rows = [r for r in rows if r["apn"] == apn]
-        if status:
-            rows = [r for r in rows if r["status"] == status]
-        # Simple date/volume filter on sample
-        if from_date:
-            rows = [r for r in rows if r["received_at"] >= from_date]
-        if to_date:
-            rows = [r for r in rows if r["received_at"] <= to_date]
-        if min_volume:
-            rows = [r for r in rows if (r.get("input_octets",0) + r.get("output_octets",0)) >= min_volume]
+        rows = []
     
     return jsonify(rows[:limit])
 
@@ -298,9 +156,7 @@ def get_sessions():
     rows = run_query(query)
     
     if rows is None:
-        rows = SAMPLE_SESSIONS
-        if status:
-            rows = [r for r in rows if r["status"] == status]
+        rows = []
     
     return jsonify(rows)
 
@@ -315,11 +171,7 @@ def get_unique_apns():
     """
     rows = run_query(query)
     if rows is None:
-        rows = [
-            {"apn": "OLA.Electric", "events": 4821, "cdrs": 1240},
-            {"apn": "Ather.Motors", "events": 3912, "cdrs": 980},
-            {"apn": "JIOCIOT2", "events": 4114, "cdrs": 1021},
-        ]
+        rows = []
     return jsonify(rows)
 
 @app.route('/')
