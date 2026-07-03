@@ -361,6 +361,7 @@ demo:
   service:
     type: ClusterIP
   replicas: 1
+  debug: true   # Debug mode on by default (Flask debug=True, shows errors, auto-reload)
   resources:
     requests:
       cpu: 50m

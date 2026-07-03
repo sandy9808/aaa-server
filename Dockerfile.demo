@@ -12,6 +12,8 @@ COPY demo-server.py /app/
 # Expose port
 EXPOSE 8080
 
-# Run the server (PORT env for flexibility)
+# Run the server (PORT and DEBUG env for flexibility)
+# Debug on by default for demo (shows detailed errors, auto-reload)
 ENV PORT=8080
+ENV DEBUG=true
 CMD ["python", "demo-server.py"]

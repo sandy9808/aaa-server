@@ -251,8 +251,9 @@ def serve_demo():
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", 8080))
+    debug = os.getenv("DEBUG", "true").lower() in ("true", "1", "yes")
     logger.info("🚀 Starting AAA Proxy Demo Server")
     logger.info(f"   Postgres DSN: {POSTGRES_DSN}")
     logger.info(f"   Listening on port {port}")
-    logger.info("   Open the UI at the service URL (port-forward if needed)")
-    app.run(host="0.0.0.0", port=port, debug=False)
+    logger.info(f"   Debug mode: {'on' if debug else 'off'}")
+    app.run(host="0.0.0.0", port=port, debug=debug)

@@ -29,6 +29,8 @@ spec:
               value: "postgresql://{{ .Values.postgres.auth.username }}:{{ .Values.postgres.auth.password }}@{{ include "radius-apisix.postgresHost" . }}:{{ .Values.postgres.service.port }}/{{ .Values.postgres.auth.database }}"
             - name: USE_REAL_POSTGRES
               value: "{{ .Values.postgres.enabled | default false }}"
+            - name: DEBUG
+              value: "{{ .Values.demo.debug | default true }}"
           resources:
             {{- toYaml .Values.demo.resources | nindent 12 }}
 {{- end }}
