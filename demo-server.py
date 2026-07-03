@@ -253,7 +253,8 @@ def serve_demo():
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", 8080))
-    debug = os.getenv("DEBUG", "true").lower() in ("true", "1", "yes")
+    debug_str = os.getenv("DEBUG", os.getenv("FLASK_DEBUG", "")).lower()
+    debug = debug_str not in ("false", "0", "no", "off", "")
     logger.info("🚀 Starting AAA Proxy Demo Server")
     logger.info(f"   Postgres DSN: {POSTGRES_DSN}")
     logger.info(f"   Listening on port {port}")

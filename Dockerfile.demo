@@ -16,4 +16,5 @@ EXPOSE 8080
 # Debug on by default for demo (shows detailed errors, auto-reload)
 ENV PORT=8080
 ENV DEBUG=true
+ENV FLASK_DEBUG=1
 CMD ["python", "demo-server.py"]

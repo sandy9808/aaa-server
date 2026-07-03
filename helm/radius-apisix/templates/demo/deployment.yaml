@@ -30,7 +30,9 @@ spec:
             - name: USE_REAL_POSTGRES
               value: "{{ .Values.postgres.enabled | default false }}"
             - name: DEBUG
-              value: "{{ .Values.demo.debug | default true }}"
+              value: "{{ (index .Values \"demo\" \"debug\") | default \"true\" | quote }}"
+            - name: FLASK_DEBUG
+              value: "{{ (index .Values \"demo\" \"debug\") | default \"true\" | quote }}"
           resources:
             {{- toYaml .Values.demo.resources | nindent 12 }}
 {{- end }}
