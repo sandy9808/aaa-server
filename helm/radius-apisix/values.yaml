@@ -349,14 +349,14 @@ grafana:
 
 # Demo UI (plain HTML + simple server for showing Postgres data)
 # Always use a unique tag for each push (e.g. date-time) to avoid cache issues:
-# docker build --platform linux/amd64 -f Dockerfile.demo -t sandy007x/radius-demo-ui:20260703-1847 .
-# docker push sandy007x/radius-demo-ui:20260703-1847
-# Then tag for internal: docker tag ... devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-demo-ui:20260703-1847
+# docker build --platform linux/amd64 -f Dockerfile.demo -t sandy007x/radius-demo-ui:20260703-1940 .
+# docker push sandy007x/radius-demo-ui:20260703-1940
+# Then tag for internal: docker tag ... devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-demo-ui:20260703-1940
 demo:
   enabled: true
   image:
     repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-demo-ui
-    tag: "20260703-1847"
+    tag: "20260703-1940"
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
