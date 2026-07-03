@@ -14,7 +14,7 @@ data:
           id: 1
           server_port: 1813
           upstream_id: 1
-          {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled .Values.grafana.enabled }}
+          {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled .Values.grafana.enabled (and .Values.apisix .Values.apisix.prometheus .Values.apisix.prometheus.enabled) }}
           plugins:
             {{- if .Values.apisix.accessLog.enabled }}
             radius-stream-access-log: {}
@@ -27,6 +27,9 @@ data:
               min_replicas: {{ .Values.apisix.scaling.minReplicas }}
               max_replicas: {{ .Values.apisix.scaling.maxReplicas }}
               scale_cooldown: {{ .Values.apisix.scaling.cooldownSeconds }}
+            {{- end }}
+            {{- if and .Values.apisix .Values.apisix.prometheus .Values.apisix.prometheus.enabled }}
+            prometheus: {}
             {{- end }}
           {{- end }}
     upstreams:

@@ -122,8 +122,10 @@ apisix:
     minReplicas: 1
     maxReplicas: 10
     cooldownSeconds: 30
+  # Prometheus plugin (built-in) for APISIX - exposes native stream metrics (session duration, upstream latency, etc.)
+  # Used for observability. Can be used with Grafana or direct scrape.
   prometheus:
-    enabled: false
+    enabled: true
     exportPort: 9091
     # export ip is derived from enableIpv6; set to 0.0.0.0 or [::] 
     # port is exposed for scraping by prometheus (OpenShift monitoring or standalone)
