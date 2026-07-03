@@ -71,12 +71,6 @@ data:
 
     modules {
         $INCLUDE ${confdir}/mods-enabled/
-
-        # Explicit inline definition for date module (in addition to file mount)
-        # to ensure %{date:%s} xlat is registered before sites are parsed.
-        date {
-            format = "%s"
-        }
     }
 
     instantiate {
