@@ -1,5 +1,5 @@
--- Stream plugin: emit RADIUS UDP session lines to APISIX error log (kubectl logs).
--- Nginx stream access_log to stdout is unreliable for UDP in APISIX 3.x.
+-- Stream plugin: emit complete RADIUS UDP access logs (with upstream info) in the log phase.
+-- We avoid emitting from preread because upstream_* and status variables are not populated yet.
 
 local plugin_name = "radius-stream-access-log"
 
@@ -19,10 +19,6 @@ local function emit_access_line(ctx, phase)
     local upstream_first = tonumber(var.upstream_first_byte_time) or 0
     local introduced = math.max(0, session_time - upstream_first)
 
-    -- Only compute "meaningful" introduced latency in log phase.
-    -- In preread, upstream vars are not populated yet.
-    local show_introduced = (phase == "log") and introduced or 0
-
     io.stdout:write(string.format(
         "RADIUS stream access | phase=%s | client=%s | upstream=%s | status=%s | session_time=%ss | upstream_connect=%ss | upstream_first_byte=%ss | introduced_latency=%ss | bytes_sent=%s | bytes_received=%s\n",
         phase or "?",
@@ -32,7 +28,7 @@ local function emit_access_line(ctx, phase)
         var.session_time or "-",
         var.upstream_connect_time or "-",
         var.upstream_first_byte_time or "-",
-        string.format("%.3f", show_introduced),
+        string.format("%.3f", introduced),
         var.bytes_sent or "-",
         var.bytes_received or "-"
     ))
@@ -40,13 +36,14 @@ local function emit_access_line(ctx, phase)
 end
 
 function _M.preread(conf, ctx)
-    -- We log here because for UDP the normal log phase often doesn't fire reliably.
-    -- But upstream timing variables are not available yet in preread.
-    emit_access_line(ctx, "preread")
+    -- Do not emit access log here. Upstream variables ($upstream_*, $status etc.)
+    -- are not populated yet during preread for stream/UDP.
+    -- Logging only in the log phase gives complete values for upstream, status,
+    -- upstream_connect_time and upstream_first_byte_time.
 end
 
 function _M.log(conf, ctx)
-    -- This is where full timing (including upstream) should be available.
+    -- Full timing and upstream info is available here.
     emit_access_line(ctx, "log")
 end
 

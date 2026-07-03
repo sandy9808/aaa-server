@@ -312,7 +312,7 @@ curl -s http://localhost:9091/apisix/prometheus/metrics | grep -E 'apisix_stream
 
 See the full guide: `docs/observability-prometheus-and-latency.md`.
 
-**Note on logs:** Look for `phase=log` lines for accurate introduced latency. `phase=preread` lines will show incomplete values (introduced_latency == session_time).
+**Note on logs:** Access logs are emitted from the `log` phase and should contain complete values for upstream, status, upstream_connect and upstream_first_byte. (We no longer emit from preread to avoid incomplete data.)
 
 ### 7b. Check Kafka Topic Stats
 

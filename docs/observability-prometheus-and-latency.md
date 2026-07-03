@@ -32,7 +32,7 @@ We combine three things:
 ### Key Files & Plugins
 
 #### 1. `radius-stream-access-log.lua`
-Emits detailed per-record logs in **both** `preread` and `log` phases (we log in preread because the normal log phase is unreliable for UDP).
+Emits detailed per-record access logs in the `log` phase (full upstream, status, timing vars are available). Preread no longer emits access log lines.
 
 ```lua
 local introduced = math.max(0, session_time - upstream_first)
@@ -40,11 +40,7 @@ local introduced = math.max(0, session_time - upstream_first)
 "RADIUS stream access | phase=preread|log | ... | session_time=... | upstream_first_byte=... | introduced_latency=... | ..."
 ```
 
-**Important:** 
-- In `preread` phase: upstream timing variables are not populated yet → `introduced_latency` will equal `session_time` (not meaningful yet).
-- In `log` phase (after response comes back): `upstream_first_byte_time` is available → `introduced_latency` correctly shows APISIX overhead.
-
-This is why we added `phase=preread` / `phase=log` to the log lines.
+**Note:** Detailed per-request access logs are now emitted only from the `log` phase (where upstream timing variables like $upstream_first_byte_time, $upstream_connect_time and $status are populated). The preread hook no longer emits access lines to avoid showing incomplete upstream/status values.
 
 #### 2. `radius-traffic-metrics.lua` (the collector)
 In the `log` phase we read the nginx variables and record them:
