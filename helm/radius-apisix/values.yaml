@@ -18,7 +18,7 @@ freeradius:
   # One JSON line per Accounting-Request to container stdout (kubectl logs deploy/aaa-server).
   accountingLog:
     enabled: true
-    destination: /dev/stdout
+    destination: /var/log/freeradius/accounting.log
 
   # 3GPP Compliance feature flags (see requirements 2.3, 2.4, 2.7, 2.8)
   # Collect and process subscriber accounting records from PGW:
