@@ -28,11 +28,11 @@ spec:
             - name: POSTGRES_DSN
               value: "postgresql://{{ .Values.postgres.auth.username }}:{{ .Values.postgres.auth.password }}@{{ include "radius-apisix.postgresHost" . }}:{{ .Values.postgres.service.port }}/{{ .Values.postgres.auth.database }}"
             - name: USE_REAL_POSTGRES
-              value: "{{ .Values.postgres.enabled | default false }}"
+              value: {{ .Values.postgres.enabled | default false | quote }}
             - name: DEBUG
-              value: "{{ (index .Values \"demo\" \"debug\") | default \"true\" | quote }}"
+              value: {{ (index .Values "demo" "debug") | default "true" | quote }}
             - name: FLASK_DEBUG
-              value: "{{ (index .Values \"demo\" \"debug\") | default \"true\" | quote }}"
+              value: {{ (index .Values "demo" "debug") | default "true" | quote }}
           resources:
             {{- toYaml .Values.demo.resources | nindent 12 }}
 {{- end }}
