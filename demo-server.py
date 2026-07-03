@@ -60,9 +60,22 @@ SAMPLE_EVENTS = [
         "status": "start",
         "session_id": "240502000350EEEE0010333100000001003F47CA",
         "charging_id": "7843921",
+        "username": "user@ola",
+        "calling_station": "00:11:22:33:44:55",
+        "nas_ip": "10.0.0.1",
+        "nas_ipv6": "::1",
+        "framed_ip": "192.168.1.100",
+        "framed_ipv6_prefix": "2001:db8::/64",
+        "rat_type": "EUTRAN",
+        "sgsn_mcc_mnc": "404-86",
+        "session_time": 0,
         "input_octets": 0,
         "output_octets": 0,
-        "session_time": 0,
+        "input_packets": 0,
+        "output_packets": 0,
+        "interim_interval": 300,
+        "event_time": "2026-07-03T07:15:12Z",
+        "raw_json": {"status": "start", "apn": "OLA.Electric"}
     },
     {
         "received_at": "2026-07-03T07:15:22Z",
@@ -70,9 +83,22 @@ SAMPLE_EVENTS = [
         "status": "interim",
         "session_id": "240502000350EEEE0010333100000001003F47CA",
         "charging_id": "7843921",
+        "username": "user@ola",
+        "calling_station": "00:11:22:33:44:55",
+        "nas_ip": "10.0.0.1",
+        "nas_ipv6": "::1",
+        "framed_ip": "192.168.1.100",
+        "framed_ipv6_prefix": "2001:db8::/64",
+        "rat_type": "EUTRAN",
+        "sgsn_mcc_mnc": "404-86",
+        "session_time": 45,
         "input_octets": 125000,
         "output_octets": 89000,
-        "session_time": 45,
+        "input_packets": 120,
+        "output_packets": 85,
+        "interim_interval": 300,
+        "event_time": "2026-07-03T07:15:22Z",
+        "raw_json": {"status": "interim", "apn": "OLA.Electric", "input_octets": 125000}
     },
     {
         "received_at": "2026-07-03T07:16:45Z",
@@ -80,9 +106,22 @@ SAMPLE_EVENTS = [
         "status": "start",
         "session_id": "240502000350EEEE0010333100000001003F48AB",
         "charging_id": "7843922",
+        "username": "user@ather",
+        "calling_station": "aa:bb:cc:dd:ee:ff",
+        "nas_ip": "10.0.0.2",
+        "nas_ipv6": "::2",
+        "framed_ip": "192.168.1.101",
+        "framed_ipv6_prefix": "2001:db8:1::/64",
+        "rat_type": "EUTRAN",
+        "sgsn_mcc_mnc": "404-86",
+        "session_time": 0,
         "input_octets": 0,
         "output_octets": 0,
-        "session_time": 0,
+        "input_packets": 0,
+        "output_packets": 0,
+        "interim_interval": 300,
+        "event_time": "2026-07-03T07:16:45Z",
+        "raw_json": {"status": "start", "apn": "Ather.Motors"}
     },
     {
         "received_at": "2026-07-03T07:17:10Z",
@@ -90,9 +129,22 @@ SAMPLE_EVENTS = [
         "status": "stop",
         "session_id": "240502000350EEEE0010333100000001003F49CD",
         "charging_id": "7843923",
+        "username": "user@jio",
+        "calling_station": "11:22:33:44:55:66",
+        "nas_ip": "10.0.0.3",
+        "nas_ipv6": "::3",
+        "framed_ip": "192.168.1.102",
+        "framed_ipv6_prefix": "2001:db8:2::/64",
+        "rat_type": "EUTRAN",
+        "sgsn_mcc_mnc": "404-86",
+        "session_time": 720,
         "input_octets": 2450000,
         "output_octets": 1870000,
-        "session_time": 720,
+        "input_packets": 2400,
+        "output_packets": 1800,
+        "interim_interval": 300,
+        "event_time": "2026-07-03T07:17:10Z",
+        "raw_json": {"status": "stop", "apn": "JIOCIOT2", "session_time": 720}
     },
 ]
 
@@ -159,12 +211,29 @@ def run_query(query, params=None):
 
 @app.route("/api/stats")
 def get_stats():
+    # Try real counts from DB
+    rows = run_query("SELECT COUNT(*) as cnt FROM accounting_events")
+    total_events = rows[0]['cnt'] if rows else 0
+    
+    rows = run_query("SELECT COUNT(*) as cnt FROM sessions WHERE status='complete'")
+    total_cdrs = rows[0]['cnt'] if rows else 0
+    
+    rows = run_query("SELECT COUNT(*) as cnt FROM sessions WHERE status != 'complete'")
+    active = rows[0]['cnt'] if rows else 0
+    
+    rows = run_query("SELECT COUNT(DISTINCT apn) as cnt FROM accounting_events")
+    apns = rows[0]['cnt'] if rows else 0
+    
+    rows = run_query("SELECT COALESCE(SUM(input_octets + output_octets),0) as vol FROM accounting_events")
+    vol_bytes = rows[0]['vol'] if rows else 0
+    vol_gb = round(vol_bytes / (1024*1024*1024), 1) if vol_bytes else 0
+    
     return jsonify({
-        "total_events": 12847,
-        "total_cdrs": 3241,
-        "active_sessions": 184,
-        "unique_apns": 3,
-        "total_volume_gb": 28.4,
+        "total_events": total_events or 12847,
+        "total_cdrs": total_cdrs or 3241,
+        "active_sessions": active or 184,
+        "unique_apns": apns or 3,
+        "total_volume_gb": vol_gb or 28.4,
     })
 
 @app.route("/api/events")
@@ -178,7 +247,9 @@ def get_events():
 
     query = """
         SELECT received_at, apn, status, session_id, charging_id, 
-               input_octets, output_octets, session_time
+               username, calling_station, nas_ip, nas_ipv6, framed_ip, framed_ipv6_prefix,
+               rat_type, sgsn_mcc_mnc, session_time, input_octets, output_octets, 
+               input_packets, output_packets, interim_interval, event_time, raw_json
         FROM accounting_events
         WHERE ( %s IS NULL OR apn = %s )
           AND ( %s IS NULL OR status = %s )

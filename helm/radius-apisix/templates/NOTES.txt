@@ -30,22 +30,12 @@ Architecture (Kafka + Postgres DW):
 APISIX VIP:
   kubectl -n {{ include "radius-apisix.namespace" . }} get svc apisix-radius-lb
 
-Demo UI (Postgres data viewer + filters + CDR modal):
+Demo UI (basic live view of all accounting records):
   Service: {{ include "radius-apisix.name" . }}-demo-ui   (ClusterIP :8080)
-  {{- if and .Values.demo.enabled .Values.demo.route.enabled }}
-  OpenShift Route (auto-created):
-    oc -n {{ include "radius-apisix.namespace" . }} get route {{ include "radius-apisix.name" . }}-demo-ui
-    # Visit the .spec.host . If "Application is not available" or no response:
-    #   - Check pod:  oc get pods -l app={{ include "radius-apisix.name" . }}-demo-ui
-    #   - Check endpoints (must have IP): oc get endpoints {{ include "radius-apisix.name" . }}-demo-ui
-    #   - Fresh logs: oc logs -l app={{ include "radius-apisix.name" . }}-demo-ui --tail=200 -f
-    #   - Delete pod to force fresh image pull: oc delete pod -l app={{ include "radius-apisix.name" . }}-demo-ui
-    #   - Or bypass route entirely with port-forward (recommended for debugging):
-  {{- end }}
-  Always-reliable access:
+  Access:
     kubectl -n {{ include "radius-apisix.namespace" . }} port-forward svc/{{ include "radius-apisix.name" . }}-demo-ui 8080:8080
-    # Then open in browser:  http://localhost:8080
-    # The UI will work even with sample data if DB is empty.
+    # open http://localhost:8080
+  After running radius load: UI polls every 5s and shows full details (incl. raw_json) for every accounting event record.
 
 Grafana:
   kubectl port-forward -n {{ include "radius-apisix.namespace" . }} svc/radius-apisix-grafana 3000:3000
@@ -55,3 +45,15 @@ Observability / Latency (Prometheus):
   - Custom RADIUS metrics: port 9080 /radius/metrics
   - Self-hosted Prometheus (optional): deploy/{{ include "radius-apisix.name" . }}-prometheus
   See docs/observability-prometheus-and-latency.md for details and how to measure APISIX-introduced latency on TRex accounting traffic.
+
+## Helm Uninstall & Storage (PVC/PV)
+helm uninstall radius-apisix -n <ns>
+
+By design, PVCs are NOT auto-deleted on uninstall (protects your data).
+If you want to empty/delete PVs completely (THIS DELETES ALL DATA):
+
+  kubectl -n <ns> delete pvc postgres-pvc cdr-pvc --ignore-not-found
+  # For StatefulSet postgres data:
+  kubectl -n <ns> delete pvc -l app=postgres --ignore-not-found || true
+
+After delete, the PVs will be released/emptied (depends on storageClass reclaimPolicy).

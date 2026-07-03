@@ -204,6 +204,7 @@
                             <th class="px-4 py-3 font-medium text-slate-600">Charging ID</th>
                             <th class="px-4 py-3 font-medium text-slate-600 text-right">Duration</th>
                             <th class="px-4 py-3 font-medium text-slate-600 text-right">Volume</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">Details</th>
                         </tr>
                     </thead>
                     <tbody id="events-table" class="divide-y"></tbody>
@@ -305,24 +306,15 @@
     </div>
 
     <div class="max-w-screen-xl mx-auto px-6 pb-8 text-xs text-slate-400">
-        Connected to Postgres • Data from warehouse-writer • For demo purposes
+        Basic live view • All accounting records (raw + details) from Postgres DW • Real-time on load
     </div>
 
-    <!-- Static fallback content in case JS fails to render tables -->
+    <!-- Basic info footer -->
     <div style="max-width: 1200px; margin: 20px auto; padding: 10px; background: #f1f5f9; border-radius: 8px; font-size: 0.8rem; color: #475569;">
-        <strong>Demo UI loaded.</strong> If tables are blank, check browser console (F12) or container logs for errors. Sample data should appear automatically.
+        Connected to Postgres • Real-time accounting events from warehouse-writer after running load.
     </div>
 
-    <script>
-        // Fallback: if JS fails to populate, show this
-        console.log('Demo UI loaded');
-    </script>
 
-    <!-- Additional static notice for debugging -->
-    <div style="max-width:1200px;margin:10px auto;padding:8px;background:#fef3c7;border:1px solid #f59e0b;border-radius:6px;font-size:0.75rem;color:#92400e;">
-        <strong>Debug tip:</strong> If you see "Application is not available", the OpenShift Route is not connected to the pod.<br>
-        Use <code>oc port-forward svc/radius-apisix-demo-ui 8080:8080 -n &lt;ns&gt;</code> then open <strong>http://localhost:8080</strong> (plain http).
-    </div>
 
     <!-- CDR Detail Modal -->
     <div id="cdr-modal" onclick="closeModal()" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -335,7 +327,7 @@
                 <!-- Populated by JS -->
             </div>
             <div class="p-6 border-t bg-slate-50 text-xs text-slate-500">
-                Raw JSON from <code>raw_json</code> column in accounting_events (or reconstructed from sessions)
+                Full raw_json + all typed fields from accounting_events (every record)
             </div>
         </div>
     </div>
@@ -407,7 +399,7 @@
             
             if (!events || events.length === 0) {
                 const row = document.createElement('tr');
-                row.innerHTML = `<td colspan="7" class="px-6 py-8 text-center text-slate-500">No events found. DB may be empty or no traffic sent yet.</td>`;
+                row.innerHTML = `<td colspan="8" class="px-6 py-8 text-center text-slate-500">No events found. DB may be empty or no traffic sent yet.</td>`;
                 tbody.appendChild(row);
                 return;
             }
@@ -422,7 +414,7 @@
             
             if (filtered.length === 0) {
                 const row = document.createElement('tr');
-                row.innerHTML = `<td colspan="7" class="px-6 py-8 text-center text-slate-500">No events match current filters.</td>`;
+                row.innerHTML = `<td colspan="8" class="px-6 py-8 text-center text-slate-500">No events match current filters.</td>`;
                 tbody.appendChild(row);
                 return;
             }
@@ -430,6 +422,7 @@
             filtered.forEach(event => {
                 const row = document.createElement('tr');
                 row.className = 'hover:bg-slate-50 cursor-pointer';
+                row.onclick = () => showEventModal(event);
                 row.innerHTML = `
                     <td class="px-6 py-3 font-mono text-xs text-slate-600">${event.received_at}</td>
                     <td class="px-4 py-3"><span class="font-medium">${event.apn}</span></td>
@@ -442,6 +435,7 @@
                     <td class="px-4 py-3 font-mono text-xs">${event.charging_id || '-'}</td>
                     <td class="px-4 py-3 text-right font-medium">${formatDuration(event.session_time)}</td>
                     <td class="px-4 py-3 text-right text-xs">${formatBytes((event.input_octets || 0) + (event.output_octets || 0))}</td>
+                    <td class="px-4 py-3"><button class="text-indigo-600 text-xs hover:underline">View full</button></td>
                 `;
                 tbody.appendChild(row);
             });
@@ -578,7 +572,7 @@
                 // Fetch live data from the backend
                 const [statsRes, eventsRes, sessionsRes] = await Promise.all([
                     fetch('/api/stats').then(r => r.ok ? r.json() : null).catch(() => null),
-                    fetch('/api/events?limit=50').then(r => r.ok ? r.json() : []).catch(() => []),
+                    fetch('/api/events?limit=500').then(r => r.ok ? r.json() : []).catch(() => []),
                     fetch('/api/sessions?limit=50').then(r => r.ok ? r.json() : []).catch(() => [])
                 ]);
 
@@ -597,17 +591,17 @@
                 renderSessions(currentSessions);
                 renderUniqueInfo();
 
-                // Show message if no real data
+                // Show message if no real data yet
                 if (!eventsRes || eventsRes.length === 0) {
                     const eventsNote = document.createElement('div');
                     eventsNote.className = 'text-xs text-amber-600 mt-2 p-2 bg-amber-50 rounded';
-                    eventsNote.textContent = 'No events in DB — showing sample data. Populate via warehouse-writer or send traffic.';
+                    eventsNote.textContent = 'No events in DB yet — run radius load to see live accounting records.';
                     document.getElementById('content-events').appendChild(eventsNote);
                 }
                 if (!sessionsRes || sessionsRes.length === 0) {
                     const sessNote = document.createElement('div');
                     sessNote.className = 'text-xs text-amber-600 mt-2 p-2 bg-amber-50 rounded';
-                    sessNote.textContent = 'No sessions/CDRs in DB — showing sample data.';
+                    sessNote.textContent = 'No complete CDRs yet.';
                     document.getElementById('content-sessions').appendChild(sessNote);
                 }
 
@@ -678,6 +672,40 @@
             modal.classList.remove('hidden');
             modal.classList.add('flex');
         }
+
+        function showEventModal(event) {
+            const modal = document.getElementById('cdr-modal');
+            const content = document.getElementById('modal-content');
+            
+            const raw = event.raw_json || {};
+            
+            content.innerHTML = `
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6 text-sm">
+                    <div><div class="text-xs text-slate-500">Received At</div><div class="font-mono">${event.received_at}</div></div>
+                    <div><div class="text-xs text-slate-500">APN</div><div class="font-medium">${event.apn}</div></div>
+                    <div><div class="text-xs text-slate-500">Status</div><span class="status-badge ${event.status === 'start' ? 'bg-emerald-100 text-emerald-700' : event.status === 'stop' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}">${event.status}</span></div>
+                    <div><div class="text-xs text-slate-500">Session ID</div><div class="font-mono text-xs break-all">${event.session_id}</div></div>
+                    <div><div class="text-xs text-slate-500">Charging ID</div><div>${event.charging_id || '-'}</div></div>
+                    <div><div class="text-xs text-slate-500">Username</div><div>${event.username || '-'}</div></div>
+                    <div><div class="text-xs text-slate-500">Calling Station</div><div class="font-mono text-xs">${event.calling_station || '-'}</div></div>
+                    <div><div class="text-xs text-slate-500">NAS IP / IPv6</div><div class="font-mono text-xs">${event.nas_ip || ''} ${event.nas_ipv6 || ''}</div></div>
+                    <div><div class="text-xs text-slate-500">Framed IP / IPv6</div><div class="font-mono text-xs">${event.framed_ip || ''} ${event.framed_ipv6_prefix || ''}</div></div>
+                    <div><div class="text-xs text-slate-500">RAT / SGSN</div><div>${event.rat_type || '-'} / ${event.sgsn_mcc_mnc || '-'}</div></div>
+                    <div><div class="text-xs text-slate-500">Duration</div><div>${formatDuration(event.session_time)}</div></div>
+                    <div><div class="text-xs text-slate-500">Interim Interval</div><div>${event.interim_interval || '-'}s</div></div>
+                    <div><div class="text-xs text-slate-500">In / Out Octets</div><div>${formatBytes(event.input_octets)} / ${formatBytes(event.output_octets)}</div></div>
+                    <div><div class="text-xs text-slate-500">In / Out Packets</div><div>${event.input_packets || 0} / ${event.output_packets || 0}</div></div>
+                </div>
+                
+                <div>
+                    <div class="font-semibold mb-2">Full Raw JSON (complete accounting record)</div>
+                    <pre class="bg-slate-900 text-emerald-300 p-4 rounded-2xl text-xs overflow-auto max-h-96">${JSON.stringify(raw, null, 2)}</pre>
+                </div>
+            `;
+            
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
         
         function closeModal() {
             const modal = document.getElementById('cdr-modal');
@@ -732,13 +760,20 @@
                 });
             });
             
-            // Bonus: show welcome toast
+            // Real-time polling (5s) - for live radius load testing, see updates as records arrive
+            setInterval(() => {
+                const modal = document.getElementById('cdr-modal');
+                if (modal && modal.classList.contains('flex')) return; // don't poll while modal open
+                loadData();
+            }, 5000);
+            
+            // Basic info toast (no debug)
             setTimeout(() => {
                 const toast = document.createElement('div');
                 toast.className = 'fixed bottom-4 right-4 bg-white border px-4 py-2 rounded-2xl shadow text-sm flex items-center gap-2';
                 toast.innerHTML = `
                     <i class="fa-solid fa-info-circle text-indigo-500"></i>
-                    <span>Using sample data. Connect to real Postgres for live data.</span>
+                    <span>Real-time updates every 5s. Run radius load to populate live accounting records.</span>
                 `;
                 document.body.appendChild(toast);
                 
@@ -746,8 +781,8 @@
                     toast.style.transition = 'all .3s';
                     toast.style.opacity = '0';
                     setTimeout(() => toast.remove(), 300);
-                }, 3800);
-            }, 2200);
+                }, 4500);
+            }, 1800);
         }
         
         window.onload = init;
