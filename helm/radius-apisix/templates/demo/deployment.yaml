@@ -28,7 +28,7 @@ spec:
             - name: POSTGRES_DSN
               value: "postgresql://{{ .Values.postgres.auth.username }}:{{ .Values.postgres.auth.password }}@{{ include "radius-apisix.postgresHost" . }}:{{ .Values.postgres.service.port }}/{{ .Values.postgres.auth.database }}"
             - name: USE_REAL_POSTGRES
-              value: {{ .Values.postgres.enabled | default false | quote }}
+              value: {{ .Values.demo.useRealPostgres | default .Values.postgres.enabled | default false | quote }}
             - name: DEBUG
               value: {{ (index .Values "demo" "debug") | default "true" | quote }}
             - name: FLASK_DEBUG

@@ -366,6 +366,7 @@ demo:
     ipFamilyPolicy: SingleStack
   replicas: 1
   debug: "true"   # Debug mode on by default (Flask debug=True, shows errors + auto-reload). Even with --reuse-values it will default to on. Set to "false" to turn off.
+  useRealPostgres: true  # Set true to make demo query real Postgres even if postgres.enabled=false (for external DB)
   resources:
     requests:
       cpu: 50m
