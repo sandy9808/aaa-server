@@ -19,10 +19,6 @@ data:
         {{- end }}
         secret   = testing123
     }
-  date: |
-    date {
-        format = "%s"
-    }
   radiusd.conf: |
     prefix = {{ .Values.freeradius.installPrefix }}
     exec_prefix = {{ .Values.freeradius.installPrefix }}
@@ -71,10 +67,6 @@ data:
 
     modules {
         $INCLUDE ${confdir}/mods-enabled/
-    }
-
-    instantiate {
-        date
     }
 
     policy {
@@ -165,10 +157,6 @@ data:
 {{- end }}
             }
 {{- end }}
-            # Capture start time for app-level latency (response - request at server)
-            update request {
-                Tmp-Integer-0 := "%{date:%s}"
-            }
 {{- if .Values.freeradius.accountingLog.enabled }}
             detail
 {{- end }}
