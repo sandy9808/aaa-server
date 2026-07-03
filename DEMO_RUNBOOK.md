@@ -293,21 +293,26 @@ oc logs deploy/cdr-processor -n $NS --tail=20 -f
 
 ## 7. APISIX Metrics, Prometheus & Grafana (Latency)
 
-### 7a. Check Custom + Standard Prometheus Metrics
+### 7a. Check Latency Metrics
 
-The APISIX pod now exposes both custom and the built-in prometheus plugin metrics (for latency introduced by the proxy on TRex accounting records).
+The APISIX pod exposes both:
+
+- Custom introduced latency metrics (computed in our Lua plugins)
+- Native APISIX stream metrics (`apisix_stream_*`)
 
 ```bash
-# Custom (pps + scaler)
+# Custom (including introduced latency)
 kubectl port-forward -n $NS svc/apisix-radius-lb 9080:9080
-curl -s http://localhost:9080/radius/metrics
+curl -s http://localhost:9080/radius/metrics | grep -E 'introduced|session_time'
 
-# Built-in APISIX (latency, upstream, etc.) — requires apisix.prometheus.enabled
+# Native APISIX stream latency
 kubectl port-forward -n $NS svc/apisix-radius-lb 9091:9091
-curl -s http://localhost:9091/apisix/prometheus/metrics | grep -E 'latency|upstream|apisix_'
+curl -s http://localhost:9091/apisix/prometheus/metrics | grep -E 'apisix_stream_(session_duration|upstream_latency)'
 ```
 
-See the full guide: `docs/observability-prometheus-and-latency.md` (includes reference to iperf chart ConfigMaps used for the prometheus plugin setup).
+See the full guide: `docs/observability-prometheus-and-latency.md`.
+
+**Note on logs:** Look for `phase=log` lines for accurate introduced latency. `phase=preread` lines will show incomplete values (introduced_latency == session_time).
 
 ### 7b. Check Kafka Topic Stats
 

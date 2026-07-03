@@ -1,192 +1,183 @@
 # Observability: Prometheus + Latency Monitoring for APISIX Ingress
 
-This document describes the Prometheus integration added to support detailed visibility into **latency introduced by the proxy platform** (APISIX) for RADIUS Accounting records generated via TRex / radload.
+> **Building the Latency Feature** — This doc explains both *what* we measure and *how* it is implemented in the custom plugins + configuration.
 
-## Background
+This document describes how we capture and expose **latency introduced by the APISIX proxy** for RADIUS Accounting records (generated via TRex/radload).
 
-- TRex (or UDP-direct radload) generates realistic RADIUS Accounting-Request traffic (Start / Interim-Update / Stop).
-- All ingress hits `apisix-radius-lb:1813` (UDP stream proxy).
-- APISIX load-balances to `aaa-server` (FreeRADIUS + rlm_kafka).
-- The hot path must stay low-latency: client receives ACK quickly.
-- The feature adds the ability to measure and break down **latency introduced by APISIX** itself (following the Apache APISIX latency model: downstream, NGINX, Lua plugin, upstream interaction).
+## Background & Goal
+
+- Traffic is UDP (RADIUS Accounting on port 1813).
+- We want per-record visibility into:
+  - Total time spent in APISIX (`$session_time`)
+  - Time spent waiting on the upstream (FreeRADIUS)
+  - **Latency introduced by APISIX itself** (plugin execution, routing, overhead)
+
+Formula used:
+```
+Introduced Latency ≈ $session_time - $upstream_first_byte_time
+```
 
 See the reference guide: "Understanding and Managing Latency in APISIX".
 
-## Implementation Reference
+## Implementation: How the Latency Feature is Built
 
-The configuration follows patterns used in the iperf reference charts:
+We combine three things:
 
-- `iperf-reference/iperf/helm-jioblaze/jioblaze-2/charts/apisix/templates/cm-apisix-config-*.yaml`
-- `.../cm-apisix-route.yaml`
+1. **Built-in APISIX `prometheus` plugin** (enabled for stream) → gives native `apisix_stream_session_duration` and `apisix_stream_upstream_latency`.
+2. **Custom stream plugins** (see below) → compute and expose "introduced latency".
+3. **Enhanced access logging** → per-packet visibility with all timing variables.
 
-Key elements copied/adapted:
-- Enable the built-in `prometheus` stream plugin.
-- Configure `plugin_attr.prometheus.export_addr` + port (default 9091).
-- Attach `prometheus: {}` to the relevant stream route.
-- Export on a dedicated listener (`/apisix/prometheus/metrics`).
+**Note on plugin name**: We use the standard `prometheus` plugin under `stream_plugins` (not `stream-prometheus`). The custom image we use does not bundle a separate `stream-prometheus` module, but the generic `prometheus` plugin still exports the required stream latency metrics when attached to UDP stream routes.
 
-In addition to the built-in exporter we keep our custom:
-- `/radius/metrics` (radius-traffic-metrics + radius-metrics-endpoint Lua plugins) for PPS, scaling decisions, and total packets.
-- Enhanced stream access logging with `$session_time` and `$upstream_connect_time`.
+### Key Files & Plugins
 
-## Enabled Components
+#### 1. `radius-stream-access-log.lua`
+Emits detailed per-record logs in **both** `preread` and `log` phases (we log in preread because the normal log phase is unreliable for UDP).
 
-### 1. APISIX Prometheus Plugin (built-in)
+```lua
+local introduced = math.max(0, session_time - upstream_first)
+-- Logs:
+"RADIUS stream access | phase=preread|log | ... | session_time=... | upstream_first_byte=... | introduced_latency=... | ..."
+```
 
-When `apisix.prometheus.enabled: true` (default):
+**Important:** 
+- In `preread` phase: upstream timing variables are not populated yet → `introduced_latency` will equal `session_time` (not meaningful yet).
+- In `log` phase (after response comes back): `upstream_first_byte_time` is available → `introduced_latency` correctly shows APISIX overhead.
+
+This is why we added `phase=preread` / `phase=log` to the log lines.
+
+#### 2. `radius-traffic-metrics.lua` (the collector)
+In the `log` phase we read the nginx variables and record them:
+
+```lua
+local session_time = tonumber(ngx.var.session_time) or 0
+local upstream_first = tonumber(ngx.var.upstream_first_byte_time) or 0
+local introduced = math.max(0, session_time - upstream_first)
+
+-- Stored in lua_shared_dict radius_metrics
+dict:incr("introduced_sum", introduced, 0)
+dict:incr("introduced_count", 1, 0)
+dict:set("last_introduced_latency", introduced)
+```
+
+Then `write_metrics_file()` serializes avg + last values.
+
+#### 3. `radius-metrics-endpoint.lua`
+Exposes the data at `/radius/metrics` (in Prometheus text format):
+
+```text
+radius_avg_introduced_latency_seconds ...
+radius_last_introduced_latency_seconds ...
+radius_avg_session_time_seconds ...
+radius_last_session_time_seconds ...
+```
+
+### Native APISIX Stream Metrics
+Because we enable the `prometheus` plugin for stream routes, Prometheus also gets:
+
+- `apisix_stream_session_duration`
+- `apisix_stream_upstream_latency`
+
+These are available on the standard `/apisix/prometheus/metrics` endpoint (port 9091).
+
+### Important Config
+
+**Stream timeouts** (affects session duration measurement):
 
 ```yaml
-stream_plugins:
-  - prometheus
-  # + our radius-* plugins
-
-plugin_attr:
-  prometheus:
-    export_addr:
-      ip: "0.0.0.0"   # or "[::]" for IPv6
-      port: 9091
-    export_uri: /apisix/prometheus/metrics
+stream:
+  proxy_responses: 1
+  udp_timeout: 5s
 ```
 
-The plugin is also attached to the 1813 stream_route:
+**Access log format** (enriched with timing fields):
 
 ```yaml
-stream_routes:
-  - id: 1
-    server_port: 1813
-    plugins:
-      ...
-      prometheus: {}
+access_log_format: |
+  ... | SessionTime: $session_time | ... | UpstreamFirstByte: $upstream_first_byte_time | ...
 ```
 
-This gives standard APISIX metrics including latency series:
-- `apisix_http_latency_*` / upstream / request buckets (when applicable)
-- Stream connection + traffic metrics
-- Per-route stats
+See `apisix-configmap.yaml` for the full current format.
 
-### 2. Custom RADIUS Metrics (always available when grafana/scaling enabled)
+## Building the Latency Feature (Key Files)
 
-Exposed on port 9080 (configurable via `apisix.metricsPort`):
-- `radius_packets_per_second`
-- `radius_packets_total`
-- `radius_desired_replicas`
+To add or modify this feature, you typically touch these files:
 
-### 3. Enhanced Access Logs
+| File | What you usually change |
+|------|-------------------------|
+| `helm/radius-apisix/templates/apisix/apisix-configmap.yaml` | `stream_plugins`, `udp_timeout`, `access_log_format` |
+| `helm/radius-apisix/templates/apisix/apisix-route.yaml` | Attach `prometheus: {}` + custom radius plugins to the 1813 stream route |
+| `helm/radius-apisix/files/apisix-plugins/radius-traffic-metrics.lua` | Add more latency fields into the shared dict |
+| `helm/radius-apisix/files/apisix-plugins/radius-stream-access-log.lua` | Improve log format / add more timing variables |
+| `helm/radius-apisix/files/apisix-plugins/radius-metrics-endpoint.lua` | Expose new fields from the JSON as Prometheus metrics |
+| `helm/radius-apisix/values.yaml` | `apisix.udpTimeout`, `apisix.prometheus.*` |
+| `files/dashboards/operations.json` | Add latency panels |
 
-Nginx stream access log + Lua plugin now include timing:
+### Enabling the Feature
 
-```
-[$time_local] | Client IP: ... | Upstream IP: ... | ... | Session Time: X sec | Upstream Connect: Y sec
-```
-
-Plus detailed Lua line:
-```
-RADIUS stream access | client=... | upstream=... | ... | session_time=... | upstream_connect=... | ...
-```
-
-These directly surface time spent inside the proxy vs time talking to the upstream aaa-server.
-
-### 4. Prometheus Scraping
-
-**Default (recommended for latency):**
-- Grafana is provisioned to point directly at `http://apisix-radius-lb.<ns>.svc.cluster.local:9091`
-- This gives direct access to the latency metrics (`/apisix/prometheus/metrics`) from the plugin running inside APISIX.
-- This is the cleanest way to track "latency introduced by the proxy platform" for TRex accounting records.
-- `PodMonitor` allows OpenShift monitoring to scrape the endpoints when desired.
-
-**Self-hosted Prometheus (own deployment):**
-- Set `prometheus.enabled: true`.
-- Deploys a separate `prometheus` Deployment + Service.
-- Grafana datasource switches to the internal self-hosted URL.
-- Useful if you want a dedicated scraper + longer retention inside the namespace.
-
-## Configuration
-
-### values.yaml (excerpt)
+Make sure this is set (it is by default):
 
 ```yaml
 apisix:
   prometheus:
     enabled: true
-    exportPort: 9091
-
-prometheus:          # self-hosted Prometheus server (optional)
-  enabled: false
-  image:
-    repository: devopsartifact.jio.com/docker-virtual-all/prometheus/prometheus
-    tag: "v2.47.0"
-  port: 9090
-  retention: 24h
-
-grafana:
-  # Provisioning automatically uses APISIX on port 9091 for latency metrics.
-  # Set prometheusUrl only if you want to override to an external Prometheus.
-  bearerTokenAuth: false
-  tlsSkipVerify: false
+  udpTimeout: 5s
 ```
 
-### Minikube example (self-contained)
+### Adding a New Latency Field
+
+Typical flow:
+
+1. Read the nginx variable in `radius-traffic-metrics.lua` (in the `log` phase).
+2. Store it in the shared dict.
+3. Pass it through `write_metrics_file()`.
+4. Read it in `radius-metrics-endpoint.lua` and add a `# HELP` line.
+
+Example (introduced latency already implemented this way).
+
+## Verifying
 
 ```bash
-# In minikube-helm-charts/values.yaml or on command line
---set radius-apisix.prometheus.enabled=true \
---set radius-apisix.grafana.enabled=true \
---set radius-apisix.grafana.bearerTokenAuth=false
-```
+# 1. Check logs (look for `phase=log` lines)
+kubectl logs -n freeradius deploy/apisix-radius-lb -c apisix | grep -E 'phase=log.*introduced'
 
-Then port-forward Grafana and Prometheus as usual.
+# preread lines show incomplete introduced_latency (== session_time)
 
-## Verifying the Feature
+# 2. Check custom metrics (recommended)
+kubectl port-forward -n freeradius svc/apisix-radius-lb 9080:9080
+curl -s http://localhost:9080/radius/metrics | grep -E 'introduced|session_time'
 
-```bash
-# Standard APISIX metrics (latency etc.)
+# 3. Check native APISIX stream metrics
 kubectl port-forward -n freeradius svc/apisix-radius-lb 9091:9091
-curl http://localhost:9091/apisix/prometheus/metrics | grep -E 'latency|upstream|apisix_'
-
-# Custom metrics
-curl http://localhost:9080/radius/metrics
-
-# Logs (with timing)
-kubectl logs -n freeradius deploy/apisix-radius-lb -c apisix | grep "RADIUS stream access"
+curl -s http://localhost:9091/apisix/prometheus/metrics | grep apisix_stream
 ```
 
-## Using in Grafana
+## Viewing in Grafana
 
-- Prometheus datasource is auto-provisioned (name: `Prometheus`, uid: `prometheus`).
-- When `prometheus.enabled=true` the URL points inside the namespace.
-- The separate self-hosted Prometheus (when `prometheus.enabled=true`) points Grafana to the local scraper instead.
+The Prometheus datasource points at APISIX by default (`:9091`).
 
-Add panels for:
-- Histogram quantiles of `apisix_*_latency` buckets
-- Rate of accounting packets
-- `session_time` derived from logs or custom metrics
-- Comparison of APISIX processing time vs upstream response time
+Useful queries:
+- `radius_last_introduced_latency_seconds`
+- `rate(apisix_stream_session_duration_bucket[5m])`
+- `histogram_quantile(0.95, sum(rate(apisix_stream_upstream_latency_bucket[5m])) by (le))`
 
-## Latency Breakdown (per the APISIX guide)
+The Operations dashboard already contains basic panels for the custom introduced latency metrics.
 
-| Component                | How we capture it                          | Metric / Log field          |
-|--------------------------|--------------------------------------------|-----------------------------|
-| Downstream network       | Observed at APISIX ingress                 | session_time (part)         |
-| APISIX / NGINX internal  | Built-in prometheus plugin + access log    | apisix latency, session_time|
-| Lua plugin execution     | Custom radius-* plugins                    | Contributes to session_time |
-| Upstream interaction     | `$upstream_connect_time` + response wait   | upstream_connect_time       |
-| Total observed at proxy  | `$session_time` in log phase               | session_time                |
+## Files Involved in Building the Latency Feature
 
-**APISIX Latency ≈ Total Latency — Upstream Interaction Latency**
-
-## Related Files
-
-- `helm/radius-apisix/templates/apisix/apisix-configmap.yaml`
-- `helm/radius-apisix/templates/apisix/apisix-route.yaml`
-- `helm/radius-apisix/templates/monitoring/prometheus-config.yaml`
-- `helm/radius-apisix/templates/monitoring/prometheus.yaml`
-- `helm/radius-apisix/templates/monitoring/podmonitor.yaml`
-- `helm/radius-apisix/templates/monitoring/grafana-provisioning.yaml`
+| Purpose                        | File |
+|--------------------------------|------|
+| Stream config + timeouts + log format | `helm/.../apisix-configmap.yaml` |
+| Attach plugins to the UDP route     | `helm/.../apisix-route.yaml` |
+| Capture + compute introduced latency| `files/apisix-plugins/radius-traffic-metrics.lua` |
+| Per-record logging with timing      | `files/apisix-plugins/radius-stream-access-log.lua` |
+| Expose latency as Prometheus metrics| `files/apisix-plugins/radius-metrics-endpoint.lua` |
+| Dashboard panels                    | `files/dashboards/operations.json` |
 
 ## Future Enhancements
 
-- Export per-APN / per-status-type latency histograms from the custom Lua plugins.
-- Add Grafana dashboard panels for proxy-added latency (P50/P95/P99).
-- Use TRex latency thread data in combination with APISIX metrics for end-to-end view.
+- Add proper histogram buckets for `introduced_latency`.
+- Per `Acct-Status-Type` breakdown (Start / Interim / Stop).
+- Alerts on p95 introduced latency.
 
-This feature was added to give precise, production-grade visibility into the latency cost of the APISIX ingress layer for high-scale IoT RADIUS accounting use cases.
+This gives you clear, actionable visibility into how much latency the APISIX layer is adding at scale.
