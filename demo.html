@@ -461,30 +461,47 @@
             });
         }
 
-        function renderUniqueInfo() {
+        function renderUniqueInfo(apnsData, callingData, statsData) {
             // APNs
             const apnsContainer = document.getElementById('unique-apns');
-            apnsContainer.innerHTML = `
-                <div class="flex justify-between py-1"><span>OLA.Electric</span> <span class="text-emerald-600 font-medium">4,821</span></div>
-                <div class="flex justify-between py-1"><span>Ather.Motors</span> <span class="text-emerald-600 font-medium">3,912</span></div>
-                <div class="flex justify-between py-1"><span>JIOCIOT2</span> <span class="text-emerald-600 font-medium">4,114</span></div>
-            `;
+            apnsContainer.innerHTML = '';
+            if (apnsData && apnsData.length > 0) {
+                apnsData.forEach(item => {
+                    const div = document.createElement('div');
+                    div.className = 'flex justify-between py-1';
+                    div.innerHTML = `<span>${item.apn}</span> <span class="text-emerald-600 font-medium">${(item.events || 0).toLocaleString()}</span>`;
+                    apnsContainer.appendChild(div);
+                });
+            } else {
+                apnsContainer.innerHTML = '<div class="text-xs text-slate-400">No APN data</div>';
+            }
             
             // Calling stations
             const callingContainer = document.getElementById('unique-calling');
-            callingContainer.innerHTML = `
-                <div class="text-xs">915753253000087 • 919845120003421 • 917834291000912</div>
-                <div class="mt-2 text-[10px] text-slate-400">+ 1,248 other unique IMSIs</div>
-            `;
+            callingContainer.innerHTML = '';
+            if (callingData && callingData.length > 0) {
+                const top = callingData.slice(0, 3).map(d => d.calling_station).join(' • ');
+                const more = callingData.length > 3 ? `+ ${(callingData.length - 3).toLocaleString()} other unique IMSIs` : '';
+                callingContainer.innerHTML = `
+                    <div class="text-xs">${top}</div>
+                    <div class="mt-2 text-[10px] text-slate-400">${more}</div>
+                `;
+            } else {
+                callingContainer.innerHTML = '<div class="text-xs text-slate-400">No device data</div>';
+            }
             
             // Sessions
             const sessionsContainer = document.getElementById('unique-sessions');
-            sessionsContainer.innerHTML = `
-                <div class="flex justify-between items-center">
-                    <div>3,241 complete</div>
-                    <div class="text-emerald-600">184 active</div>
-                </div>
-            `;
+            if (statsData) {
+                sessionsContainer.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <div>${(statsData.total_cdrs || 0).toLocaleString()} complete</div>
+                        <div class="text-emerald-600">${(statsData.active_sessions || 0).toLocaleString()} active</div>
+                    </div>
+                `;
+            } else {
+                sessionsContainer.innerHTML = '<div class="text-xs text-slate-400">No session data</div>';
+            }
         }
 
         function filterEvents() {
@@ -543,10 +560,12 @@
         async function loadData() {
             try {
                 // Fetch live data from the backend
-                const [statsRes, eventsRes, sessionsRes] = await Promise.all([
+                const [statsRes, eventsRes, sessionsRes, uniqueApnsRes, uniqueCallingRes] = await Promise.all([
                     fetch('/api/stats').then(r => r.ok ? r.json() : null).catch(() => null),
                     fetch('/api/events?limit=500').then(r => r.ok ? r.json() : []).catch(() => []),
-                    fetch('/api/sessions?limit=50').then(r => r.ok ? r.json() : []).catch(() => [])
+                    fetch('/api/sessions?limit=50').then(r => r.ok ? r.json() : []).catch(() => []),
+                    fetch('/api/unique-apns').then(r => r.ok ? r.json() : []).catch(() => []),
+                    fetch('/api/unique-calling').then(r => r.ok ? r.json() : []).catch(() => [])
                 ]);
 
                 if (statsRes) {
@@ -563,7 +582,7 @@
 
                 renderEvents(currentEvents);
                 renderSessions(currentSessions);
-                renderUniqueInfo();
+                renderUniqueInfo(uniqueApnsRes, uniqueCallingRes, statsRes);
 
                 // Show message if no real data yet
                 if (!eventsRes || eventsRes.length === 0) {
@@ -585,7 +604,7 @@
                 currentSessions = [];
                 renderEvents(currentEvents);
                 renderSessions(currentSessions);
-                renderUniqueInfo();
+                renderUniqueInfo([], [], null);
             }
         }
 

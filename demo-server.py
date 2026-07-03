@@ -174,6 +174,20 @@ def get_unique_apns():
         rows = []
     return jsonify(rows)
 
+@app.route("/api/unique-calling")
+def get_unique_calling():
+    query = """
+        SELECT calling_station, COUNT(*) as count
+        FROM accounting_events
+        GROUP BY calling_station
+        ORDER BY count DESC
+        LIMIT 5
+    """
+    rows = run_query(query)
+    if rows is None:
+        rows = []
+    return jsonify(rows)
+
 @app.route('/')
 def serve_demo():
     return send_from_directory('/app', 'demo.html')
