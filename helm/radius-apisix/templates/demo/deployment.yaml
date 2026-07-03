@@ -1,0 +1,34 @@
+{{- if .Values.demo.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "radius-apisix.name" . }}-demo-ui
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app: {{ include "radius-apisix.name" . }}-demo-ui
+spec:
+  replicas: {{ .Values.demo.replicas }}
+  selector:
+    matchLabels:
+      app: {{ include "radius-apisix.name" . }}-demo-ui
+  template:
+    metadata:
+      labels:
+        app: {{ include "radius-apisix.name" . }}-demo-ui
+    spec:
+{{- include "radius-apisix.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: demo
+          image: "{{ .Values.demo.image.repository }}:{{ .Values.demo.image.tag }}"
+          imagePullPolicy: {{ .Values.demo.image.pullPolicy }}
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: POSTGRES_DSN
+              value: "postgresql://{{ .Values.postgres.auth.username }}:{{ .Values.postgres.auth.password }}@{{ include "radius-apisix.postgresHost" . }}:{{ .Values.postgres.service.port }}/{{ .Values.postgres.auth.database }}"
+            - name: USE_REAL_POSTGRES
+              value: "{{ .Values.postgres.enabled | default false }}"
+          resources:
+            {{- toYaml .Values.demo.resources | nindent 12 }}
+{{- end }}

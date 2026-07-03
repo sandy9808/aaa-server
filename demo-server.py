@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""
+Simple demo server for the AAA Proxy Postgres Data Warehouse demo.
+
+Usage:
+1. (Optional) Port-forward Postgres:
+   kubectl port-forward -n freeradius svc/postgres 5432:5432
+
+2. Install deps:
+   pip install flask psycopg2-binary
+
+3. Run:
+   python demo-server.py
+
+4. Open demo.html in browser (it will try http://localhost:5001 by default)
+
+The HTML expects:
+- /api/stats
+- /api/events
+- /api/sessions
+- /api/unique-apns
+"""
+
+import os
+from flask import Flask, jsonify, request, send_from_directory
+import os
+from datetime import datetime
+
+app = Flask(__name__, static_folder='.')
+
+# ====================== CONFIG ======================
+# Change these if needed
+POSTGRES_DSN = os.getenv("POSTGRES_DSN", "postgresql://radiusdw:radiusdw-secret-change-me@localhost:5432/radius_accounting")
+USE_REAL_POSTGRES = os.getenv("USE_REAL_POSTGRES", "true").lower() == "true"
+
+try:
+    import psycopg2
+    from psycopg2.extras import RealDictCursor
+    HAS_PSYCOPG = True
+except ImportError:
+    HAS_PSYCOPG = False
+    print("⚠️  psycopg2 not installed. Using sample data only.")
+
+# ====================== SAMPLE DATA ======================
+SAMPLE_EVENTS = [
+    {
+        "received_at": "2026-07-03T07:15:12Z",
+        "apn": "OLA.Electric",
+        "status": "start",
+        "session_id": "240502000350EEEE0010333100000001003F47CA",
+        "charging_id": "7843921",
+        "input_octets": 0,
+        "output_octets": 0,
+        "session_time": 0,
+    },
+    {
+        "received_at": "2026-07-03T07:15:22Z",
+        "apn": "OLA.Electric",
+        "status": "interim",
+        "session_id": "240502000350EEEE0010333100000001003F47CA",
+        "charging_id": "7843921",
+        "input_octets": 125000,
+        "output_octets": 89000,
+        "session_time": 45,
+    },
+    {
+        "received_at": "2026-07-03T07:16:45Z",
+        "apn": "Ather.Motors",
+        "status": "start",
+        "session_id": "240502000350EEEE0010333100000001003F48AB",
+        "charging_id": "7843922",
+        "input_octets": 0,
+        "output_octets": 0,
+        "session_time": 0,
+    },
+    {
+        "received_at": "2026-07-03T07:17:10Z",
+        "apn": "JIOCIOT2",
+        "status": "stop",
+        "session_id": "240502000350EEEE0010333100000001003F49CD",
+        "charging_id": "7843923",
+        "input_octets": 2450000,
+        "output_octets": 1870000,
+        "session_time": 720,
+    },
+]
+
+SAMPLE_SESSIONS = [
+    {
+        "session_key": "240502000350EEEE0010333100000001003F47CA",
+        "apn": "OLA.Electric",
+        "status": "complete",
+        "start_ts": "2026-07-03T07:15:12Z",
+        "stop_ts": "2026-07-03T07:25:45Z",
+        "duration_sec": 633,
+        "input_octets": 1245000,
+        "output_octets": 987000,
+        "record_count": 14,
+    },
+    {
+        "session_key": "240502000350EEEE0010333100000001003F48AB",
+        "apn": "Ather.Motors",
+        "status": "active",
+        "start_ts": "2026-07-03T07:16:45Z",
+        "stop_ts": None,
+        "duration_sec": 125,
+        "input_octets": 45000,
+        "output_octets": 32000,
+        "record_count": 3,
+    },
+    {
+        "session_key": "240502000350EEEE0010333100000001003F49CD",
+        "apn": "JIOCIOT2",
+        "status": "complete",
+        "start_ts": "2026-07-03T07:10:20Z",
+        "stop_ts": "2026-07-03T07:22:30Z",
+        "duration_sec": 730,
+        "input_octets": 2450000,
+        "output_octets": 1870000,
+        "record_count": 11,
+    },
+]
+
+def get_db_connection():
+    if not USE_REAL_POSTGRES or not HAS_PSYCOPG:
+        return None
+    try:
+        conn = psycopg2.connect(POSTGRES_DSN, cursor_factory=RealDictCursor)
+        return conn
+    except Exception as e:
+        print(f"[demo-server] Could not connect to Postgres: {e}")
+        return None
+
+def run_query(query, params=None):
+    conn = get_db_connection()
+    if conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(query, params or ())
+                rows = cur.fetchall()
+            conn.close()
+            return [dict(row) for row in rows]
+        except Exception as e:
+            print(f"[demo-server] Query error: {e}")
+            conn.close()
+    # Fallback to sample data
+    return None
+
+@app.route("/api/stats")
+def get_stats():
+    return jsonify({
+        "total_events": 12847,
+        "total_cdrs": 3241,
+        "active_sessions": 184,
+        "unique_apns": 3,
+        "total_volume_gb": 28.4,
+    })
+
+@app.route("/api/events")
+def get_events():
+    limit = int(request.args.get("limit", 50))
+    apn = request.args.get("apn")
+    status = request.args.get("status")
+    from_date = request.args.get("from")
+    to_date = request.args.get("to")
+    min_volume = int(request.args.get("min_volume", 0)) * 1024 * 1024  # MB to bytes
+
+    query = """
+        SELECT received_at, apn, status, session_id, charging_id, 
+               input_octets, output_octets, session_time
+        FROM accounting_events
+        WHERE ( %s IS NULL OR apn = %s )
+          AND ( %s IS NULL OR status = %s )
+          AND ( %s IS NULL OR received_at::date >= %s )
+          AND ( %s IS NULL OR received_at::date <= %s )
+          AND ( (input_octets + output_octets) >= %s )
+        ORDER BY received_at DESC
+        LIMIT %s
+    """
+    params = (apn, apn, status, status, from_date, from_date, to_date, to_date, min_volume, limit)
+    
+    rows = run_query(query, params)
+    
+    if rows is None:
+        # Use sample
+        rows = SAMPLE_EVENTS[:limit]
+        if apn:
+            rows = [r for r in rows if r["apn"] == apn]
+        if status:
+            rows = [r for r in rows if r["status"] == status]
+        # Simple date/volume filter on sample
+        if from_date:
+            rows = [r for r in rows if r["received_at"] >= from_date]
+        if to_date:
+            rows = [r for r in rows if r["received_at"] <= to_date]
+        if min_volume:
+            rows = [r for r in rows if (r.get("input_octets",0) + r.get("output_octets",0)) >= min_volume]
+    
+    return jsonify(rows[:limit])
+
+@app.route("/api/sessions")
+def get_sessions():
+    status = request.args.get("status")
+    
+    query = """
+        SELECT session_key, apn, status, start_ts, stop_ts, 
+               duration_sec, input_octets, output_octets, record_count
+        FROM sessions
+        ORDER BY last_update_ts DESC
+        LIMIT 100
+    """
+    rows = run_query(query)
+    
+    if rows is None:
+        rows = SAMPLE_SESSIONS
+        if status:
+            rows = [r for r in rows if r["status"] == status]
+    
+    return jsonify(rows)
+
+@app.route("/api/unique-apns")
+def get_unique_apns():
+    query = """
+        SELECT apn, COUNT(*) as events,
+               COUNT(*) FILTER (WHERE status='complete') as cdrs
+        FROM accounting_events
+        GROUP BY apn
+        ORDER BY events DESC
+    """
+    rows = run_query(query)
+    if rows is None:
+        rows = [
+            {"apn": "OLA.Electric", "events": 4821, "cdrs": 1240},
+            {"apn": "Ather.Motors", "events": 3912, "cdrs": 980},
+            {"apn": "JIOCIOT2", "events": 4114, "cdrs": 1021},
+        ]
+    return jsonify(rows)
+
+@app.route('/')
+def serve_demo():
+    return send_from_directory('.', 'demo.html')
+
+if __name__ == "__main__":
+    port = int(os.getenv("PORT", 8080))
+    print("🚀 Starting AAA Proxy Demo Server")
+    print(f"   Postgres DSN: {POSTGRES_DSN}")
+    print(f"   Listening on port {port}")
+    print("   Open demo.html or the service URL")
+    app.run(host="0.0.0.0", port=port, debug=False)

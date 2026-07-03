@@ -1,0 +1,18 @@
+{{- if .Values.demo.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "radius-apisix.name" . }}-demo-ui
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app: {{ include "radius-apisix.name" . }}-demo-ui
+spec:
+  type: {{ .Values.demo.service.type }}
+  ports:
+    - port: 8080
+      targetPort: 8080
+      protocol: TCP
+      name: http
+  selector:
+    app: {{ include "radius-apisix.name" . }}-demo-ui
+{{- end }}

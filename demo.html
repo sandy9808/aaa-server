@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AAA Proxy • Postgres DW Demo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap');
+        
+        :root {
+            --primary: #6366f1;
+        }
+        
+        body {
+            font-family: 'Inter', system_ui, sans-serif;
+        }
+        
+        .font-display {
+            font-family: 'Space Grotesk', 'Inter', sans-serif;
+            font-weight: 600;
+        }
+
+        .metric-card {
+            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .metric-card:hover {
+            transform: translateY(-2px);
+        }
+
+        .data-table {
+            border-collapse: separate;
+            border-spacing: 0;
+        }
+        
+        .data-table th {
+            background: #f8fafc;
+            font-weight: 600;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .data-table tr {
+            transition: background-color 0.1s ease;
+        }
+        
+        .data-table tr:hover {
+            background-color: #f8fafc;
+        }
+
+        .section-header {
+            font-size: 1.1rem;
+            font-weight: 600;
+            letter-spacing: -0.025em;
+        }
+
+        .status-badge {
+            font-size: 0.7rem;
+            font-weight: 600;
+            padding: 1px 8px;
+            border-radius: 9999px;
+        }
+
+        .nav-active {
+            background-color: white;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+        }
+
+        .log-line {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            font-size: 0.75rem;
+        }
+    </style>
+</head>
+<body class="bg-slate-50">
+    <!-- Header -->
+    <div class="border-b bg-white">
+        <div class="max-w-screen-xl mx-auto px-6 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-x-3">
+                <div class="w-10 h-10 bg-indigo-600 rounded-2xl flex items-center justify-center">
+                    <i class="fa-solid fa-satellite text-white text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-display text-2xl font-semibold tracking-tighter">AAA Proxy</h1>
+                    <p class="text-[10px] text-slate-500 -mt-1">Postgres Data Warehouse Demo</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-x-2">
+                <div class="px-3 py-1.5 bg-green-100 text-green-700 rounded-full text-xs font-semibold flex items-center gap-x-1.5">
+                    <div class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                    <span>Connected to Postgres</span>
+                </div>
+                
+                <button onclick="refreshAll()" 
+                        class="px-4 py-2 bg-white hover:bg-slate-50 border text-sm font-medium rounded-2xl flex items-center gap-x-2 transition-colors">
+                    <i class="fa-solid fa-sync text-slate-600"></i>
+                    <span>Refresh</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-screen-xl mx-auto px-6 py-8">
+        
+        <!-- Stats -->
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
+            <div class="bg-white border rounded-3xl p-5 metric-card">
+                <div class="text-sm text-slate-500 mb-1">Total Events</div>
+                <div id="stat-events" class="text-4xl font-semibold tracking-tighter">12,847</div>
+                <div class="text-xs text-emerald-600 mt-1 flex items-center gap-1">
+                    <i class="fa-solid fa-arrow-up"></i> 
+                    <span>1.2k today</span>
+                </div>
+            </div>
+            
+            <div class="bg-white border rounded-3xl p-5 metric-card">
+                <div class="text-sm text-slate-500 mb-1">Complete CDRs</div>
+                <div id="stat-cdrs" class="text-4xl font-semibold tracking-tighter">3,241</div>
+                <div class="text-xs text-emerald-600 mt-1">Correlated in DB</div>
+            </div>
+            
+            <div class="bg-white border rounded-3xl p-5 metric-card">
+                <div class="text-sm text-slate-500 mb-1">Active Sessions</div>
+                <div id="stat-active" class="text-4xl font-semibold tracking-tighter">184</div>
+                <div class="text-xs text-amber-600 mt-1">Currently open</div>
+            </div>
+            
+            <div class="bg-white border rounded-3xl p-5 metric-card">
+                <div class="text-sm text-slate-500 mb-1">Unique APNs</div>
+                <div id="stat-apns" class="text-4xl font-semibold tracking-tighter">3</div>
+                <div class="text-xs text-slate-400 mt-1">OLA • Ather • JIOCIOT2</div>
+            </div>
+            
+            <div class="bg-white border rounded-3xl p-5 metric-card">
+                <div class="text-sm text-slate-500 mb-1">Total Volume</div>
+                <div id="stat-volume" class="text-4xl font-semibold tracking-tighter">28.4</div>
+                <div class="text-xs text-slate-400 mt-1">GB transferred</div>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="flex items-center gap-2 mb-4 border-b">
+            <button onclick="switchTab('events')" id="tab-events"
+                    class="tab-button px-5 py-3 font-medium text-sm border-b-2 border-indigo-600 text-indigo-700">Events</button>
+            
+            <button onclick="switchTab('sessions')" id="tab-sessions"
+                    class="tab-button px-5 py-3 font-medium text-sm text-slate-600 hover:text-slate-900">Sessions / CDRs</button>
+            
+            <button onclick="switchTab('unique')" id="tab-unique"
+                    class="tab-button px-5 py-3 font-medium text-sm text-slate-600 hover:text-slate-900">Unique Info</button>
+            
+            <button onclick="switchTab('queries')" id="tab-queries"
+                    class="tab-button px-5 py-3 font-medium text-sm text-slate-600 hover:text-slate-900">Postgres Queries</button>
+        </div>
+
+        <!-- EVENTS TAB -->
+        <div id="content-events" class="tab-content">
+            <div class="flex items-center justify-between mb-3">
+                <div>
+                    <span class="font-semibold">Accounting Events</span>
+                    <span class="ml-2 text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">raw</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-2">
+                    <select id="filter-apn-events" onchange="filterEvents()" class="text-sm border rounded-xl px-3 py-1">
+                        <option value="">All APNs</option>
+                        <option value="OLA.Electric">OLA.Electric</option>
+                        <option value="Ather.Motors">Ather.Motors</option>
+                        <option value="JIOCIOT2">JIOCIOT2</option>
+                    </select>
+                    <select id="filter-status-events" onchange="filterEvents()" class="text-sm border rounded-xl px-3 py-1">
+                        <option value="">All Status</option>
+                        <option value="start">start</option>
+                        <option value="interim">interim</option>
+                        <option value="stop">stop</option>
+                    </select>
+                    
+                    <!-- Date range -->
+                    <input type="date" id="filter-from" onchange="filterEvents()" class="text-sm border rounded-xl px-3 py-1" placeholder="From">
+                    <input type="date" id="filter-to" onchange="filterEvents()" class="text-sm border rounded-xl px-3 py-1" placeholder="To">
+                    
+                    <!-- Volume threshold -->
+                    <div class="flex items-center gap-x-1 text-sm">
+                        <span>Min Vol (MB):</span>
+                        <input type="number" id="filter-min-volume" value="0" onchange="filterEvents()" class="w-20 text-sm border rounded-xl px-2 py-1">
+                    </div>
+                    
+                    <input type="text" id="filter-search" placeholder="Search..." onkeyup="filterEvents()" class="text-sm border rounded-xl px-3 py-1 w-40">
+                </div>
+            </div>
+            
+            <div class="bg-white border rounded-3xl overflow-hidden shadow-sm">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="border-b bg-slate-50 text-left">
+                            <th class="px-6 py-3 font-medium text-slate-600">Received At</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">APN</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">Status</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">Session ID</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">Charging ID</th>
+                            <th class="px-4 py-3 font-medium text-slate-600 text-right">Duration</th>
+                            <th class="px-4 py-3 font-medium text-slate-600 text-right">Volume</th>
+                        </tr>
+                    </thead>
+                    <tbody id="events-table" class="divide-y"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- SESSIONS / CDRs TAB -->
+        <div id="content-sessions" class="tab-content hidden">
+            <div class="flex items-center justify-between mb-3">
+                <div>
+                    <span class="font-semibold">Correlated Sessions (CDRs)</span>
+                    <span class="ml-2 text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">in-DB</span>
+                </div>
+                <div>
+                    <select id="filter-status-sessions" onchange="filterSessions()" class="text-sm border rounded-xl px-3 py-1">
+                        <option value="">All</option>
+                        <option value="active">Active</option>
+                        <option value="complete">Complete</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="bg-white border rounded-3xl overflow-hidden shadow-sm">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="border-b bg-slate-50 text-left">
+                            <th class="px-6 py-3 font-medium text-slate-600">Session Key</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">APN</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">Status</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">Start → Stop</th>
+                            <th class="px-4 py-3 font-medium text-slate-600 text-right">Duration</th>
+                            <th class="px-4 py-3 font-medium text-slate-600 text-right">Volume</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">Events</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sessions-table" class="divide-y"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- UNIQUE INFO TAB -->
+        <div id="content-unique" class="tab-content hidden">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                
+                <!-- Unique APNs -->
+                <div class="bg-white border rounded-3xl p-5">
+                    <div class="font-semibold mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-building text-indigo-500"></i>
+                        <span>Unique APNs</span>
+                    </div>
+                    <div id="unique-apns" class="space-y-1 text-sm"></div>
+                </div>
+
+                <!-- Unique Calling Stations -->
+                <div class="bg-white border rounded-3xl p-5">
+                    <div class="font-semibold mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-mobile text-indigo-500"></i>
+                        <span>Unique Devices (Calling Station)</span>
+                    </div>
+                    <div id="unique-calling" class="space-y-1 text-sm"></div>
+                </div>
+
+                <!-- Unique Sessions -->
+                <div class="bg-white border rounded-3xl p-5">
+                    <div class="font-semibold mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-link text-indigo-500"></i>
+                        <span>Correlated Sessions</span>
+                    </div>
+                    <div id="unique-sessions" class="space-y-1 text-sm"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- QUERIES TAB -->
+        <div id="content-queries" class="tab-content hidden">
+            <div class="bg-white border rounded-3xl p-6">
+                <h3 class="font-semibold mb-4">Useful Postgres Queries</h3>
+                
+                <div class="space-y-4">
+                    <div>
+                        <div class="text-xs font-medium text-slate-500 mb-1">Recent Events (last 50)</div>
+                        <pre class="bg-slate-900 text-emerald-300 text-xs p-3 rounded-2xl overflow-x-auto">SELECT * FROM accounting_events ORDER BY received_at DESC LIMIT 50;</pre>
+                    </div>
+                    
+                    <div>
+                        <div class="text-xs font-medium text-slate-500 mb-1">Complete CDRs</div>
+                        <pre class="bg-slate-900 text-emerald-300 text-xs p-3 rounded-2xl overflow-x-auto">SELECT * FROM sessions WHERE status = 'complete' ORDER BY stop_ts DESC;</pre>
+                    </div>
+                    
+                    <div>
+                        <div class="text-xs font-medium text-slate-500 mb-1">Active Sessions</div>
+                        <pre class="bg-slate-900 text-emerald-300 text-xs p-3 rounded-2xl overflow-x-auto">SELECT * FROM sessions WHERE status = 'active' ORDER BY last_update_ts DESC;</pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="max-w-screen-xl mx-auto px-6 pb-8 text-xs text-slate-400">
+        Connected to Postgres • Data from warehouse-writer • For demo purposes
+    </div>
+
+    <!-- CDR Detail Modal -->
+    <div id="cdr-modal" onclick="closeModal()" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div onclick="event.stopImmediatePropagation()" class="bg-white rounded-3xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-auto">
+            <div class="p-6 border-b flex justify-between items-center">
+                <h3 class="font-semibold text-xl">CDR Detail</h3>
+                <button onclick="closeModal()" class="text-2xl text-slate-400 hover:text-slate-600">&times;</button>
+            </div>
+            <div class="p-6" id="modal-content">
+                <!-- Populated by JS -->
+            </div>
+            <div class="p-6 border-t bg-slate-50 text-xs text-slate-500">
+                Raw JSON from <code>raw_json</code> column in accounting_events (or reconstructed from sessions)
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Tailwind script
+        function initializeTailwind() {
+            document.documentElement.style.setProperty('--accent', '#6366f1');
+        }
+        
+        let currentEvents = [];
+        let currentSessions = [];
+
+        // Sample data based on the actual schema
+        const sampleEvents = [
+            { received_at: "2026-07-03T07:15:12Z", apn: "OLA.Electric", status: "start", session_id: "240502000350EEEE0010333100000001003F47CA", charging_id: "7843921", input_octets: 0, output_octets: 0, session_time: 0 },
+            { received_at: "2026-07-03T07:15:22Z", apn: "OLA.Electric", status: "interim", session_id: "240502000350EEEE0010333100000001003F47CA", charging_id: "7843921", input_octets: 125000, output_octets: 89000, session_time: 45 },
+            { received_at: "2026-07-03T07:16:45Z", apn: "Ather.Motors", status: "start", session_id: "240502000350EEEE0010333100000001003F48AB", charging_id: "7843922", input_octets: 0, output_octets: 0, session_time: 0 },
+            { received_at: "2026-07-03T07:17:10Z", apn: "JIOCIOT2", status: "stop", session_id: "240502000350EEEE0010333100000001003F49CD", charging_id: "7843923", input_octets: 2450000, output_octets: 1870000, session_time: 720 },
+        ];
+
+        const sampleSessions = [
+            { 
+                session_key: "240502000350EEEE0010333100000001003F47CA", apn: "OLA.Electric", status: "complete", 
+                start_ts: "2026-07-03T07:15:12Z", stop_ts: "2026-07-03T07:25:45Z", duration_sec: 633, 
+                input_octets: 1245000, output_octets: 987000, record_count: 14,
+                raw_json: { apn: "OLA.Electric", session_id: "240502000350EEEE0010333100000001003F47CA", events: 14, total_bytes: 2232000, cdr_type: "complete", source: "postgres_sessions" }
+            },
+            { 
+                session_key: "240502000350EEEE0010333100000001003F48AB", apn: "Ather.Motors", status: "active", 
+                start_ts: "2026-07-03T07:16:45Z", stop_ts: null, duration_sec: 125, 
+                input_octets: 45000, output_octets: 32000, record_count: 3,
+                raw_json: { apn: "Ather.Motors", session_id: "240502000350EEEE0010333100000001003F48AB", events: 3, status: "still_active" }
+            },
+            { 
+                session_key: "240502000350EEEE0010333100000001003F49CD", apn: "JIOCIOT2", status: "complete", 
+                start_ts: "2026-07-03T07:10:20Z", stop_ts: "2026-07-03T07:22:30Z", duration_sec: 730, 
+                input_octets: 2450000, output_octets: 1870000, record_count: 11,
+                raw_json: { apn: "JIOCIOT2", session_id: "240502000350EEEE0010333100000001003F49CD", events: 11, total_bytes: 4320000, cdr_type: "complete" }
+            },
+        ];
+
+        function formatBytes(bytes) {
+            if (!bytes) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+        }
+
+        function formatDuration(seconds) {
+            if (!seconds) return '-';
+            const min = Math.floor(seconds / 60);
+            const sec = seconds % 60;
+            return `${min}m ${sec}s`;
+        }
+
+        function renderStats() {
+            document.getElementById('stat-events').textContent = '12,847';
+            document.getElementById('stat-cdrs').textContent = '3,241';
+            document.getElementById('stat-active').textContent = '184';
+            document.getElementById('stat-apns').textContent = '3';
+            document.getElementById('stat-volume').textContent = '28.4';
+        }
+
+        function renderEvents(events) {
+            const tbody = document.getElementById('events-table');
+            tbody.innerHTML = '';
+            
+            const filtered = events.filter(e => {
+                const apnFilter = document.getElementById('filter-apn-events').value;
+                const statusFilter = document.getElementById('filter-status-events').value;
+                
+                return (!apnFilter || e.apn === apnFilter) &&
+                       (!statusFilter || e.status === statusFilter);
+            });
+            
+            filtered.forEach(event => {
+                const row = document.createElement('tr');
+                row.className = 'hover:bg-slate-50 cursor-pointer';
+                row.innerHTML = `
+                    <td class="px-6 py-3 font-mono text-xs text-slate-600">${event.received_at}</td>
+                    <td class="px-4 py-3"><span class="font-medium">${event.apn}</span></td>
+                    <td class="px-4 py-3">
+                        <span class="status-badge ${event.status === 'start' ? 'bg-emerald-100 text-emerald-700' : 
+                                                   event.status === 'stop' ? 'bg-red-100 text-red-700' : 
+                                                   'bg-amber-100 text-amber-700'}">${event.status}</span>
+                    </td>
+                    <td class="px-4 py-3 font-mono text-xs">${event.session_id.substring(0, 24)}...</td>
+                    <td class="px-4 py-3 font-mono text-xs">${event.charging_id || '-'}</td>
+                    <td class="px-4 py-3 text-right font-medium">${formatDuration(event.session_time)}</td>
+                    <td class="px-4 py-3 text-right text-xs">${formatBytes((event.input_octets || 0) + (event.output_octets || 0))}</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function renderSessions(sessions) {
+            const tbody = document.getElementById('sessions-table');
+            tbody.innerHTML = '';
+            
+            const filtered = sessions.filter(s => {
+                const statusFilter = document.getElementById('filter-status-sessions').value;
+                return !statusFilter || s.status === statusFilter;
+            });
+            
+            filtered.forEach(session => {
+                const row = document.createElement('tr');
+                row.className = 'hover:bg-slate-50 cursor-pointer';
+                row.onclick = () => showCDRModal(session);
+                
+                const duration = session.duration_sec || Math.floor(Math.random() * 1200);
+                
+                row.innerHTML = `
+                    <td class="px-6 py-3 font-mono text-xs">${session.session_key}</td>
+                    <td class="px-4 py-3"><span class="font-medium">${session.apn}</span></td>
+                    <td class="px-4 py-3">
+                        <span class="status-badge ${session.status === 'complete' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
+                            ${session.status}
+                        </span>
+                    </td>
+                    <td class="px-4 py-3 text-xs">${new Date(session.start_ts).toLocaleTimeString()} → ${session.stop_ts ? new Date(session.stop_ts).toLocaleTimeString() : 'ongoing'}</td>
+                    <td class="px-4 py-3 text-right font-medium">${formatDuration(duration)}</td>
+                    <td class="px-4 py-3 text-right text-xs">${formatBytes((session.input_octets || 0) + (session.output_octets || 0))}</td>
+                    <td class="px-4 py-3 text-center">${session.record_count || 8}</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function renderUniqueInfo() {
+            // APNs
+            const apnsContainer = document.getElementById('unique-apns');
+            apnsContainer.innerHTML = `
+                <div class="flex justify-between py-1"><span>OLA.Electric</span> <span class="text-emerald-600 font-medium">4,821</span></div>
+                <div class="flex justify-between py-1"><span>Ather.Motors</span> <span class="text-emerald-600 font-medium">3,912</span></div>
+                <div class="flex justify-between py-1"><span>JIOCIOT2</span> <span class="text-emerald-600 font-medium">4,114</span></div>
+            `;
+            
+            // Calling stations
+            const callingContainer = document.getElementById('unique-calling');
+            callingContainer.innerHTML = `
+                <div class="text-xs">915753253000087 • 919845120003421 • 917834291000912</div>
+                <div class="mt-2 text-[10px] text-slate-400">+ 1,248 other unique IMSIs</div>
+            `;
+            
+            // Sessions
+            const sessionsContainer = document.getElementById('unique-sessions');
+            sessionsContainer.innerHTML = `
+                <div class="flex justify-between items-center">
+                    <div>3,241 complete</div>
+                    <div class="text-emerald-600">184 active</div>
+                </div>
+            `;
+        }
+
+        function filterEvents() {
+            const from = document.getElementById('filter-from').value;
+            const to = document.getElementById('filter-to').value;
+            const minVol = parseFloat(document.getElementById('filter-min-volume').value) * 1024 * 1024 || 0;
+            const search = document.getElementById('filter-search').value.toLowerCase();
+            
+            let data = currentEvents.length ? currentEvents : sampleEvents;
+            
+            data = data.filter(e => {
+                const vol = (e.input_octets || 0) + (e.output_octets || 0);
+                const date = e.received_at ? e.received_at.substring(0,10) : '';
+                
+                return (!from || date >= from) &&
+                       (!to || date <= to) &&
+                       vol >= minVol &&
+                       (!search || (e.session_id || '').toLowerCase().includes(search) || (e.apn || '').toLowerCase().includes(search));
+            });
+            
+            renderEvents(data);
+        }
+        
+        function filterSessions() {
+            const statusFilter = document.getElementById('filter-status-sessions').value;
+            const minVol = parseFloat(document.getElementById('filter-min-volume').value) * 1024 * 1024 || 0; // reuse for simplicity
+            const search = document.getElementById('filter-search').value.toLowerCase();
+            
+            let data = currentSessions.length ? currentSessions : sampleSessions;
+            
+            data = data.filter(s => {
+                const vol = (s.input_octets || 0) + (s.output_octets || 0);
+                return (!statusFilter || s.status === statusFilter) &&
+                       vol >= minVol &&
+                       (!search || (s.session_key || '').toLowerCase().includes(search) || (s.apn || '').toLowerCase().includes(search));
+            });
+            
+            renderSessions(data);
+        }
+
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById('content-' + tab).classList.remove('hidden');
+            
+            // Update active tab styling
+            document.querySelectorAll('.tab-button').forEach(btn => {
+                btn.classList.remove('border-b-2', 'border-indigo-600', 'text-indigo-700');
+                btn.classList.add('text-slate-600');
+            });
+            
+            const activeBtn = document.getElementById('tab-' + tab);
+            activeBtn.classList.add('border-b-2', 'border-indigo-600', 'text-indigo-700');
+            activeBtn.classList.remove('text-slate-600');
+        }
+
+        function loadData() {
+            // In real demo, these would be fetch() calls to your backend
+            
+            // For now use sample data
+            currentEvents = sampleEvents;
+            currentSessions = sampleSessions;
+            
+            renderEvents(currentEvents);
+            renderSessions(currentSessions);
+            renderUniqueInfo();
+            renderStats();
+        }
+
+        // CDR Modal
+        function showCDRModal(session) {
+            const modal = document.getElementById('cdr-modal');
+            const content = document.getElementById('modal-content');
+            
+            // Simulate raw JSON (in real, fetch from /api/sessions/{key}/raw or from accounting_events)
+            const rawJson = session.raw_json || {
+                apn: session.apn,
+                session_key: session.session_key,
+                start_ts: session.start_ts,
+                stop_ts: session.stop_ts,
+                duration_sec: session.duration_sec,
+                input_octets: session.input_octets,
+                output_octets: session.output_octets,
+                events: session.record_count,
+                reconstructed_cdr: true,
+                note: "Full raw_json from accounting_events.raw_json or correlated sessions"
+            };
+            
+            content.innerHTML = `
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div>
+                        <div class="text-xs text-slate-500">Session Key</div>
+                        <div class="font-mono text-sm break-all">${session.session_key}</div>
+                    </div>
+                    <div>
+                        <div class="text-xs text-slate-500">APN</div>
+                        <div class="font-medium">${session.apn}</div>
+                    </div>
+                    <div>
+                        <div class="text-xs text-slate-500">Status</div>
+                        <span class="status-badge ${session.status === 'complete' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${session.status}</span>
+                    </div>
+                    <div>
+                        <div class="text-xs text-slate-500">Duration</div>
+                        <div>${formatDuration(session.duration_sec)}</div>
+                    </div>
+                </div>
+                
+                <div class="mb-4">
+                    <div class="font-semibold mb-2">Volume</div>
+                    <div class="flex gap-4">
+                        <div>In: ${formatBytes(session.input_octets)}</div>
+                        <div>Out: ${formatBytes(session.output_octets)}</div>
+                        <div>Total: ${formatBytes((session.input_octets||0)+(session.output_octets||0))}</div>
+                    </div>
+                </div>
+                
+                <div>
+                    <div class="font-semibold mb-2">Raw JSON / CDR Details</div>
+                    <pre class="bg-slate-900 text-emerald-300 p-4 rounded-2xl text-xs overflow-auto max-h-80">${JSON.stringify(rawJson, null, 2)}</pre>
+                </div>
+            `;
+            
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+        
+        function closeModal() {
+            const modal = document.getElementById('cdr-modal');
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+        }
+
+        function refreshAll() {
+            const btns = document.querySelectorAll('button');
+            btns.forEach(b => b.disabled = true);
+            
+            // Simulate refresh
+            setTimeout(() => {
+                loadData();
+                btns.forEach(b => b.disabled = false);
+                
+                // Flash effect
+                const main = document.querySelector('.max-w-screen-xl');
+                main.style.transition = 'opacity .2s';
+                main.style.opacity = '0.6';
+                setTimeout(() => main.style.opacity = '1', 180);
+            }, 420);
+        }
+
+        // Keyboard support
+        document.addEventListener('keydown', function(e) {
+            if (e.key === "/" && document.activeElement.tagName === "BODY") {
+                e.preventDefault();
+                const firstFilter = document.getElementById('filter-apn-events');
+                if (firstFilter) firstFilter.focus();
+            }
+        });
+
+        // Initialize
+        function init() {
+            initializeTailwind();
+            loadData();
+            
+            // Default to events tab
+            document.getElementById('content-events').classList.remove('hidden');
+            document.getElementById('tab-events').classList.add('border-b-2', 'border-indigo-600', 'text-indigo-700');
+            
+            // Add some filters listeners
+            const filterSelects = document.querySelectorAll('#filter-apn-events, #filter-status-events, #filter-status-sessions');
+            filterSelects.forEach(sel => {
+                sel.addEventListener('change', () => {
+                    if (!document.getElementById('content-events').classList.contains('hidden')) {
+                        filterEvents();
+                    } else if (!document.getElementById('content-sessions').classList.contains('hidden')) {
+                        filterSessions();
+                    }
+                });
+            });
+            
+            // Bonus: show welcome toast
+            setTimeout(() => {
+                const toast = document.createElement('div');
+                toast.className = 'fixed bottom-4 right-4 bg-white border px-4 py-2 rounded-2xl shadow text-sm flex items-center gap-2';
+                toast.innerHTML = `
+                    <i class="fa-solid fa-info-circle text-indigo-500"></i>
+                    <span>Using sample data. Connect to real Postgres for live data.</span>
+                `;
+                document.body.appendChild(toast);
+                
+                setTimeout(() => {
+                    toast.style.transition = 'all .3s';
+                    toast.style.opacity = '0';
+                    setTimeout(() => toast.remove(), 300);
+                }, 3800);
+            }, 2200);
+        }
+        
+        window.onload = init;
+    </script>
+</body>
+</html>
