@@ -19,6 +19,11 @@ data:
         {{- end }}
         secret   = testing123
     }
+  date-enabled: |
+    # The 'date' module is defined explicitly inside the modules {} block
+    # in radiusd.conf so that the %{date:%s} xlat is known during site parsing.
+    # This placeholder prevents the image's default date module file from
+    # causing a duplicate definition.
   radiusd.conf: |
     prefix = {{ .Values.freeradius.installPrefix }}
     exec_prefix = {{ .Values.freeradius.installPrefix }}

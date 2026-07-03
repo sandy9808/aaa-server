@@ -59,6 +59,9 @@ spec:
               mountPath: {{ .Values.freeradius.configDir }}/clients.conf
               subPath: clients.conf
             - name: aaa-server-config
+              mountPath: {{ .Values.freeradius.configDir }}/mods-enabled/date
+              subPath: date-enabled
+            - name: aaa-server-config
               mountPath: {{ .Values.freeradius.configDir }}/sites-enabled/default
               subPath: default
 {{- if .Values.freeradius.accountingLog.enabled }}
