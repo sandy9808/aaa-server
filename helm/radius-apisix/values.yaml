@@ -356,7 +356,7 @@ demo:
   enabled: true
   image:
     repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-demo-ui
-    tag: "20260703-1831"
+    tag: "20260703-1832"
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
