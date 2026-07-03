@@ -37,7 +37,7 @@ data:
       - radius-stream-access-log
       {{- end }}
       {{- if and .Values.apisix .Values.apisix.prometheus .Values.apisix.prometheus.enabled }}
-      - stream-prometheus
+      - prometheus
       {{- end }}
     {{- end }}
     {{- if and .Values.apisix .Values.apisix.prometheus .Values.apisix.prometheus.enabled }}
@@ -62,7 +62,7 @@ data:
         proxy_responses: 1
         proxy_timeout: 5s
         # udp_timeout determines the max duration of a UDP stream session for
-        # latency metrics from the stream-prometheus plugin.
+        # latency metrics (apisix_stream_* provided by the prometheus plugin).
         # Increase only if you have long-lived UDP flows; for RADIUS keep small.
         udp_timeout: {{ .Values.apisix.udpTimeout | default "5s" }}
         enable_access_log: true
