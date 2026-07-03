@@ -22,11 +22,20 @@ The HTML expects:
 """
 
 import os
+import logging
 from flask import Flask, jsonify, request, send_from_directory
-import os
 from datetime import datetime
 
+# Enable logging for all requests (GET, etc.)
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
 app = Flask(__name__, static_folder='.')
+
+# Log every request
+@app.before_request
+def log_request():
+    logger.info(f"{request.method} {request.path} from {request.remote_addr}")
 
 # ====================== CONFIG ======================
 # Change these if needed
@@ -238,12 +247,12 @@ def get_unique_apns():
 
 @app.route('/')
 def serve_demo():
-    return send_from_directory('.', 'demo.html')
+    return send_from_directory('/app', 'demo.html')
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", 8080))
-    print("🚀 Starting AAA Proxy Demo Server")
-    print(f"   Postgres DSN: {POSTGRES_DSN}")
-    print(f"   Listening on port {port}")
-    print("   Open demo.html or the service URL")
+    logger.info("🚀 Starting AAA Proxy Demo Server")
+    logger.info(f"   Postgres DSN: {POSTGRES_DSN}")
+    logger.info(f"   Listening on port {port}")
+    logger.info("   Open the UI at the service URL (port-forward if needed)")
     app.run(host="0.0.0.0", port=port, debug=False)

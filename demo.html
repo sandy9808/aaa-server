@@ -308,6 +308,16 @@
         Connected to Postgres • Data from warehouse-writer • For demo purposes
     </div>
 
+    <!-- Static fallback content in case JS fails to render tables -->
+    <div style="max-width: 1200px; margin: 20px auto; padding: 10px; background: #f1f5f9; border-radius: 8px; font-size: 0.8rem; color: #475569;">
+        <strong>Demo UI loaded.</strong> If tables are blank, check browser console (F12) or container logs for errors. Sample data should appear automatically.
+    </div>
+
+    <script>
+        // Fallback: if JS fails to populate, show this
+        console.log('Demo UI loaded');
+    </script>
+
     <!-- CDR Detail Modal -->
     <div id="cdr-modal" onclick="closeModal()" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
         <div onclick="event.stopImmediatePropagation()" class="bg-white rounded-3xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-auto">
