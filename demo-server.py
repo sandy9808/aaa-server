@@ -251,12 +251,22 @@ def get_unique_apns():
 def serve_demo():
     return send_from_directory('/app', 'demo.html')
 
+
+# Lightweight health endpoints for k8s probes and OpenShift Route health checks
+@app.route('/health')
+@app.route('/healthz')
+def health():
+    return jsonify({"status": "ok", "service": "radius-demo-ui"}), 200
+
 if __name__ == "__main__":
     port = int(os.getenv("PORT", 8080))
     debug_str = os.getenv("DEBUG", os.getenv("FLASK_DEBUG", "")).lower()
     debug = debug_str not in ("false", "0", "no", "off", "")
+    # In containers / k8s we almost never want the reloader (it forks + can hide logs).
+    # Set FLASK_USE_RELOADER=1 only for local dev if you really want auto-reload.
+    use_reloader = os.getenv("FLASK_USE_RELOADER", "0").lower() in ("1", "true", "yes")
     logger.info("🚀 Starting AAA Proxy Demo Server")
     logger.info(f"   Postgres DSN: {POSTGRES_DSN}")
     logger.info(f"   Listening on port {port}")
-    logger.info(f"   Debug mode: {'on' if debug else 'off'}")
-    app.run(host="0.0.0.0", port=port, debug=debug)
+    logger.info(f"   Debug mode: {'on' if debug else 'off'} (reloader: {'on' if use_reloader else 'off'})")
+    app.run(host="0.0.0.0", port=port, debug=debug, use_reloader=use_reloader)

@@ -349,14 +349,14 @@ grafana:
 
 # Demo UI (plain HTML + simple server for showing Postgres data)
 # Always use a unique tag for each push (e.g. date-time) to avoid cache issues:
-# docker build --platform linux/amd64 -f Dockerfile.demo -t sandy007x/radius-demo-ui:20260703-1508 .
-# docker push sandy007x/radius-demo-ui:20260703-1508
-# Then tag for internal: docker tag ... devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-demo-ui:20260703-1508
+# docker build --platform linux/amd64 -f Dockerfile.demo -t sandy007x/radius-demo-ui:20260703-1518 .
+# docker push sandy007x/radius-demo-ui:20260703-1518
+# Then tag for internal: docker tag ... devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-demo-ui:20260703-1518
 demo:
   enabled: true
   image:
     repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-demo-ui
-    tag: "20260703-1508"
+    tag: "20260703-1518"
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
@@ -369,6 +369,18 @@ demo:
     limits:
       cpu: 200m
       memory: 128Mi
+  # OpenShift Route (recommended way to expose the demo UI on OpenShift).
+  # After deploy: oc get route radius-apisix-demo-ui -n <ns>
+  # If you still see "Application is not available", use port-forward instead:
+  #   kubectl -n <ns> port-forward svc/radius-apisix-demo-ui 8080:8080
+  # Then open http://localhost:8080
+  route:
+    enabled: true
+    # Set a specific hostname if needed; leave empty for OpenShift to assign one (e.g. <name>-<ns>.<cluster>)
+    host: ""
+    # For plain HTTP without TLS (common for internal demos)
+    insecurePolicy: Allow   # None | Allow | Redirect
+    termination: edge       # edge | passthrough | reencrypt
 
 podDisruptionBudget:
   enabled: true

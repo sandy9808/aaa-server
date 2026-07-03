@@ -1,0 +1,27 @@
+{{- if and .Values.demo.enabled .Values.demo.route.enabled }}
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ include "radius-apisix.name" . }}-demo-ui
+  namespace: {{ include "radius-apisix.namespace" . }}
+  labels:
+    app: {{ include "radius-apisix.name" . }}-demo-ui
+  annotations:
+    # Helps with some router configs
+    haproxy.router.openshift.io/timeout: 60s
+spec:
+  {{- if .Values.demo.route.host }}
+  host: {{ .Values.demo.route.host }}
+  {{- end }}
+  to:
+    kind: Service
+    name: {{ include "radius-apisix.name" . }}-demo-ui
+    weight: 100
+  port:
+    targetPort: http
+  {{- if or (eq .Values.demo.route.insecurePolicy "Allow") (eq .Values.demo.route.insecurePolicy "Redirect") }}
+  tls:
+    termination: {{ .Values.demo.route.termination | default "edge" }}
+    insecureEdgeTerminationPolicy: {{ .Values.demo.route.insecurePolicy }}
+  {{- end }}
+{{- end }}

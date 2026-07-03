@@ -13,8 +13,10 @@ COPY demo-server.py /app/
 EXPOSE 8080
 
 # Run the server (PORT and DEBUG env for flexibility)
-# Debug on by default for demo (shows detailed errors, auto-reload)
+# Debug on by default for demo (shows detailed errors).
+# Re-reloader is OFF in the container (avoids fork + lost logs in k8s/OpenShift).
 ENV PORT=8080
 ENV DEBUG=true
 ENV FLASK_DEBUG=1
+ENV FLASK_USE_RELOADER=0
 CMD ["python", "demo-server.py"]
