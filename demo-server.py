@@ -56,15 +56,18 @@ except ImportError:
 
 def get_db_connection():
     if not USE_REAL_POSTGRES or not HAS_PSYCOPG:
+        logger.info(f"[DB POLL] USE_REAL_POSTGRES={USE_REAL_POSTGRES} or no psycopg2, skipping DB")
         return None
     try:
         conn = psycopg2.connect(POSTGRES_DSN, cursor_factory=RealDictCursor)
+        logger.info(f"[DB POLL] Connected to Postgres successfully")
         return conn
     except Exception as e:
-        print(f"[demo-server] Could not connect to Postgres: {e}")
+        logger.error(f"[DB POLL] Could not connect to Postgres: {e}")
         return None
 
 def run_query(query, params=None):
+    logger.info(f"[DB POLL] Running query: {query[:100]}...")
     conn = get_db_connection()
     if conn:
         try:
@@ -72,15 +75,16 @@ def run_query(query, params=None):
                 cur.execute(query, params or ())
                 rows = cur.fetchall()
             conn.close()
+            logger.info(f"[DB POLL] Query returned {len(rows)} rows")
             return [dict(row) for row in rows]
         except Exception as e:
-            print(f"[demo-server] Query error: {e}")
+            logger.error(f"[DB POLL] Query error: {e}")
             conn.close()
-    # Fallback to sample data
     return None
 
 @app.route("/api/stats")
 def get_stats():
+    logger.info("[DB POLL] /api/stats called - polling Postgres")
     # Try real counts from DB
     rows = run_query("SELECT COUNT(*) as cnt FROM accounting_events")
     total_events = rows[0]['cnt'] if rows else 0
@@ -101,6 +105,8 @@ def get_stats():
     rows = run_query("SELECT COUNT(*) as cnt FROM accounting_events WHERE received_at >= CURRENT_DATE")
     today = rows[0]['cnt'] if rows else 0
     
+    logger.info(f"[DB POLL] /api/stats results: events={total_events}, cdrs={total_cdrs}, active={active}, apns={apns}, volume_gb={vol_gb}, today={today}")
+    
     return jsonify({
         "total_events": total_events,
         "total_cdrs": total_cdrs,
@@ -112,6 +118,7 @@ def get_stats():
 
 @app.route("/api/events")
 def get_events():
+    logger.info("[DB POLL] /api/events called")
     limit = int(request.args.get("limit", 50))
     apn = request.args.get("apn")
     status = request.args.get("status")
@@ -140,10 +147,12 @@ def get_events():
     if rows is None:
         rows = []
     
+    logger.info(f"[DB POLL] /api/events returned {len(rows)} rows (limit={limit})")
     return jsonify(rows[:limit])
 
 @app.route("/api/sessions")
 def get_sessions():
+    logger.info("[DB POLL] /api/sessions called")
     status = request.args.get("status")
     
     query = """
@@ -158,10 +167,12 @@ def get_sessions():
     if rows is None:
         rows = []
     
+    logger.info(f"[DB POLL] /api/sessions returned {len(rows)} rows")
     return jsonify(rows)
 
 @app.route("/api/unique-apns")
 def get_unique_apns():
+    logger.info("[DB POLL] /api/unique-apns called")
     query = """
         SELECT apn, COUNT(*) as events,
                COUNT(*) FILTER (WHERE status='complete') as cdrs
@@ -172,10 +183,12 @@ def get_unique_apns():
     rows = run_query(query)
     if rows is None:
         rows = []
+    logger.info(f"[DB POLL] /api/unique-apns returned {len(rows)} rows")
     return jsonify(rows)
 
 @app.route("/api/unique-calling")
 def get_unique_calling():
+    logger.info("[DB POLL] /api/unique-calling called")
     query = """
         SELECT calling_station, COUNT(*) as count
         FROM accounting_events
@@ -186,6 +199,7 @@ def get_unique_calling():
     rows = run_query(query)
     if rows is None:
         rows = []
+    logger.info(f"[DB POLL] /api/unique-calling returned {len(rows)} rows")
     return jsonify(rows)
 
 @app.route('/')
