@@ -93,8 +93,8 @@ apisix:
     type: tcp
   enabled: true
   image:
-    repository: devopsartifact.jio.com/ind-indradhanus_app__dev__dcr/iperf_edge/apisix
-    tag: '3.11'
+    repository: devopsartifact.jio.com/docker-virtual-all/apache/apisix
+    tag: "3.11.0-debian"
     pullPolicy: IfNotPresent
   hostNetwork: true
   replicas: 1
@@ -346,6 +346,27 @@ grafana:
   anonymous:
     enabled: false
     orgRole: "Viewer"
+
+# Demo UI (plain HTML + simple server for showing Postgres data)
+# Build (when connected): docker build -f Dockerfile.demo -t sandy007x/radius-demo-ui .
+# docker push sandy007x/radius-demo-ui
+# Then mirror/tag for internal: devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-demo-ui
+demo:
+  enabled: true
+  image:
+    repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-demo-ui
+    tag: "latest"
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
 
 podDisruptionBudget:
   enabled: true
