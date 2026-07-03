@@ -17,6 +17,8 @@ Formula used:
 Introduced Latency ≈ $session_time - $upstream_first_byte_time
 ```
 
+**Note:** The "introduced latency" we compute is the *proxy overhead* added by APISIX (plugins, routing, etc.). For true end-to-end application latency (from RADIUS client to server response), see "3. If you need latency" below.
+
 See the reference guide: "Understanding and Managing Latency in APISIX".
 
 ## Implementation: How the Latency Feature is Built
