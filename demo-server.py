@@ -32,10 +32,12 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__, static_folder='.')
 
-# Log every request
+# Log every request with more details
 @app.before_request
 def log_request():
-    logger.info(f"{request.method} {request.path} from {request.remote_addr}")
+    logger.info(f"[{datetime.now().isoformat()}] {request.method} {request.path} from {request.remote_addr} User-Agent: {request.headers.get('User-Agent', 'N/A')}")
+    if request.args:
+        logger.info(f"  Query params: {dict(request.args)}")
 
 # ====================== CONFIG ======================
 # Change these if needed

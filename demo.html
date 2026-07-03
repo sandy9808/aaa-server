@@ -318,6 +318,12 @@
         console.log('Demo UI loaded');
     </script>
 
+    <!-- Additional static notice for debugging -->
+    <div style="max-width:1200px;margin:10px auto;padding:8px;background:#fef3c7;border:1px solid #f59e0b;border-radius:6px;font-size:0.75rem;color:#92400e;">
+        <strong>Debug tip:</strong> If you see "Application is not available", the OpenShift Route is not connected to the pod.<br>
+        Use <code>oc port-forward svc/radius-apisix-demo-ui 8080:8080 -n &lt;ns&gt;</code> then open <strong>http://localhost:8080</strong> (plain http).
+    </div>
+
     <!-- CDR Detail Modal -->
     <div id="cdr-modal" onclick="closeModal()" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
         <div onclick="event.stopImmediatePropagation()" class="bg-white rounded-3xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-auto">
@@ -399,6 +405,13 @@
             const tbody = document.getElementById('events-table');
             tbody.innerHTML = '';
             
+            if (!events || events.length === 0) {
+                const row = document.createElement('tr');
+                row.innerHTML = `<td colspan="7" class="px-6 py-8 text-center text-slate-500">No events found. DB may be empty or no traffic sent yet.</td>`;
+                tbody.appendChild(row);
+                return;
+            }
+            
             const filtered = events.filter(e => {
                 const apnFilter = document.getElementById('filter-apn-events').value;
                 const statusFilter = document.getElementById('filter-status-events').value;
@@ -406,6 +419,13 @@
                 return (!apnFilter || e.apn === apnFilter) &&
                        (!statusFilter || e.status === statusFilter);
             });
+            
+            if (filtered.length === 0) {
+                const row = document.createElement('tr');
+                row.innerHTML = `<td colspan="7" class="px-6 py-8 text-center text-slate-500">No events match current filters.</td>`;
+                tbody.appendChild(row);
+                return;
+            }
             
             filtered.forEach(event => {
                 const row = document.createElement('tr');
@@ -418,7 +438,7 @@
                                                    event.status === 'stop' ? 'bg-red-100 text-red-700' : 
                                                    'bg-amber-100 text-amber-700'}">${event.status}</span>
                     </td>
-                    <td class="px-4 py-3 font-mono text-xs">${event.session_id.substring(0, 24)}...</td>
+                    <td class="px-4 py-3 font-mono text-xs">${(event.session_id || '').substring(0, 24)}...</td>
                     <td class="px-4 py-3 font-mono text-xs">${event.charging_id || '-'}</td>
                     <td class="px-4 py-3 text-right font-medium">${formatDuration(event.session_time)}</td>
                     <td class="px-4 py-3 text-right text-xs">${formatBytes((event.input_octets || 0) + (event.output_octets || 0))}</td>
@@ -431,10 +451,24 @@
             const tbody = document.getElementById('sessions-table');
             tbody.innerHTML = '';
             
+            if (!sessions || sessions.length === 0) {
+                const row = document.createElement('tr');
+                row.innerHTML = `<td colspan="7" class="px-6 py-8 text-center text-slate-500">No sessions/CDRs found. No complete records in DB yet.</td>`;
+                tbody.appendChild(row);
+                return;
+            }
+            
             const filtered = sessions.filter(s => {
                 const statusFilter = document.getElementById('filter-status-sessions').value;
                 return !statusFilter || s.status === statusFilter;
             });
+            
+            if (filtered.length === 0) {
+                const row = document.createElement('tr');
+                row.innerHTML = `<td colspan="7" class="px-6 py-8 text-center text-slate-500">No sessions match current filters.</td>`;
+                tbody.appendChild(row);
+                return;
+            }
             
             filtered.forEach(session => {
                 const row = document.createElement('tr');
@@ -539,17 +573,52 @@
             activeBtn.classList.remove('text-slate-600');
         }
 
-        function loadData() {
-            // In real demo, these would be fetch() calls to your backend
-            
-            // For now use sample data
-            currentEvents = sampleEvents;
-            currentSessions = sampleSessions;
-            
-            renderEvents(currentEvents);
-            renderSessions(currentSessions);
-            renderUniqueInfo();
-            renderStats();
+        async function loadData() {
+            try {
+                // Fetch live data from the backend
+                const [statsRes, eventsRes, sessionsRes] = await Promise.all([
+                    fetch('/api/stats').then(r => r.ok ? r.json() : null).catch(() => null),
+                    fetch('/api/events?limit=50').then(r => r.ok ? r.json() : []).catch(() => []),
+                    fetch('/api/sessions?limit=50').then(r => r.ok ? r.json() : []).catch(() => [])
+                ]);
+
+                if (statsRes) {
+                    document.getElementById('stat-events').textContent = statsRes.total_events || 0;
+                    document.getElementById('stat-cdrs').textContent = statsRes.total_cdrs || 0;
+                    document.getElementById('stat-active').textContent = statsRes.active_sessions || 0;
+                    document.getElementById('stat-apns').textContent = statsRes.unique_apns || 0;
+                    document.getElementById('stat-volume').textContent = statsRes.total_volume_gb || 0;
+                }
+
+                currentEvents = eventsRes && eventsRes.length ? eventsRes : sampleEvents;
+                currentSessions = sessionsRes && sessionsRes.length ? sessionsRes : sampleSessions;
+
+                renderEvents(currentEvents);
+                renderSessions(currentSessions);
+                renderUniqueInfo();
+
+                // Show message if no real data
+                if (!eventsRes || eventsRes.length === 0) {
+                    const eventsNote = document.createElement('div');
+                    eventsNote.className = 'text-xs text-amber-600 mt-2 p-2 bg-amber-50 rounded';
+                    eventsNote.textContent = 'No events in DB — showing sample data. Populate via warehouse-writer or send traffic.';
+                    document.getElementById('content-events').appendChild(eventsNote);
+                }
+                if (!sessionsRes || sessionsRes.length === 0) {
+                    const sessNote = document.createElement('div');
+                    sessNote.className = 'text-xs text-amber-600 mt-2 p-2 bg-amber-50 rounded';
+                    sessNote.textContent = 'No sessions/CDRs in DB — showing sample data.';
+                    document.getElementById('content-sessions').appendChild(sessNote);
+                }
+
+            } catch (e) {
+                console.error('Failed to load live data, using samples:', e);
+                currentEvents = sampleEvents;
+                currentSessions = sampleSessions;
+                renderEvents(currentEvents);
+                renderSessions(currentSessions);
+                renderUniqueInfo();
+            }
         }
 
         // CDR Modal
