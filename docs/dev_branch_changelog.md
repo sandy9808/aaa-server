@@ -33,3 +33,25 @@ This document provides a detailed overview of the technical progress, structural
 ## 6. Recent Optimizations & Fixes
 * **Postgres PV Scaling:** Increased the PostgreSQL Persistent Volume Claim (PVC) size from 10Gi to 50Gi to accommodate prolonged load testing.
 * **UI Clarifications:** Updated the Demo UI to accurately label the "34.7 GB" metric as "Network Data Transferred" (the sum of input/output octets on the network), clarifying that it does not represent the physical disk space consumed by Postgres.
+* **Dashboard Redesign & Restructuring:** Rebranded the "Demo UI" to a professional "Data Warehouse Analytics Dashboard" and consolidated its files (along with the load generator and warehouse writer) neatly inside the Helm chart's `files/` directory. The load generator pod now runs in privileged mode to allow on-the-fly file edits.
+
+## 7. Exposed Services and APIs
+The following services, ports, and APIs are exposed within the cluster as part of the `radius-apisix` Helm deployment:
+
+* **Dashboard UI (`radius-apisix-dashboard-ui`)**:
+  * **Port**: `8080` (TCP, Web Dashboard frontend and backend)
+  * **APIs Exposed**: 
+    * `/api/stats`: High-level aggregated statistics
+    * `/api/events`: Raw RADIUS accounting events
+    * `/api/sessions`: Correlated Charge Data Records (CDRs)
+    * `/api/unique-apns`: Aggregated metrics grouped by APN
+    * `/api/unique-calling`: Distinct calling stations (devices)
+* **APISIX API Gateway (`radius-apisix-gateway`)**:
+  * **RADIUS Ingress Port**: `1813` (UDP, Main entry point for AAA proxy traffic)
+  * **Metrics Port**: `9080` (TCP, Prometheus scraping endpoint)
+* **PostgreSQL Data Warehouse (`radius-apisix-postgres`)**:
+  * **Port**: `5432` (TCP, Relational Database)
+* **Kafka Message Broker (`radius-apisix-kafka`)**:
+  * **Port**: `9092` (TCP, Internal message streaming)
+* **Prometheus Monitoring (`radius-apisix-prometheus`)**:
+  * **Port**: `9090` (TCP, Metrics UI and scraping)
