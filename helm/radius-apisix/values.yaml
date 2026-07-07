@@ -289,7 +289,7 @@ postgres:
       memory: "2Gi"
   storage:
     enabled: true
-    size: "10Gi"
+    size: "50Gi"
     storageClassName: "ocs-storagecluster-ceph-rbd"
   # Warehouse ingester: consumes Kafka accounting topic and writes to PG in a processing loop.
   # Supports the full requirements: session/event records, interim updates, multi-customer.
@@ -356,7 +356,7 @@ demo:
   enabled: true
   image:
     repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-demo-ui
-    tag: "20260703-1940"
+    tag: "20260707-1545"
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
