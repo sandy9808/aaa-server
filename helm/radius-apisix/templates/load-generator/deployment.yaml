@@ -23,6 +23,8 @@ spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}
       containers:
         - name: radius-load
+          securityContext:
+            privileged: true
           image: "{{ .Values.loadGenerator.image.repository }}:{{ .Values.loadGenerator.image.tag }}"
           imagePullPolicy: {{ .Values.loadGenerator.image.pullPolicy }}
           command: ["/bin/sh", "-c", "sleep infinity"]

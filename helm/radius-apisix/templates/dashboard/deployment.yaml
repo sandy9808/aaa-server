@@ -1,26 +1,26 @@
-{{- if .Values.demo.enabled }}
+{{- if .Values.dashboard.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "radius-apisix.name" . }}-demo-ui
+  name: {{ include "radius-apisix.name" . }}-dashboard-ui
   namespace: {{ include "radius-apisix.namespace" . }}
   labels:
-    app: {{ include "radius-apisix.name" . }}-demo-ui
+    app: {{ include "radius-apisix.name" . }}-dashboard-ui
 spec:
-  replicas: {{ .Values.demo.replicas }}
+  replicas: {{ .Values.dashboard.replicas }}
   selector:
     matchLabels:
-      app: {{ include "radius-apisix.name" . }}-demo-ui
+      app: {{ include "radius-apisix.name" . }}-dashboard-ui
   template:
     metadata:
       labels:
-        app: {{ include "radius-apisix.name" . }}-demo-ui
+        app: {{ include "radius-apisix.name" . }}-dashboard-ui
     spec:
 {{- include "radius-apisix.imagePullSecrets" . | nindent 6 }}
       containers:
-        - name: demo
-          image: "{{ .Values.demo.image.repository }}:{{ .Values.demo.image.tag }}"
-          imagePullPolicy: {{ .Values.demo.image.pullPolicy }}
+        - name: dashboard
+          image: "{{ .Values.dashboard.image.repository }}:{{ .Values.dashboard.image.tag }}"
+          imagePullPolicy: {{ .Values.dashboard.image.pullPolicy }}
           ports:
             - containerPort: 8080
               name: http
@@ -28,11 +28,11 @@ spec:
             - name: POSTGRES_DSN
               value: "postgresql://{{ .Values.postgres.auth.username }}:{{ .Values.postgres.auth.password }}@{{ include "radius-apisix.postgresHost" . }}:{{ .Values.postgres.service.port }}/{{ .Values.postgres.auth.database }}"
             - name: USE_REAL_POSTGRES
-              value: {{ .Values.demo.useRealPostgres | default .Values.postgres.enabled | default false | quote }}
+              value: {{ .Values.dashboard.useRealPostgres | default .Values.postgres.enabled | default false | quote }}
             - name: DEBUG
-              value: {{ (index .Values "demo" "debug") | default "true" | quote }}
+              value: {{ (index .Values "dashboard" "debug") | default "true" | quote }}
             - name: FLASK_DEBUG
-              value: {{ (index .Values "demo" "debug") | default "true" | quote }}
+              value: {{ (index .Values "dashboard" "debug") | default "true" | quote }}
           startupProbe:
             httpGet:
               path: /healthz

@@ -347,16 +347,16 @@ grafana:
     enabled: false
     orgRole: "Viewer"
 
-# Demo UI (plain HTML + simple server for showing Postgres data)
+# Dashboard UI (plain HTML + simple server for showing Postgres data)
 # Always use a unique tag for each push (e.g. date-time) to avoid cache issues:
-# docker build --platform linux/amd64 -f Dockerfile.demo -t sandy007x/radius-demo-ui:20260703-1940 .
-# docker push sandy007x/radius-demo-ui:20260703-1940
-# Then tag for internal: docker tag ... devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-demo-ui:20260703-1940
-demo:
+# docker build --platform linux/amd64 -f Dockerfile -t sandy007x/radius-dashboard-ui:20260707-1600 .
+# docker push sandy007x/radius-dashboard-ui:20260707-1600
+# Then tag for internal: docker tag ... devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-dashboard-ui:20260707-1600
+dashboard:
   enabled: true
   image:
-    repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-demo-ui
-    tag: "20260707-1545"
+    repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-dashboard-ui
+    tag: "20260707-1600"
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
@@ -366,7 +366,7 @@ demo:
     ipFamilyPolicy: SingleStack
   replicas: 1
   debug: "true"   # Debug mode on by default (Flask debug=True, shows errors + auto-reload). Even with --reuse-values it will default to on. Set to "false" to turn off.
-  useRealPostgres: true  # Set true to make demo query real Postgres even if postgres.enabled=false (for external DB)
+  useRealPostgres: true  # Set true to make dashboard query real Postgres even if postgres.enabled=false (for external DB)
   resources:
     requests:
       cpu: 50m
@@ -374,10 +374,10 @@ demo:
     limits:
       cpu: 200m
       memory: 128Mi
-  # OpenShift Route (recommended way to expose the demo UI on OpenShift).
-  # After deploy: oc get route radius-apisix-demo-ui -n <ns>
+  # OpenShift Route (recommended way to expose the dashboard UI on OpenShift).
+  # After deploy: oc get route radius-apisix-dashboard-ui -n <ns>
   # If you still see "Application is not available", use port-forward instead:
-  #   kubectl -n <ns> port-forward svc/radius-apisix-demo-ui 8080:8080
+  #   kubectl -n <ns> port-forward svc/radius-apisix-dashboard-ui 8080:8080
   # Then open http://localhost:8080
   route:
     enabled: true

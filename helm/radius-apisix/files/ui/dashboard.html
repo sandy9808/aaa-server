@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AAA Proxy • Postgres DW Demo</title>
+    <title>AAA Proxy • Data Warehouse</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -86,7 +86,7 @@
                 </div>
                 <div>
                     <h1 class="font-display text-2xl font-semibold tracking-tighter">AAA Proxy</h1>
-                    <p class="text-[10px] text-slate-500 -mt-1">Postgres Data Warehouse Demo</p>
+                    <p class="text-[10px] text-slate-500 -mt-1">Data Warehouse Analytics</p>
                 </div>
             </div>
             
@@ -308,13 +308,8 @@
 
     </div>
 
-    <div class="max-w-screen-xl mx-auto px-6 pb-8 text-xs text-slate-400">
-        Basic live view • All accounting records (raw + details) from Postgres DW • Real-time on load
-    </div>
-
-    <!-- Basic info footer -->
-    <div style="max-width: 1200px; margin: 20px auto; padding: 10px; background: #f1f5f9; border-radius: 8px; font-size: 0.8rem; color: #475569;">
-        Connected to Postgres • Real-time accounting events from warehouse-writer after running load.
+    <div class="max-w-screen-xl mx-auto px-6 pb-8 text-xs text-slate-400 text-center border-t pt-4">
+        AAA Proxy Data Warehouse Analytics Dashboard • Live Metrics
     </div>
 
 
@@ -782,7 +777,7 @@
                 toast.className = 'fixed bottom-4 right-4 bg-white border px-4 py-2 rounded-2xl shadow text-sm flex items-center gap-2';
                 toast.innerHTML = `
                     <i class="fa-solid fa-info-circle text-indigo-500"></i>
-                    <span>Real-time updates every 5s. Run radius load to populate live accounting records.</span>
+                    <span>Live data sync active. Polling interval: 5s.</span>
                 `;
                 document.body.appendChild(toast);
                 

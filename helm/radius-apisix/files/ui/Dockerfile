@@ -5,19 +5,19 @@ WORKDIR /app
 # Install dependencies
 RUN pip install --no-cache-dir flask psycopg2-binary
 
-# Copy demo files
-COPY demo.html /app/
-COPY demo-server.py /app/
+# Copy dashboard files
+COPY dashboard.html /app/
+COPY dashboard-server.py /app/
 
 # Expose port
 EXPOSE 8080
 
 # Run the server (PORT and DEBUG env for flexibility)
-# Debug on by default for demo (shows detailed errors).
+# Debug on by default for dashboard (shows detailed errors).
 # Re-reloader is OFF in the container (avoids fork + lost logs in k8s/OpenShift).
 ENV PORT=8080
 ENV HOST=::
 ENV DEBUG=true
 ENV FLASK_DEBUG=1
 ENV FLASK_USE_RELOADER=0
-CMD ["python", "demo-server.py"]
+CMD ["python", "dashboard-server.py"]

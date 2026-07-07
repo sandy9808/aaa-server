@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Simple demo server for the AAA Proxy Postgres Data Warehouse demo.
+Simple server for the AAA Proxy Postgres Data Warehouse.
 
 Usage:
 1. (Optional) Port-forward Postgres:
@@ -10,9 +10,9 @@ Usage:
    pip install flask psycopg2-binary
 
 3. Run:
-   python demo-server.py
+   python dashboard-server.py
 
-4. Open demo.html in browser (it will try http://localhost:5001 by default)
+4. Open dashboard.html in browser (it will try http://localhost:5001 by default)
 
 The HTML expects:
 - /api/stats
@@ -203,8 +203,8 @@ def get_unique_calling():
     return jsonify(rows)
 
 @app.route('/')
-def serve_demo():
-    return send_from_directory('/app', 'demo.html')
+def serve_dashboard():
+    return send_from_directory('/app', 'dashboard.html')
 
 
 # Lightweight health endpoints for k8s probes and OpenShift Route health checks.
@@ -224,7 +224,7 @@ if __name__ == "__main__":
     # In containers / k8s we almost never want the reloader (it forks + can hide logs).
     # Set FLASK_USE_RELOADER=1 only for local dev if you really want auto-reload.
     use_reloader = os.getenv("FLASK_USE_RELOADER", "0").lower() in ("1", "true", "yes")
-    logger.info("🚀 Starting AAA Proxy Demo Server")
+    logger.info("🚀 Starting AAA Proxy Dashboard Server")
     logger.info(f"   Postgres DSN: {POSTGRES_DSN}")
     logger.info(f"   Listening on {host}:{port}")
     logger.info(f"   Debug mode: {'on' if debug else 'off'} (reloader: {'on' if use_reloader else 'off'})")
