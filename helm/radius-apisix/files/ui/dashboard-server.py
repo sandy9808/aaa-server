@@ -19,6 +19,9 @@ The HTML expects:
 - /api/events
 - /api/sessions
 - /api/unique-apns
+- /api/reports/subscribers
+- /api/reports/subscribers/summary
+- /api/reports/subscribers/<subscriber_id>
 """
 
 import os
@@ -185,6 +188,199 @@ def get_unique_apns():
         rows = []
     logger.info(f"[DB POLL] /api/unique-apns returned {len(rows)} rows")
     return jsonify(rows)
+
+def _subscriber_id_expr():
+    """Primary subscriber key: IMSI/device (calling_station), fallback to username."""
+    return "COALESCE(NULLIF(TRIM(calling_station), ''), NULLIF(TRIM(username), ''), 'unknown')"
+
+
+@app.route("/api/reports/subscribers/summary")
+def get_subscriber_report_summary():
+    logger.info("[DB POLL] /api/reports/subscribers/summary called")
+    apn = request.args.get("apn")
+    from_date = request.args.get("from")
+    to_date = request.args.get("to")
+
+    where = """
+        WHERE ( %s IS NULL OR apn = %s )
+          AND ( %s IS NULL OR received_at::date >= %s )
+          AND ( %s IS NULL OR received_at::date <= %s )
+    """
+    params = (apn, apn, from_date, from_date, to_date, to_date)
+    sub_id = _subscriber_id_expr()
+
+    query = f"""
+        SELECT
+            COUNT(DISTINCT {sub_id}) AS unique_subscribers,
+            COUNT(DISTINCT session_id) AS total_sessions,
+            COUNT(*) FILTER (WHERE status = 'start') AS total_access_events,
+            COALESCE(SUM(input_octets + output_octets), 0) AS total_volume_bytes,
+            COALESCE(SUM(session_time), 0) AS total_session_time_sec,
+            COUNT(DISTINCT apn) AS unique_apns
+        FROM accounting_events
+        {where}
+    """
+    rows = run_query(query, params)
+    summary = rows[0] if rows else {}
+
+    top_query = f"""
+        SELECT
+            {sub_id} AS subscriber_id,
+            COALESCE(SUM(input_octets + output_octets), 0) AS total_volume_bytes
+        FROM accounting_events
+        {where}
+        GROUP BY subscriber_id
+        ORDER BY total_volume_bytes DESC
+        LIMIT 1
+    """
+    top_rows = run_query(top_query, params)
+    if top_rows:
+        summary["top_subscriber_id"] = top_rows[0].get("subscriber_id")
+        summary["top_subscriber_volume_bytes"] = top_rows[0].get("total_volume_bytes", 0)
+
+    if summary.get("total_volume_bytes"):
+        summary["total_volume_gb"] = round(summary["total_volume_bytes"] / (1024 ** 3), 2)
+    else:
+        summary["total_volume_gb"] = 0
+
+    logger.info(f"[DB POLL] /api/reports/subscribers/summary: {summary}")
+    return jsonify(summary)
+
+
+@app.route("/api/reports/subscribers")
+def get_subscriber_reports():
+    logger.info("[DB POLL] /api/reports/subscribers called")
+    limit = int(request.args.get("limit", 100))
+    apn = request.args.get("apn")
+    from_date = request.args.get("from")
+    to_date = request.args.get("to")
+    min_volume = int(request.args.get("min_volume", 0)) * 1024 * 1024
+    search = request.args.get("search")
+
+    sub_id = _subscriber_id_expr()
+    query = f"""
+        SELECT
+            {sub_id} AS subscriber_id,
+            MAX(username) AS username,
+            MAX(calling_station) AS calling_station,
+            COUNT(DISTINCT session_id) AS total_sessions,
+            COUNT(*) FILTER (WHERE status = 'start') AS access_count,
+            COUNT(*) FILTER (WHERE status = 'stop') AS disconnect_count,
+            COUNT(*) FILTER (WHERE status = 'interim') AS interim_count,
+            COUNT(DISTINCT apn) AS unique_apns,
+            STRING_AGG(DISTINCT apn, ', ' ORDER BY apn) AS apns_accessed,
+            COALESCE(SUM(input_octets), 0) AS total_input_octets,
+            COALESCE(SUM(output_octets), 0) AS total_output_octets,
+            COALESCE(SUM(input_octets + output_octets), 0) AS total_volume_bytes,
+            COALESCE(SUM(session_time), 0) AS total_session_time_sec,
+            ROUND(
+                COALESCE(SUM(session_time), 0)::numeric
+                / NULLIF(COUNT(DISTINCT session_id), 0),
+                1
+            ) AS avg_session_time_sec,
+            MIN(received_at) AS first_access,
+            MAX(received_at) AS last_access,
+            STRING_AGG(DISTINCT rat_type, ', ' ORDER BY rat_type) FILTER (WHERE rat_type IS NOT NULL) AS rat_types
+        FROM accounting_events
+        WHERE ( %s IS NULL OR apn = %s )
+          AND ( %s IS NULL OR received_at::date >= %s )
+          AND ( %s IS NULL OR received_at::date <= %s )
+          AND ( %s IS NULL OR {sub_id} ILIKE %s )
+        GROUP BY subscriber_id
+        HAVING COALESCE(SUM(input_octets + output_octets), 0) >= %s
+        ORDER BY total_volume_bytes DESC, access_count DESC
+        LIMIT %s
+    """
+    search_pattern = f"%{search}%" if search else None
+    params = (
+        apn, apn,
+        from_date, from_date,
+        to_date, to_date,
+        search_pattern, search_pattern,
+        min_volume,
+        limit,
+    )
+
+    rows = run_query(query, params)
+    if rows is None:
+        rows = []
+
+    logger.info(f"[DB POLL] /api/reports/subscribers returned {len(rows)} rows")
+    return jsonify(rows)
+
+
+@app.route("/api/reports/subscribers/<subscriber_id>")
+def get_subscriber_report_detail(subscriber_id):
+    logger.info(f"[DB POLL] /api/reports/subscribers/{subscriber_id} called")
+    apn = request.args.get("apn")
+    from_date = request.args.get("from")
+    to_date = request.args.get("to")
+    sub_id = _subscriber_id_expr()
+
+    summary_query = f"""
+        SELECT
+            {sub_id} AS subscriber_id,
+            MAX(username) AS username,
+            MAX(calling_station) AS calling_station,
+            COUNT(DISTINCT session_id) AS total_sessions,
+            COUNT(*) FILTER (WHERE status = 'start') AS access_count,
+            COALESCE(SUM(input_octets + output_octets), 0) AS total_volume_bytes,
+            COALESCE(SUM(session_time), 0) AS total_session_time_sec,
+            MIN(received_at) AS first_access,
+            MAX(received_at) AS last_access
+        FROM accounting_events
+        WHERE {sub_id} = %s
+          AND ( %s IS NULL OR apn = %s )
+          AND ( %s IS NULL OR received_at::date >= %s )
+          AND ( %s IS NULL OR received_at::date <= %s )
+        GROUP BY subscriber_id
+    """
+    summary_rows = run_query(
+        summary_query,
+        (subscriber_id, apn, apn, from_date, from_date, to_date, to_date),
+    )
+
+    sessions_query = """
+        SELECT
+            session_key, apn, status, start_ts, stop_ts,
+            duration_sec, input_octets, output_octets, record_count,
+            username, calling_station, rat_type, framed_ip
+        FROM sessions
+        WHERE (calling_station = %s OR username = %s)
+          AND ( %s IS NULL OR apn = %s )
+          AND ( %s IS NULL OR start_ts::date >= %s )
+          AND ( %s IS NULL OR COALESCE(stop_ts, last_update_ts)::date <= %s )
+        ORDER BY last_update_ts DESC
+        LIMIT 50
+    """
+    session_rows = run_query(
+        sessions_query,
+        (subscriber_id, subscriber_id, apn, apn, from_date, from_date, to_date, to_date),
+    )
+
+    access_query = f"""
+        SELECT
+            received_at, apn, status, session_id, charging_id,
+            session_time, input_octets, output_octets, rat_type, framed_ip
+        FROM accounting_events
+        WHERE {sub_id} = %s
+          AND ( %s IS NULL OR apn = %s )
+          AND ( %s IS NULL OR received_at::date >= %s )
+          AND ( %s IS NULL OR received_at::date <= %s )
+        ORDER BY received_at DESC
+        LIMIT 100
+    """
+    access_rows = run_query(
+        access_query,
+        (subscriber_id, apn, apn, from_date, from_date, to_date, to_date),
+    )
+
+    return jsonify({
+        "summary": summary_rows[0] if summary_rows else None,
+        "sessions": session_rows or [],
+        "access_events": access_rows or [],
+    })
+
 
 @app.route("/api/unique-calling")
 def get_unique_calling():

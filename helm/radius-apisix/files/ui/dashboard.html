@@ -154,6 +154,9 @@
             
             <button onclick="switchTab('unique')" id="tab-unique"
                     class="tab-button px-5 py-3 font-medium text-sm text-slate-600 hover:text-slate-900">Unique Info</button>
+
+            <button onclick="switchTab('subscribers')" id="tab-subscribers"
+                    class="tab-button px-5 py-3 font-medium text-sm text-slate-600 hover:text-slate-900">Subscriber Reports</button>
             
             <button onclick="switchTab('queries')" id="tab-queries"
                     class="tab-button px-5 py-3 font-medium text-sm text-slate-600 hover:text-slate-900">Postgres Queries</button>
@@ -282,6 +285,70 @@
             </div>
         </div>
 
+        <!-- SUBSCRIBER REPORTS TAB -->
+        <div id="content-subscribers" class="tab-content hidden">
+            <div class="mb-6">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <span class="font-semibold">Subscriber Analytics</span>
+                        <span class="ml-2 text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">utilization &amp; access</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-2">
+                        <select id="filter-apn-subscribers" onchange="filterSubscriberReports()" class="text-sm border rounded-xl px-3 py-1">
+                            <option value="">All APNs</option>
+                            <option value="OLA.Electric">OLA.Electric</option>
+                            <option value="Ather.Motors">Ather.Motors</option>
+                            <option value="JIOCIOT2">JIOCIOT2</option>
+                        </select>
+                        <input type="date" id="filter-sub-from" onchange="filterSubscriberReports()" class="text-sm border rounded-xl px-3 py-1">
+                        <input type="date" id="filter-sub-to" onchange="filterSubscriberReports()" class="text-sm border rounded-xl px-3 py-1">
+                        <div class="flex items-center gap-x-1 text-sm">
+                            <span>Min Vol (MB):</span>
+                            <input type="number" id="filter-sub-min-volume" value="0" onchange="filterSubscriberReports()" class="w-20 text-sm border rounded-xl px-2 py-1">
+                        </div>
+                        <input type="text" id="filter-sub-search" placeholder="Search subscriber..." onkeyup="filterSubscriberReports()" class="text-sm border rounded-xl px-3 py-1 w-44">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                    <div class="bg-white border rounded-2xl p-4">
+                        <div class="text-xs text-slate-500 mb-1">Unique Subscribers</div>
+                        <div id="sub-stat-unique" class="text-2xl font-semibold">0</div>
+                    </div>
+                    <div class="bg-white border rounded-2xl p-4">
+                        <div class="text-xs text-slate-500 mb-1">Total Access Events</div>
+                        <div id="sub-stat-access" class="text-2xl font-semibold">0</div>
+                    </div>
+                    <div class="bg-white border rounded-2xl p-4">
+                        <div class="text-xs text-slate-500 mb-1">Subscriber Utilization</div>
+                        <div id="sub-stat-volume" class="text-2xl font-semibold">0 GB</div>
+                    </div>
+                    <div class="bg-white border rounded-2xl p-4">
+                        <div class="text-xs text-slate-500 mb-1">Top Subscriber</div>
+                        <div id="sub-stat-top" class="text-sm font-mono truncate">-</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white border rounded-3xl overflow-hidden shadow-sm">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="border-b bg-slate-50 text-left">
+                            <th class="px-6 py-3 font-medium text-slate-600">Subscriber</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">Access</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">Sessions</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">Utilization</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">Duration</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">APNs</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">Last Access</th>
+                            <th class="px-4 py-3 font-medium text-slate-600">Details</th>
+                        </tr>
+                    </thead>
+                    <tbody id="subscribers-table" class="divide-y"></tbody>
+                </table>
+            </div>
+        </div>
+
         <!-- QUERIES TAB -->
         <div id="content-queries" class="tab-content hidden">
             <div class="bg-white border rounded-3xl p-6">
@@ -301,6 +368,18 @@
                     <div>
                         <div class="text-xs font-medium text-slate-500 mb-1">Active Sessions</div>
                         <pre class="bg-slate-900 text-emerald-300 text-xs p-3 rounded-2xl overflow-x-auto">SELECT * FROM sessions WHERE status = 'active' ORDER BY last_update_ts DESC;</pre>
+                    </div>
+
+                    <div>
+                        <div class="text-xs font-medium text-slate-500 mb-1">Subscriber Utilization Report</div>
+                        <pre class="bg-slate-900 text-emerald-300 text-xs p-3 rounded-2xl overflow-x-auto">SELECT COALESCE(NULLIF(TRIM(calling_station), ''), NULLIF(TRIM(username), ''), 'unknown') AS subscriber_id,
+       COUNT(DISTINCT session_id) AS sessions,
+       COUNT(*) FILTER (WHERE status = 'start') AS access_count,
+       SUM(input_octets + output_octets) AS total_bytes,
+       SUM(session_time) AS total_duration_sec
+FROM accounting_events
+GROUP BY subscriber_id
+ORDER BY total_bytes DESC;</pre>
                     </div>
                 </div>
             </div>
@@ -338,6 +417,8 @@
         
         let currentEvents = [];
         let currentSessions = [];
+        let currentSubscribers = [];
+        let currentSubscriberSummary = null;
 
         // Only real data from DB or empty arrays. No fake/sample data to ensure realtime from database.
 
@@ -502,6 +583,160 @@
             }
         }
 
+        function buildSubscriberReportParams() {
+            const params = new URLSearchParams();
+            const apn = document.getElementById('filter-apn-subscribers')?.value;
+            const from = document.getElementById('filter-sub-from')?.value;
+            const to = document.getElementById('filter-sub-to')?.value;
+            const minVol = document.getElementById('filter-sub-min-volume')?.value;
+            const search = document.getElementById('filter-sub-search')?.value;
+            if (apn) params.set('apn', apn);
+            if (from) params.set('from', from);
+            if (to) params.set('to', to);
+            if (minVol) params.set('min_volume', minVol);
+            if (search) params.set('search', search);
+            return params.toString();
+        }
+
+        function renderSubscriberSummary(summary) {
+            if (!summary) return;
+            document.getElementById('sub-stat-unique').textContent = (summary.unique_subscribers || 0).toLocaleString();
+            document.getElementById('sub-stat-access').textContent = (summary.total_access_events || 0).toLocaleString();
+            document.getElementById('sub-stat-volume').textContent = (summary.total_volume_gb || 0) + ' GB';
+            const top = summary.top_subscriber_id || '-';
+            document.getElementById('sub-stat-top').textContent = top;
+            document.getElementById('sub-stat-top').title = top;
+        }
+
+        function renderSubscriberReports(subscribers) {
+            const tbody = document.getElementById('subscribers-table');
+            tbody.innerHTML = '';
+
+            if (!subscribers || subscribers.length === 0) {
+                const row = document.createElement('tr');
+                row.innerHTML = `<td colspan="8" class="px-6 py-8 text-center text-slate-500">No subscriber reports found for the selected filters.</td>`;
+                tbody.appendChild(row);
+                return;
+            }
+
+            subscribers.forEach(sub => {
+                const row = document.createElement('tr');
+                row.className = 'hover:bg-slate-50 cursor-pointer';
+                row.onclick = () => showSubscriberModal(sub.subscriber_id);
+                const totalVol = (sub.total_input_octets || 0) + (sub.total_output_octets || 0);
+                const lastAccess = sub.last_access ? new Date(sub.last_access).toLocaleString() : '-';
+                row.innerHTML = `
+                    <td class="px-6 py-3">
+                        <div class="font-mono text-xs font-medium">${sub.subscriber_id}</div>
+                        <div class="text-[10px] text-slate-400">${sub.username || sub.calling_station || ''}</div>
+                    </td>
+                    <td class="px-4 py-3">
+                        <div class="font-medium">${sub.access_count || 0}</div>
+                        <div class="text-[10px] text-slate-400">${sub.interim_count || 0} interims</div>
+                    </td>
+                    <td class="px-4 py-3 text-center">${sub.total_sessions || 0}</td>
+                    <td class="px-4 py-3">
+                        <div class="font-medium">${formatBytes(totalVol)}</div>
+                        <div class="text-[10px] text-slate-400">↓${formatBytes(sub.total_output_octets)} ↑${formatBytes(sub.total_input_octets)}</div>
+                    </td>
+                    <td class="px-4 py-3">
+                        <div>${formatDuration(sub.total_session_time_sec)}</div>
+                        <div class="text-[10px] text-slate-400">avg ${formatDuration(sub.avg_session_time_sec)}</div>
+                    </td>
+                    <td class="px-4 py-3">
+                        <div class="text-xs">${sub.unique_apns || 0} APN(s)</div>
+                        <div class="text-[10px] text-slate-400 truncate max-w-[120px]" title="${sub.apns_accessed || ''}">${sub.apns_accessed || '-'}</div>
+                    </td>
+                    <td class="px-4 py-3 text-xs text-slate-600">${lastAccess}</td>
+                    <td class="px-4 py-3"><button class="text-indigo-600 text-xs hover:underline">View</button></td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        async function filterSubscriberReports() {
+            const qs = buildSubscriberReportParams();
+            try {
+                const [summaryRes, reportsRes] = await Promise.all([
+                    fetch('/api/reports/subscribers/summary?' + qs).then(r => r.ok ? r.json() : null).catch(() => null),
+                    fetch('/api/reports/subscribers?limit=200&' + qs).then(r => r.ok ? r.json() : []).catch(() => [])
+                ]);
+                currentSubscriberSummary = summaryRes;
+                currentSubscribers = reportsRes || [];
+                renderSubscriberSummary(summaryRes);
+                renderSubscriberReports(currentSubscribers);
+            } catch (e) {
+                console.error('Failed to load subscriber reports:', e);
+                renderSubscriberSummary(null);
+                renderSubscriberReports([]);
+            }
+        }
+
+        async function showSubscriberModal(subscriberId) {
+            const qs = buildSubscriberReportParams();
+            const modal = document.getElementById('cdr-modal');
+            const content = document.getElementById('modal-content');
+            content.innerHTML = '<div class="text-sm text-slate-500">Loading subscriber report...</div>';
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            try {
+                const detail = await fetch(`/api/reports/subscribers/${encodeURIComponent(subscriberId)}?${qs}`)
+                    .then(r => r.ok ? r.json() : null);
+                const summary = detail?.summary || {};
+                const sessions = detail?.sessions || [];
+                const accessEvents = detail?.access_events || [];
+
+                const sessionRows = sessions.slice(0, 10).map(s => `
+                    <tr class="border-b">
+                        <td class="py-2 font-mono text-xs">${s.session_key}</td>
+                        <td class="py-2">${s.apn}</td>
+                        <td class="py-2"><span class="status-badge ${s.status === 'complete' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${s.status}</span></td>
+                        <td class="py-2 text-right">${formatBytes((s.input_octets || 0) + (s.output_octets || 0))}</td>
+                    </tr>
+                `).join('');
+
+                const accessRows = accessEvents.slice(0, 10).map(e => `
+                    <tr class="border-b">
+                        <td class="py-2 text-xs">${e.received_at}</td>
+                        <td class="py-2">${e.apn}</td>
+                        <td class="py-2"><span class="status-badge ${e.status === 'start' ? 'bg-emerald-100 text-emerald-700' : e.status === 'stop' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}">${e.status}</span></td>
+                        <td class="py-2 text-right">${formatBytes((e.input_octets || 0) + (e.output_octets || 0))}</td>
+                    </tr>
+                `).join('');
+
+                content.innerHTML = `
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6 text-sm">
+                        <div><div class="text-xs text-slate-500">Subscriber ID</div><div class="font-mono text-xs break-all">${subscriberId}</div></div>
+                        <div><div class="text-xs text-slate-500">Access Events</div><div class="font-medium">${summary.access_count || 0}</div></div>
+                        <div><div class="text-xs text-slate-500">Total Sessions</div><div class="font-medium">${summary.total_sessions || 0}</div></div>
+                        <div><div class="text-xs text-slate-500">Total Utilization</div><div class="font-medium">${formatBytes(summary.total_volume_bytes || 0)}</div></div>
+                        <div><div class="text-xs text-slate-500">First Access</div><div class="text-xs">${summary.first_access || '-'}</div></div>
+                        <div><div class="text-xs text-slate-500">Last Access</div><div class="text-xs">${summary.last_access || '-'}</div></div>
+                        <div><div class="text-xs text-slate-500">Total Duration</div><div>${formatDuration(summary.total_session_time_sec)}</div></div>
+                    </div>
+
+                    <div class="mb-4">
+                        <div class="font-semibold mb-2">Correlated Sessions</div>
+                        <table class="w-full text-xs">
+                            <thead><tr class="text-left text-slate-500"><th class="py-1">Session</th><th>APN</th><th>Status</th><th class="text-right">Volume</th></tr></thead>
+                            <tbody>${sessionRows || '<tr><td colspan="4" class="py-2 text-slate-400">No sessions</td></tr>'}</tbody>
+                        </table>
+                    </div>
+
+                    <div>
+                        <div class="font-semibold mb-2">Recent Access Events</div>
+                        <table class="w-full text-xs">
+                            <thead><tr class="text-left text-slate-500"><th class="py-1">Time</th><th>APN</th><th>Status</th><th class="text-right">Volume</th></tr></thead>
+                            <tbody>${accessRows || '<tr><td colspan="4" class="py-2 text-slate-400">No access events</td></tr>'}</tbody>
+                        </table>
+                    </div>
+                `;
+            } catch (e) {
+                content.innerHTML = '<div class="text-sm text-red-600">Failed to load subscriber detail.</div>';
+            }
+        }
+
         function filterEvents() {
             const from = document.getElementById('filter-from').value;
             const to = document.getElementById('filter-to').value;
@@ -555,17 +790,23 @@
             const activeBtn = document.getElementById('tab-' + tab);
             activeBtn.classList.add('border-b-2', 'border-indigo-600', 'text-indigo-700');
             activeBtn.classList.remove('text-slate-600');
+
+            if (tab === 'subscribers') {
+                filterSubscriberReports();
+            }
         }
 
         async function loadData() {
             try {
                 // Fetch live data from the backend
-                const [statsRes, eventsRes, sessionsRes, uniqueApnsRes, uniqueCallingRes] = await Promise.all([
+                const [statsRes, eventsRes, sessionsRes, uniqueApnsRes, uniqueCallingRes, subSummaryRes, subReportsRes] = await Promise.all([
                     fetch('/api/stats').then(r => r.ok ? r.json() : null).catch(() => null),
                     fetch('/api/events?limit=500').then(r => r.ok ? r.json() : []).catch(() => []),
                     fetch('/api/sessions?limit=50').then(r => r.ok ? r.json() : []).catch(() => []),
                     fetch('/api/unique-apns').then(r => r.ok ? r.json() : []).catch(() => []),
-                    fetch('/api/unique-calling').then(r => r.ok ? r.json() : []).catch(() => [])
+                    fetch('/api/unique-calling').then(r => r.ok ? r.json() : []).catch(() => []),
+                    fetch('/api/reports/subscribers/summary').then(r => r.ok ? r.json() : null).catch(() => null),
+                    fetch('/api/reports/subscribers?limit=200').then(r => r.ok ? r.json() : []).catch(() => [])
                 ]);
 
                 if (statsRes) {
@@ -581,10 +822,14 @@
 
                 currentEvents = eventsRes && eventsRes.length ? eventsRes : [];
                 currentSessions = sessionsRes && sessionsRes.length ? sessionsRes : [];
+                currentSubscriberSummary = subSummaryRes;
+                currentSubscribers = subReportsRes && subReportsRes.length ? subReportsRes : [];
 
                 renderEvents(currentEvents);
                 renderSessions(currentSessions);
                 renderUniqueInfo(uniqueApnsRes, uniqueCallingRes, statsRes);
+                renderSubscriberSummary(currentSubscriberSummary);
+                renderSubscriberReports(currentSubscribers);
 
                 // Show message if no real data yet
                 if (!eventsRes || eventsRes.length === 0) {

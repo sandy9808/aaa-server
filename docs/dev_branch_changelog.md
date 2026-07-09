@@ -34,6 +34,7 @@ This document provides a detailed overview of the technical progress, structural
 * **Postgres PV Scaling:** Increased the PostgreSQL Persistent Volume Claim (PVC) size from 10Gi to 50Gi to accommodate prolonged load testing.
 * **UI Clarifications:** Updated the Demo UI to accurately label the "34.7 GB" metric as "Network Data Transferred" (the sum of input/output octets on the network), clarifying that it does not represent the physical disk space consumed by Postgres.
 * **Dashboard Redesign & Restructuring:** Rebranded the "Demo UI" to a professional "Data Warehouse Analytics Dashboard" and consolidated its files (along with the load generator and warehouse writer) neatly inside the Helm chart's `files/` directory. The load generator pod now runs in privileged mode to allow on-the-fly file edits.
+* **Subscriber Reporting Analytics:** Added a dedicated "Subscriber Reports" tab to the Postgres Data Warehouse dashboard. Provides subscriber-based utilization (data volume, session duration, upload/download split) and access analytics (access events, APNs accessed, first/last access timestamps). New APIs: `/api/reports/subscribers`, `/api/reports/subscribers/summary`, and `/api/reports/subscribers/<subscriber_id>` for drill-down.
 
 ## 7. Exposed Services and APIs
 The following services, ports, and APIs are exposed within the cluster as part of the `radius-apisix` Helm deployment:
@@ -46,6 +47,9 @@ The following services, ports, and APIs are exposed within the cluster as part o
     * `/api/sessions`: Correlated Charge Data Records (CDRs)
     * `/api/unique-apns`: Aggregated metrics grouped by APN
     * `/api/unique-calling`: Distinct calling stations (devices)
+    * `/api/reports/subscribers`: Subscriber utilization &amp; access report (grouped by IMSI/device)
+    * `/api/reports/subscribers/summary`: Aggregated subscriber report summary
+    * `/api/reports/subscribers/<subscriber_id>`: Per-subscriber drill-down (sessions + access events)
 * **APISIX API Gateway (`radius-apisix-gateway`)**:
   * **RADIUS Ingress Port**: `1813` (UDP, Main entry point for AAA proxy traffic)
   * **Metrics Port**: `9080` (TCP, Prometheus scraping endpoint)
