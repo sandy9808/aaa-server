@@ -408,11 +408,11 @@ def get_subscriber_report_detail(subscriber_id):
 def get_unique_calling():
     logger.info("[DB POLL] /api/unique-calling called")
     query = """
-        SELECT calling_station, COUNT(*) as count
+        SELECT calling_station, COUNT(*) as events
         FROM accounting_events
         GROUP BY calling_station
-        ORDER BY count DESC
-        LIMIT 5
+        ORDER BY events DESC
+        LIMIT 1000
     """
     rows = run_query(query)
     if rows is None:
