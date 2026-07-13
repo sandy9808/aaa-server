@@ -1042,15 +1042,7 @@ ORDER BY total_bytes DESC;</pre>
                     <div><div class="text-xs text-slate-500">In / Out Packets</div><div>${event.input_packets || 0} / ${event.output_packets || 0}</div></div>
                 </div>
                 
-                <div class="mb-4 p-3 bg-indigo-50 border border-indigo-200 rounded-xl text-sm">
-                    <div class="font-semibold text-indigo-700 mb-1">Server-side App Latency (FreeRADIUS Option A)</div>
-                    <div class="grid grid-cols-2 gap-x-4 text-xs">
-                        <div><span class="text-slate-500">Server Time:</span> <span class="font-mono">${raw.server_time || '-'}</span></div>
-                        <div><span class="text-slate-500">App Latency (s):</span> <span class="font-mono">${raw.app_latency || '-'}</span></div>
-                    </div>
-                    <div class="text-[10px] text-indigo-600 mt-1">From raw_json (populated via Tmp-Integer-0 + %{date:%s} in FreeRADIUS)</div>
-                </div>
-                
+
                 <div>
                     <div class="font-semibold mb-2">Full Raw JSON (complete accounting record)</div>
                     <pre class="bg-slate-900 text-emerald-300 p-4 rounded-2xl text-xs overflow-auto max-h-96">${JSON.stringify(raw, null, 2)}</pre>
