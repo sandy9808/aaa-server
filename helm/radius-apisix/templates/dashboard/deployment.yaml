@@ -55,5 +55,5 @@ spec:
             periodSeconds: 15
             timeoutSeconds: 5
           resources:
-            {{- toYaml .Values.demo.resources | nindent 12 }}
+            {{- toYaml .Values.dashboard.resources | nindent 12 }}
 {{- end }}
