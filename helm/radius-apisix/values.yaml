@@ -163,21 +163,21 @@ kafka:
   # PII masking applied at aaa-server (in FreeRADIUS request updates before kafka/detail).
   # This ensures masked data in Kafka topic and aaa-server logs (not only consumer stdout).
   enterpriseMasking:
-    enabled: true
+    enabled: false
     userName:
-      enabled: true
+      enabled: false
       replacement: "xxxxx"
     callingStationId:
-      enabled: true
+      enabled: false
       replacement: "xxxxx"
     nasIpAddress:
-      enabled: true
+      enabled: false
       replacement: "0.0.0.0"
     nasIpv6Address:
-      enabled: true
+      enabled: false
       replacement: "::"
     framedIpAddress:
-      enabled: true
+      enabled: false
       replacement: "0.0.0.0"
   # Per-APN / multi-customer enterprise deployments — each runs an independent Kafka consumer group.
   # Supports:
