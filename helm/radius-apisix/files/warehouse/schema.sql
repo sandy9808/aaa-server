@@ -31,6 +31,15 @@ CREATE TABLE IF NOT EXISTS accounting_events (
     framed_ipv6_prefix  TEXT,
     rat_type            TEXT,
     sgsn_mcc_mnc        TEXT,
+    
+    -- Additional telecom dimensioning fields (Requirement 4.9.6)
+    imsi                TEXT,
+    msisdn              TEXT,
+    imei                TEXT,
+    cell_id             TEXT,
+    plmn                TEXT,
+    serving_gw          TEXT,
+    device_make         TEXT,
 
     -- Usage counters (populated on Interim + Stop; 0/NULL on Start)
     session_time        BIGINT,                         -- seconds
@@ -72,6 +81,14 @@ CREATE TABLE IF NOT EXISTS sessions (
     rat_type            TEXT,
     nas_ip              TEXT,
     framed_ip           TEXT,
+    
+    imsi                TEXT,
+    msisdn              TEXT,
+    imei                TEXT,
+    cell_id             TEXT,
+    plmn                TEXT,
+    serving_gw          TEXT,
+    device_make         TEXT,
 
     start_ts            TIMESTAMPTZ,
     stop_ts             TIMESTAMPTZ,

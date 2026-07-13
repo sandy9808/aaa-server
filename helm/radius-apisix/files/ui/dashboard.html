@@ -101,6 +101,10 @@
                     <i class="fa-solid fa-sync text-slate-600"></i>
                     <span>Refresh</span>
                 </button>
+                <div class="ml-2 flex items-center gap-x-2 text-sm text-slate-600 border px-3 py-1.5 rounded-2xl bg-slate-50">
+                    <input type="checkbox" id="auto-refresh-toggle" onchange="toggleAutoRefresh()" class="rounded border-slate-300">
+                    <label for="auto-refresh-toggle" class="cursor-pointer">5m Auto-Refresh</label>
+                </div>
                 <span id="last-update" class="text-xs text-slate-400 ml-2"></span>
             </div>
         </div>
@@ -196,6 +200,12 @@
                     </div>
                     
                     <input type="text" id="filter-search" placeholder="Search..." onkeyup="filterEvents()" class="text-sm border rounded-xl px-3 py-1 w-40">
+                    <div class="flex items-center ml-2 border-l pl-3 gap-x-2">
+                        <span class="text-xs text-slate-500 font-medium">Export:</span>
+                        <button onclick="exportData('events', 'csv')" class="px-3 py-1 text-xs bg-white border rounded-xl hover:bg-slate-50">CSV</button>
+                        <button onclick="exportData('events', 'xls')" class="px-3 py-1 text-xs bg-white border rounded-xl hover:bg-slate-50">XLS</button>
+                        <button onclick="exportData('events', 'pdf')" class="px-3 py-1 text-xs bg-white border rounded-xl hover:bg-slate-50">PDF</button>
+                    </div>
                 </div>
             </div>
             
@@ -307,6 +317,13 @@
                             <input type="number" id="filter-sub-min-volume" value="0" onchange="filterSubscriberReports()" class="w-20 text-sm border rounded-xl px-2 py-1">
                         </div>
                         <input type="text" id="filter-sub-search" placeholder="Search subscriber..." onkeyup="filterSubscriberReports()" class="text-sm border rounded-xl px-3 py-1 w-44">
+                        <div class="flex items-center ml-2 border-l pl-3 gap-x-2">
+                            <span class="text-xs text-slate-500 font-medium">Export:</span>
+                            <button onclick="exportData('subscribers', 'csv')" class="px-3 py-1 text-xs bg-white border rounded-xl hover:bg-slate-50">CSV</button>
+                            <button onclick="exportData('subscribers', 'xls')" class="px-3 py-1 text-xs bg-white border rounded-xl hover:bg-slate-50">XLS</button>
+                            <button onclick="exportData('subscribers', 'pdf')" class="px-3 py-1 text-xs bg-white border rounded-xl hover:bg-slate-50">PDF</button>
+                            <button onclick="openEmailScheduleModal('subscribers')" class="px-3 py-1 text-xs bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl hover:bg-indigo-100 ml-2"><i class="fa-solid fa-envelope mr-1"></i>Schedule</button>
+                        </div>
                     </div>
                 </div>
 
@@ -409,7 +426,87 @@ ORDER BY total_bytes DESC;</pre>
         </div>
     </div>
 
+    <!-- Email Schedule Modal -->
+    <div id="email-modal" onclick="closeEmailModal()" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div onclick="event.stopImmediatePropagation()" class="bg-white rounded-3xl max-w-sm w-full mx-4 overflow-hidden">
+            <div class="p-6 border-b flex justify-between items-center">
+                <h3 class="font-semibold">Schedule Email Export</h3>
+                <button onclick="closeEmailModal()" class="text-2xl text-slate-400 hover:text-slate-600">&times;</button>
+            </div>
+            <div class="p-6 flex flex-col gap-4 text-sm">
+                <input type="hidden" id="email-report-type">
+                <div>
+                    <label class="block text-slate-500 mb-1">Recipient Email</label>
+                    <input type="email" id="email-address" class="w-full border rounded-xl px-3 py-2" placeholder="manager@jio.com">
+                </div>
+                <div>
+                    <label class="block text-slate-500 mb-1">Frequency</label>
+                    <select id="email-frequency" class="w-full border rounded-xl px-3 py-2">
+                        <option value="daily">Daily</option>
+                        <option value="weekly">Weekly</option>
+                        <option value="hourly">Hourly</option>
+                    </select>
+                </div>
+                <button onclick="scheduleEmail()" class="w-full py-2 bg-indigo-600 text-white rounded-xl font-medium mt-2 hover:bg-indigo-700 transition">Schedule Report</button>
+            </div>
+        </div>
+    </div>
+
     <script>
+        let pollInterval = null;
+        function toggleAutoRefresh() {
+            const isChecked = document.getElementById('auto-refresh-toggle').checked;
+            if (isChecked) {
+                pollInterval = setInterval(() => {
+                    const modal1 = document.getElementById('cdr-modal');
+                    const modal2 = document.getElementById('email-modal');
+                    if ((modal1 && modal1.classList.contains('flex')) || (modal2 && modal2.classList.contains('flex'))) return;
+                    loadData();
+                }, 300000); // 5 mins
+                loadData();
+            } else {
+                if (pollInterval) clearInterval(pollInterval);
+            }
+        }
+
+        function exportData(reportType, format) {
+            let qs = '';
+            if (reportType === 'subscribers') {
+                qs = buildSubscriberReportParams();
+            } else {
+                qs = `apn=${document.getElementById('filter-apn-events').value || ''}&from=${document.getElementById('filter-from').value || ''}&to=${document.getElementById('filter-to').value || ''}`;
+            }
+            window.open(`/api/reports/export?report=${reportType}&format=${format}&${qs}`, '_blank');
+        }
+
+        function openEmailScheduleModal(reportType) {
+            document.getElementById('email-report-type').value = reportType;
+            const modal = document.getElementById('email-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeEmailModal() {
+            const modal = document.getElementById('email-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        async function scheduleEmail() {
+            const email = document.getElementById('email-address').value;
+            const freq = document.getElementById('email-frequency').value;
+            const report = document.getElementById('email-report-type').value;
+            if (!email) return alert("Please enter email");
+            
+            await fetch('/api/reports/schedule', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({email, frequency: freq, report})
+            });
+            alert(`Scheduled ${freq} email to ${email}`);
+            closeEmailModal();
+        }
+
         // Tailwind script
         function initializeTailwind() {
             document.documentElement.style.setProperty('--accent', '#6366f1');
@@ -1009,12 +1106,8 @@ ORDER BY total_bytes DESC;</pre>
                 });
             });
             
-            // Real-time polling (5s) - for live radius load testing, see updates as records arrive
-            setInterval(() => {
-                const modal = document.getElementById('cdr-modal');
-                if (modal && modal.classList.contains('flex')) return; // don't poll while modal open
-                loadData();
-            }, 5000);
+            // 5 min auto refresh is handled by the toggle now.
+
             
             // Basic info toast (no debug)
             setTimeout(() => {
@@ -1022,7 +1115,7 @@ ORDER BY total_bytes DESC;</pre>
                 toast.className = 'fixed bottom-4 right-4 bg-white border px-4 py-2 rounded-2xl shadow text-sm flex items-center gap-2';
                 toast.innerHTML = `
                     <i class="fa-solid fa-info-circle text-indigo-500"></i>
-                    <span>Live data sync active. Polling interval: 5s.</span>
+                    <span>Dashboard initialized. Connect to gateway to view reports.</span>
                 `;
                 document.body.appendChild(toast);
                 

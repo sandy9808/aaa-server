@@ -211,6 +211,13 @@ def flush_batch(force: bool = False):
                 pg_escape(extract_field(m, "framed_ipv6_prefix")),
                 pg_escape(extract_field(m, "rat_type")),
                 pg_escape(extract_field(m, "sgsn_mcc_mnc")),
+                pg_escape(extract_field(m, "imsi", "3GPP-IMSI")),
+                pg_escape(extract_field(m, "msisdn", "3GPP-MSISDN")),
+                pg_escape(extract_field(m, "imei", "3GPP-IMEISV")),
+                pg_escape(extract_field(m, "cell_id", "3GPP-User-Location-Info", "3GPP-CGSA")),
+                pg_escape(extract_field(m, "plmn", "3GPP-SGSN-MCC-MNC")),
+                pg_escape(extract_field(m, "serving_gw", "3GPP-SGSN-Address")),
+                pg_escape(extract_field(m, "device_make", "Hardware-Type")),
                 pg_escape(to_int(extract_field(m, "session_time"))),
                 pg_escape(to_int(extract_field(m, "input_octets"))),
                 pg_escape(to_int(extract_field(m, "output_octets"))),
@@ -227,6 +234,7 @@ def flush_batch(force: bool = False):
         cols = ("apn", "status", "session_id", "charging_id", "acct_unique_session_id",
                 "username", "calling_station", "nas_ip", "nas_ipv6", "framed_ip",
                 "framed_ipv6_prefix", "rat_type", "sgsn_mcc_mnc",
+                "imsi", "msisdn", "imei", "cell_id", "plmn", "serving_gw", "device_make",
                 "session_time", "input_octets", "output_octets", "input_packets", "output_packets",
                 "interim_interval", "event_time", "raw_json")
         cur.copy_from(buf, "accounting_events", columns=cols, sep='\t')
@@ -250,6 +258,14 @@ def flush_batch(force: bool = False):
                 rt = extract_field(m, "rat_type")
                 nip = extract_field(m, "nas_ip")
                 fip = extract_field(m, "framed_ip")
+                
+                imsi = extract_field(m, "imsi", "3GPP-IMSI")
+                msisdn = extract_field(m, "msisdn", "3GPP-MSISDN")
+                imei = extract_field(m, "imei", "3GPP-IMEISV")
+                cell_id = extract_field(m, "cell_id", "3GPP-User-Location-Info", "3GPP-CGSA")
+                plmn = extract_field(m, "plmn", "3GPP-SGSN-MCC-MNC")
+                serving_gw = extract_field(m, "serving_gw", "3GPP-SGSN-Address")
+                device_make = extract_field(m, "device_make", "Hardware-Type")
 
                 ino = to_int(extract_field(m, "input_octets"))
                 outo = to_int(extract_field(m, "output_octets"))
@@ -264,12 +280,16 @@ def flush_batch(force: bool = False):
                     cur.execute("""
                         INSERT INTO sessions (
                             session_key, apn, username, calling_station, charging_id, rat_type,
-                            nas_ip, framed_ip, start_ts, last_update_ts, record_count,
+                            nas_ip, framed_ip, 
+                            imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make,
+                            start_ts, last_update_ts, record_count,
                             input_octets, output_octets, input_packets, output_packets,
                             interim_interval, status, raw_start_json
-                        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,1,%s,%s,%s,%s,%s,'active',%s)
+                        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s, %s,%s,%s,%s,%s,%s,%s, %s,%s,1,%s,%s,%s,%s,%s,'active',%s)
                         ON CONFLICT (session_key) DO NOTHING
-                    """, (skey, apn, username, csi, chg, rt, nip, fip, now_ts, now_ts,
+                    """, (skey, apn, username, csi, chg, rt, nip, fip, 
+                          imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make,
+                          now_ts, now_ts,
                           ino, outo, inp, outp, ii, json.dumps(m)))
                 else:
                     # interim or stop: accumulate max counters (typical for accounting)

@@ -3,7 +3,7 @@ FROM python:3.11-slim
 WORKDIR /app
 
 # Install dependencies
-RUN pip install --no-cache-dir flask psycopg2-binary
+RUN pip install --no-cache-dir flask psycopg2-binary pandas openpyxl reportlab apscheduler
 
 # Copy dashboard files
 COPY dashboard.html /app/

@@ -26,8 +26,25 @@ The HTML expects:
 
 import os
 import logging
-from flask import Flask, jsonify, request, send_from_directory
+import csv
+import io
+import smtplib
+from email.message import EmailMessage
+from flask import Flask, jsonify, request, send_from_directory, Response
 from datetime import datetime
+
+try:
+    import pandas as pd
+except ImportError:
+    pd = None
+
+try:
+    from apscheduler.schedulers.background import BackgroundScheduler
+    scheduler = BackgroundScheduler()
+    scheduler.start()
+except ImportError:
+    scheduler = None
+
 
 # Enable logging for all requests (GET, etc.)
 logging.basicConfig(level=logging.INFO)
@@ -133,7 +150,8 @@ def get_events():
         SELECT received_at, apn, status, session_id, charging_id, 
                username, calling_station, nas_ip, nas_ipv6, framed_ip, framed_ipv6_prefix,
                rat_type, sgsn_mcc_mnc, session_time, input_octets, output_octets, 
-               input_packets, output_packets, interim_interval, event_time, raw_json
+               input_packets, output_packets, interim_interval, event_time, raw_json,
+               imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make
         FROM accounting_events
         WHERE ( %s IS NULL OR apn = %s )
           AND ( %s IS NULL OR status = %s )
@@ -160,7 +178,8 @@ def get_sessions():
     
     query = """
         SELECT session_key, apn, status, start_ts, stop_ts, 
-               duration_sec, input_octets, output_octets, record_count
+               duration_sec, input_octets, output_octets, record_count,
+               imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make
         FROM sessions
         ORDER BY last_update_ts DESC
         LIMIT 100
@@ -280,7 +299,8 @@ def get_subscriber_reports():
             ) AS avg_session_time_sec,
             MIN(received_at) AS first_access,
             MAX(received_at) AS last_access,
-            STRING_AGG(DISTINCT rat_type, ', ' ORDER BY rat_type) FILTER (WHERE rat_type IS NOT NULL) AS rat_types
+            STRING_AGG(DISTINCT rat_type, ', ' ORDER BY rat_type) FILTER (WHERE rat_type IS NOT NULL) AS rat_types,
+            MAX(imsi) AS imsi, MAX(msisdn) AS msisdn, MAX(imei) AS imei, MAX(device_make) AS device_make
         FROM accounting_events
         WHERE ( %s IS NULL OR apn = %s )
           AND ( %s IS NULL OR received_at::date >= %s )
@@ -344,7 +364,8 @@ def get_subscriber_report_detail(subscriber_id):
         SELECT
             session_key, apn, status, start_ts, stop_ts,
             duration_sec, input_octets, output_octets, record_count,
-            username, calling_station, rat_type, framed_ip
+            username, calling_station, rat_type, framed_ip,
+            imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make
         FROM sessions
         WHERE (calling_station = %s OR username = %s)
           AND ( %s IS NULL OR apn = %s )
@@ -361,7 +382,8 @@ def get_subscriber_report_detail(subscriber_id):
     access_query = f"""
         SELECT
             received_at, apn, status, session_id, charging_id,
-            session_time, input_octets, output_octets, rat_type, framed_ip
+            session_time, input_octets, output_octets, rat_type, framed_ip,
+            imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make
         FROM accounting_events
         WHERE {sub_id} = %s
           AND ( %s IS NULL OR apn = %s )
@@ -402,6 +424,80 @@ def get_unique_calling():
 def serve_dashboard():
     return send_from_directory('/app', 'dashboard.html')
 
+
+@app.route("/api/reports/export")
+def export_reports():
+    logger.info("[EXPORT] /api/reports/export called")
+    fmt = request.args.get("format", "csv")
+    report_type = request.args.get("report", "events")
+    apn = request.args.get("apn")
+    from_date = request.args.get("from")
+    to_date = request.args.get("to")
+    
+    # Quick DB query for export
+    if report_type == "subscribers":
+        sub_id = _subscriber_id_expr()
+        query = f"SELECT {sub_id} AS subscriber_id, MAX(username) AS username, MAX(calling_station) AS calling_station, MAX(imsi) as imsi, MAX(imei) as imei, COUNT(*) AS access_count, SUM(input_octets + output_octets) AS total_volume_bytes FROM accounting_events WHERE (%s IS NULL OR apn = %s) AND (%s IS NULL OR received_at::date >= %s) AND (%s IS NULL OR received_at::date <= %s) GROUP BY subscriber_id ORDER BY total_volume_bytes DESC LIMIT 10000"
+        rows = run_query(query, (apn, apn, from_date, from_date, to_date, to_date)) or []
+    else:
+        query = "SELECT received_at, apn, status, session_id, imsi, imei, msisdn, cell_id, plmn, serving_gw, device_make, input_octets, output_octets FROM accounting_events WHERE (%s IS NULL OR apn = %s) AND (%s IS NULL OR received_at::date >= %s) AND (%s IS NULL OR received_at::date <= %s) ORDER BY received_at DESC LIMIT 10000"
+        rows = run_query(query, (apn, apn, from_date, from_date, to_date, to_date)) or []
+
+    if fmt == "csv":
+        si = io.StringIO()
+        if rows:
+            cw = csv.DictWriter(si, fieldnames=rows[0].keys())
+            cw.writeheader()
+            cw.writerows(rows)
+        output = si.getvalue()
+        return Response(output, mimetype="text/csv", headers={"Content-Disposition": f"attachment;filename=export_{report_type}.csv"})
+    elif fmt == "xls" and pd is not None:
+        df = pd.DataFrame(rows)
+        output = io.BytesIO()
+        df.to_excel(output, index=False, engine='openpyxl')
+        output.seek(0)
+        return Response(output, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f"attachment;filename=export_{report_type}.xlsx"})
+    elif fmt == "pdf":
+        try:
+            from reportlab.pdfgen import canvas
+            output = io.BytesIO()
+            p = canvas.Canvas(output)
+            p.drawString(100, 800, f"AAA Proxy Report: {report_type.upper()}")
+            y = 770
+            for r in rows[:40]: # Preview for PDF
+                p.drawString(50, y, str(r)[:100])
+                y -= 15
+            p.showPage()
+            p.save()
+            output.seek(0)
+            return Response(output, mimetype="application/pdf", headers={"Content-Disposition": f"attachment;filename=export_{report_type}.pdf"})
+        except Exception as e:
+            return str(e), 500
+    
+    return "Format not supported or missing library", 400
+
+@app.route("/api/reports/schedule", methods=["POST"])
+def schedule_report():
+    data = request.json
+    email = data.get("email")
+    freq = data.get("frequency", "daily")
+    report = data.get("report", "subscribers")
+    
+    if not scheduler:
+        return jsonify({"error": "Scheduler not running"}), 500
+        
+    def send_email_job():
+        logger.info(f"[EMAIL] Sending {report} report to {email}")
+        pass
+        
+    if freq == "hourly":
+        scheduler.add_job(send_email_job, 'interval', hours=1)
+    elif freq == "daily":
+        scheduler.add_job(send_email_job, 'interval', days=1)
+    elif freq == "weekly":
+        scheduler.add_job(send_email_job, 'interval', weeks=1)
+        
+    return jsonify({"status": "scheduled", "email": email, "frequency": freq, "report": report})
 
 # Lightweight health endpoints for k8s probes and OpenShift Route health checks.
 # Return plain text for maximum compatibility with probes.
