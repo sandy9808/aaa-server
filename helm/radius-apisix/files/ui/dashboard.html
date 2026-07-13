@@ -213,14 +213,18 @@
                 <table class="w-full text-sm">
                     <thead>
                         <tr class="border-b bg-slate-50 text-left">
-                            <th class="px-6 py-3 font-medium text-slate-600">Received At</th>
-                            <th class="px-4 py-3 font-medium text-slate-600">APN</th>
-                            <th class="px-4 py-3 font-medium text-slate-600">Status</th>
-                            <th class="px-4 py-3 font-medium text-slate-600">Session ID</th>
-                            <th class="px-4 py-3 font-medium text-slate-600">Charging ID</th>
-                            <th class="px-4 py-3 font-medium text-slate-600 text-right">Duration</th>
-                            <th class="px-4 py-3 font-medium text-slate-600 text-right">Volume</th>
-                            <th class="px-4 py-3 font-medium text-slate-600">Details</th>
+                            <th class="px-3 py-3 font-medium text-slate-600 text-xs">Received</th>
+                            <th class="px-2 py-3 font-medium text-slate-600 text-xs">APN</th>
+                            <th class="px-2 py-3 font-medium text-slate-600 text-xs">Status</th>
+                            <th class="px-2 py-3 font-medium text-slate-600 text-xs">IMSI</th>
+                            <th class="px-2 py-3 font-medium text-slate-600 text-xs">MSISDN</th>
+                            <th class="px-2 py-3 font-medium text-slate-600 text-xs">IMEI</th>
+                            <th class="px-2 py-3 font-medium text-slate-600 text-xs">Cell ID</th>
+                            <th class="px-2 py-3 font-medium text-slate-600 text-xs">PLMN</th>
+                            <th class="px-2 py-3 font-medium text-slate-600 text-xs">S-GW</th>
+                            <th class="px-2 py-3 font-medium text-slate-600 text-xs">Device</th>
+                            <th class="px-2 py-3 font-medium text-slate-600 text-xs text-right">Volume</th>
+                            <th class="px-2 py-3 font-medium text-slate-600 text-xs">Details</th>
                         </tr>
                     </thead>
                     <tbody id="events-table" class="divide-y"></tbody>
@@ -573,18 +577,22 @@ ORDER BY total_bytes DESC;</pre>
                 row.className = 'hover:bg-slate-50 cursor-pointer';
                 row.onclick = () => showEventModal(event);
                 row.innerHTML = `
-                    <td class="px-6 py-3 font-mono text-xs text-slate-600">${event.received_at}</td>
-                    <td class="px-4 py-3"><span class="font-medium">${event.apn}</span></td>
-                    <td class="px-4 py-3">
+                    <td class="px-3 py-2 font-mono text-[10px] text-slate-600">${event.received_at}</td>
+                    <td class="px-2 py-2 text-xs"><span class="font-medium">${event.apn}</span></td>
+                    <td class="px-2 py-2 text-xs">
                         <span class="status-badge ${event.status === 'start' ? 'bg-emerald-100 text-emerald-700' : 
                                                    event.status === 'stop' ? 'bg-red-100 text-red-700' : 
                                                    'bg-amber-100 text-amber-700'}">${event.status}</span>
                     </td>
-                    <td class="px-4 py-3 font-mono text-xs">${(event.session_id || '').substring(0, 24)}...</td>
-                    <td class="px-4 py-3 font-mono text-xs">${event.charging_id || '-'}</td>
-                    <td class="px-4 py-3 text-right font-medium">${formatDuration(event.session_time)}</td>
-                    <td class="px-4 py-3 text-right text-xs">${formatBytes((event.input_octets || 0) + (event.output_octets || 0))}</td>
-                    <td class="px-4 py-3"><button class="text-indigo-600 text-xs hover:underline">View full</button></td>
+                    <td class="px-2 py-2 font-mono text-[10px]">${event.imsi || '-'}</td>
+                    <td class="px-2 py-2 font-mono text-[10px]">${event.msisdn || '-'}</td>
+                    <td class="px-2 py-2 font-mono text-[10px]">${event.imei || '-'}</td>
+                    <td class="px-2 py-2 font-mono text-[10px]">${event.cell_id || '-'}</td>
+                    <td class="px-2 py-2 font-mono text-[10px]">${event.plmn || '-'}</td>
+                    <td class="px-2 py-2 font-mono text-[10px]">${event.serving_gw || '-'}</td>
+                    <td class="px-2 py-2 text-[10px] truncate max-w-[80px]">${event.device_make || '-'}</td>
+                    <td class="px-2 py-2 text-right text-[10px]">${formatBytes((event.input_octets || 0) + (event.output_octets || 0))}</td>
+                    <td class="px-2 py-2"><button class="text-indigo-600 text-[10px] hover:underline">View</button></td>
                 `;
                 tbody.appendChild(row);
             });
