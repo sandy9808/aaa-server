@@ -29,6 +29,8 @@ import logging
 import csv
 import io
 import smtplib
+import decimal
+import json
 from email.message import EmailMessage
 from flask import Flask, jsonify, request, send_from_directory, Response
 from datetime import datetime
@@ -51,6 +53,17 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__, static_folder='.')
+
+# --- Fix: custom JSON encoder to handle Decimal from psycopg2 ---
+class SafeEncoder(json.JSONEncoder):
+    def default(self, obj):
+        if isinstance(obj, decimal.Decimal):
+            return int(obj) if obj % 1 == 0 else float(obj)
+        if isinstance(obj, (bytes, bytearray)):
+            return obj.decode('utf-8', errors='replace')
+        return super().default(obj)
+
+app.json_encoder = SafeEncoder
 
 # Log every request with more details
 @app.before_request
@@ -105,34 +118,36 @@ def run_query(query, params=None):
 @app.route("/api/stats")
 def get_stats():
     logger.info("[DB POLL] /api/stats called - polling Postgres")
-    # Try real counts from DB
     rows = run_query("SELECT COUNT(*) as cnt FROM accounting_events")
-    total_events = rows[0]['cnt'] if rows else 0
-    
+    total_events = int(rows[0]['cnt']) if rows else 0
+
     rows = run_query("SELECT COUNT(*) as cnt FROM sessions WHERE status='complete'")
-    total_cdrs = rows[0]['cnt'] if rows else 0
-    
+    total_cdrs = int(rows[0]['cnt']) if rows else 0
+
     rows = run_query("SELECT COUNT(*) as cnt FROM sessions WHERE status != 'complete'")
-    active = rows[0]['cnt'] if rows else 0
-    
+    active = int(rows[0]['cnt']) if rows else 0
+
     rows = run_query("SELECT COUNT(DISTINCT apn) as cnt FROM accounting_events")
-    apns = rows[0]['cnt'] if rows else 0
-    
-    rows = run_query("SELECT COALESCE(SUM(input_octets + output_octets),0) as vol FROM sessions")
-    vol_bytes = rows[0]['vol'] if rows else 0
-    vol_gb = round(vol_bytes / (1024*1024*1024), 1) if vol_bytes else 0
-    
+    apns = int(rows[0]['cnt']) if rows else 0
+
+    # Cast to BIGINT in SQL to avoid Decimal serialisation issues
+    rows = run_query("""
+        SELECT COALESCE(SUM(CAST(input_octets AS BIGINT) + CAST(output_octets AS BIGINT)), 0)::BIGINT AS vol
+        FROM sessions
+    """)
+    vol_bytes = int(rows[0]['vol']) if rows else 0
+
     rows = run_query("SELECT COUNT(*) as cnt FROM accounting_events WHERE received_at >= CURRENT_DATE")
-    today = rows[0]['cnt'] if rows else 0
-    
+    today = int(rows[0]['cnt']) if rows else 0
+
     logger.info(f"[DB POLL] /api/stats results: events={total_events}, cdrs={total_cdrs}, active={active}, apns={apns}, volume_bytes={vol_bytes}, today={today}")
-    
+
     return jsonify({
         "total_events": total_events,
         "total_cdrs": total_cdrs,
         "active_sessions": active,
         "unique_apns": apns,
-        "total_volume_gb": vol_gb,
+        "total_volume_gb": round(vol_bytes / (1024*1024*1024), 3) if vol_bytes else 0,
         "total_volume_bytes": vol_bytes,
         "events_today": today
     })
@@ -145,11 +160,17 @@ def get_events():
     from_date = request.args.get("from") or None
     to_date = request.args.get("to") or None
     min_volume = int(request.args.get("min_volume", 0) or 0) * 1024 * 1024  # MB to bytes
+    # Hard cap at 5000 newest rows — browser cannot handle 100K+ JSON rows.
+    # Pagination on the UI side handles display. Use ?full=1 to bypass for exports.
+    full = request.args.get("full", "0") == "1"
+    row_limit = 999999 if full else 5000
 
     query = """
-        SELECT received_at, apn, status, session_id, charging_id, 
+        SELECT received_at, apn, status, session_id, charging_id,
                username, calling_station, nas_ip, nas_ipv6, framed_ip, framed_ipv6_prefix,
-               rat_type, sgsn_mcc_mnc, session_time, input_octets, output_octets, 
+               rat_type, sgsn_mcc_mnc, session_time,
+               CAST(input_octets  AS BIGINT) AS input_octets,
+               CAST(output_octets AS BIGINT) AS output_octets,
                input_packets, output_packets, interim_interval, event_time, raw_json,
                imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make
         FROM accounting_events
@@ -157,33 +178,38 @@ def get_events():
           AND ( %s IS NULL OR status = %s )
           AND ( %s IS NULL OR received_at::date >= %s )
           AND ( %s IS NULL OR received_at::date <= %s )
-          AND ( (input_octets + output_octets) >= %s )
+          AND ( (COALESCE(input_octets,0) + COALESCE(output_octets,0)) >= %s )
         ORDER BY received_at DESC
+        LIMIT %s
     """
-    params = (apn, apn, status, status, from_date, from_date, to_date, to_date, min_volume)
+    params = (apn, apn, status, status, from_date, from_date, to_date, to_date, min_volume, row_limit)
 
     rows = run_query(query, params)
-
     if rows is None:
         rows = []
 
-    logger.info(f"[DB POLL] /api/events returned {len(rows)} rows")
+    logger.info(f"[DB POLL] /api/events returned {len(rows)} rows (cap={row_limit})")
     return jsonify(rows)
 
 @app.route("/api/sessions")
 def get_sessions():
     logger.info("[DB POLL] /api/sessions called")
     status = request.args.get("status")
+    full = request.args.get("full", "0") == "1"
+    row_limit = 999999 if full else 2000
 
     query = """
-        SELECT SPLIT_PART(session_key, ':', 1) AS session_key, apn, status, start_ts, stop_ts, 
-               duration_sec, input_octets, output_octets, record_count,
+        SELECT SPLIT_PART(session_key, ':', 1) AS session_key, apn, status, start_ts, stop_ts,
+               duration_sec,
+               CAST(input_octets  AS BIGINT) AS input_octets,
+               CAST(output_octets AS BIGINT) AS output_octets,
+               record_count,
                imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make
         FROM sessions
         ORDER BY last_update_ts DESC
+        LIMIT %s
     """
-    rows = run_query(query)
-
+    rows = run_query(query, (row_limit,))
     if rows is None:
         rows = []
 
@@ -230,20 +256,20 @@ def get_subscriber_report_summary():
         SELECT
             COUNT(DISTINCT {sub_id}) AS unique_subscribers,
             COUNT(*) AS total_sessions,
-            SUM(record_count) AS total_access_events,
-            COALESCE(SUM(input_octets + output_octets), 0) AS total_volume_bytes,
-            COALESCE(SUM(duration_sec), 0) AS total_session_time_sec,
+            COALESCE(SUM(record_count), 0)::BIGINT AS total_access_events,
+            COALESCE(SUM(CAST(input_octets  AS BIGINT) + CAST(output_octets AS BIGINT)), 0)::BIGINT AS total_volume_bytes,
+            COALESCE(SUM(duration_sec), 0)::BIGINT AS total_session_time_sec,
             COUNT(DISTINCT apn) AS unique_apns
         FROM sessions
         {where}
     """
     rows = run_query(query, params)
-    summary = rows[0] if rows else {}
+    summary = dict(rows[0]) if rows else {}
 
     top_query = f"""
         SELECT
             {sub_id} AS subscriber_id,
-            COALESCE(SUM(input_octets + output_octets), 0) AS total_volume_bytes
+            COALESCE(SUM(CAST(input_octets AS BIGINT) + CAST(output_octets AS BIGINT)), 0)::BIGINT AS total_volume_bytes
         FROM sessions
         {where}
         GROUP BY subscriber_id
@@ -253,12 +279,11 @@ def get_subscriber_report_summary():
     top_rows = run_query(top_query, params)
     if top_rows:
         summary["top_subscriber_id"] = top_rows[0].get("subscriber_id")
-        summary["top_subscriber_volume_bytes"] = top_rows[0].get("total_volume_bytes", 0)
+        summary["top_subscriber_volume_bytes"] = int(top_rows[0].get("total_volume_bytes", 0))
 
-    if summary.get("total_volume_bytes"):
-        summary["total_volume_gb"] = round(summary["total_volume_bytes"] / (1024 ** 3), 2)
-    else:
-        summary["total_volume_gb"] = 0
+    vol = summary.get("total_volume_bytes", 0) or 0
+    summary["total_volume_bytes"] = int(vol)
+    summary["total_volume_gb"] = round(int(vol) / (1024 ** 3), 3) if vol else 0
 
     logger.info(f"[DB POLL] /api/reports/subscribers/summary: {summary}")
     return jsonify(summary)
@@ -280,20 +305,20 @@ def get_subscriber_reports():
             MAX(username) AS username,
             MAX(calling_station) AS calling_station,
             COUNT(*) AS total_sessions,
-            SUM(record_count) AS access_count,
+            COALESCE(SUM(record_count), 0)::BIGINT AS access_count,
             COUNT(*) FILTER (WHERE status = 'complete') AS disconnect_count,
-            SUM(record_count) - COUNT(*) FILTER (WHERE status = 'complete') AS interim_count,
+            (COALESCE(SUM(record_count), 0) - COUNT(*) FILTER (WHERE status = 'complete'))::BIGINT AS interim_count,
             COUNT(DISTINCT apn) AS unique_apns,
             STRING_AGG(DISTINCT apn, ', ' ORDER BY apn) AS apns_accessed,
-            SUM(input_octets) AS total_input_octets,
-            SUM(output_octets) AS total_output_octets,
-            SUM(input_octets + output_octets) AS total_volume_bytes,
-            SUM(duration_sec) AS total_session_time_sec,
+            COALESCE(SUM(CAST(input_octets  AS BIGINT)), 0)::BIGINT AS total_input_octets,
+            COALESCE(SUM(CAST(output_octets AS BIGINT)), 0)::BIGINT AS total_output_octets,
+            COALESCE(SUM(CAST(input_octets  AS BIGINT) + CAST(output_octets AS BIGINT)), 0)::BIGINT AS total_volume_bytes,
+            COALESCE(SUM(duration_sec), 0)::BIGINT AS total_session_time_sec,
             ROUND(
                 COALESCE(SUM(duration_sec), 0)::numeric
                 / NULLIF(COUNT(*), 0),
                 1
-            ) AS avg_session_time_sec,
+            )::BIGINT AS avg_session_time_sec,
             MIN(start_ts) AS first_access,
             MAX(last_update_ts) AS last_access,
             STRING_AGG(DISTINCT rat_type, ', ' ORDER BY rat_type) FILTER (WHERE rat_type IS NOT NULL) AS rat_types,
@@ -304,7 +329,7 @@ def get_subscriber_reports():
           AND ( %s IS NULL OR COALESCE(stop_ts, last_update_ts)::date <= %s )
           AND ( %s IS NULL OR {sub_id} ILIKE %s )
         GROUP BY subscriber_id
-        HAVING SUM(input_octets + output_octets) >= %s
+        HAVING COALESCE(SUM(CAST(input_octets AS BIGINT) + CAST(output_octets AS BIGINT)), 0) >= %s
         ORDER BY total_volume_bytes DESC, access_count DESC
     """
     search_pattern = f"%{search}%" if search else None
