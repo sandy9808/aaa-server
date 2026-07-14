@@ -359,7 +359,7 @@ grafana:
 dashboard:
   enabled: true
   image:
-    tag: "20260714-v7"
+    tag: "20260714-v8"
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
