@@ -58,6 +58,8 @@ data:
         lua_shared_dict radius_metrics 20m;
       event:
         worker_connections: 65535
+      http:
+        enable_access_log: false
       stream:
         proxy_responses: 1
         proxy_timeout: 5s
