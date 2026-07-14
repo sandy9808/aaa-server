@@ -303,7 +303,8 @@ def flush_batch(force: bool = False):
                             output_packets = GREATEST(output_packets, %s),
                             interim_interval = GREATEST(COALESCE(interim_interval,0), %s),
                             raw_stop_json = CASE WHEN %s = 'stop' THEN %s ELSE raw_stop_json END
-                    """, (now_ts, ino, outo, inp, outp, ii, status, json.dumps(m) if status == 'stop' else None))
+                        WHERE session_key = %s
+                    """, (now_ts, ino, outo, inp, outp, ii, status, json.dumps(m) if status == 'stop' else None, skey))
 
                     if status == "stop":
                         cur.execute("""

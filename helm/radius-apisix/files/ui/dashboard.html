@@ -598,7 +598,7 @@ ORDER BY total_bytes DESC;</pre>
                     <td class="px-2 py-2 font-mono text-[10px]">${event.plmn || '-'}</td>
                     <td class="px-2 py-2 font-mono text-[10px]">${event.serving_gw || '-'}</td>
                     <td class="px-2 py-2 text-[10px] truncate max-w-[80px]">${event.device_make || '-'}</td>
-                    <td class="px-2 py-2 text-right text-[10px]">${formatBytes((event.input_octets || 0) + (event.output_octets || 0))}</td>
+                    <td class="px-2 py-2 text-right text-[10px]">${formatBytes(Number(event.input_octets || 0) + Number(event.output_octets || 0))}</td>
                     <td class="px-2 py-2"><button class="text-indigo-600 text-[10px] hover:underline">View</button></td>
                 `;
                 tbody.appendChild(row);
@@ -645,7 +645,7 @@ ORDER BY total_bytes DESC;</pre>
                     </td>
                     <td class="px-4 py-3 text-xs">${new Date(session.start_ts).toLocaleTimeString()} → ${session.stop_ts ? new Date(session.stop_ts).toLocaleTimeString() : 'ongoing'}</td>
                     <td class="px-4 py-3 text-right font-medium">${formatDuration(duration)}</td>
-                    <td class="px-4 py-3 text-right text-xs">${formatBytes((session.input_octets || 0) + (session.output_octets || 0))}</td>
+                    <td class="px-4 py-3 text-right text-xs">${formatBytes(Number(session.input_octets || 0) + Number(session.output_octets || 0))}</td>
                     <td class="px-4 py-3 text-center">${session.record_count || 8}</td>
                 `;
                 tbody.appendChild(row);
@@ -735,7 +735,7 @@ ORDER BY total_bytes DESC;</pre>
                 const row = document.createElement('tr');
                 row.className = 'hover:bg-slate-50 cursor-pointer';
                 row.onclick = () => showSubscriberModal(sub.subscriber_id);
-                const totalVol = (sub.total_input_octets || 0) + (sub.total_output_octets || 0);
+                const totalVol = Number(sub.total_input_octets || 0) + Number(sub.total_output_octets || 0);
                 const lastAccess = sub.last_access ? new Date(sub.last_access).toLocaleString() : '-';
                 row.innerHTML = `
                     <td class="px-6 py-3">
@@ -804,7 +804,7 @@ ORDER BY total_bytes DESC;</pre>
                         <td class="py-2 font-mono text-xs">${s.session_key}</td>
                         <td class="py-2">${s.apn}</td>
                         <td class="py-2"><span class="status-badge ${s.status === 'complete' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${s.status}</span></td>
-                        <td class="py-2 text-right">${formatBytes((s.input_octets || 0) + (s.output_octets || 0))}</td>
+                        <td class="py-2 text-right">${formatBytes(Number(s.input_octets || 0) + Number(s.output_octets || 0))}</td>
                     </tr>
                 `).join('');
 
@@ -813,7 +813,7 @@ ORDER BY total_bytes DESC;</pre>
                         <td class="py-2 text-xs">${e.received_at}</td>
                         <td class="py-2">${e.apn}</td>
                         <td class="py-2"><span class="status-badge ${e.status === 'start' ? 'bg-emerald-100 text-emerald-700' : e.status === 'stop' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}">${e.status}</span></td>
-                        <td class="py-2 text-right">${formatBytes((e.input_octets || 0) + (e.output_octets || 0))}</td>
+                        <td class="py-2 text-right">${formatBytes(Number(e.input_octets || 0) + Number(e.output_octets || 0))}</td>
                     </tr>
                 `).join('');
 
@@ -858,7 +858,7 @@ ORDER BY total_bytes DESC;</pre>
             let data = currentEvents.length ? currentEvents : [];
             
             data = data.filter(e => {
-                const vol = (e.input_octets || 0) + (e.output_octets || 0);
+                const vol = Number(e.input_octets || 0) + Number(e.output_octets || 0);
                 const date = e.received_at ? e.received_at.substring(0,10) : '';
                 const sessFilter = document.getElementById('filter-session-id').value.toLowerCase();
                 
@@ -880,7 +880,7 @@ ORDER BY total_bytes DESC;</pre>
             let data = currentSessions.length ? currentSessions : [];
             
             data = data.filter(s => {
-                const vol = (s.input_octets || 0) + (s.output_octets || 0);
+                const vol = Number(s.input_octets || 0) + Number(s.output_octets || 0);
                 return (!statusFilter || s.status === statusFilter) &&
                        vol >= minVol &&
                        (!search || (s.session_key || '').toLowerCase().includes(search) || (s.apn || '').toLowerCase().includes(search));
@@ -1011,7 +1011,7 @@ ORDER BY total_bytes DESC;</pre>
                     <div class="flex gap-4">
                         <div>In: ${formatBytes(session.input_octets)}</div>
                         <div>Out: ${formatBytes(session.output_octets)}</div>
-                        <div>Total: ${formatBytes((session.input_octets||0)+(session.output_octets||0))}</div>
+                        <div>Total: ${formatBytes(Number(session.input_octets || 0) + Number(session.output_octets || 0))}</div>
                     </div>
                 </div>
                 
