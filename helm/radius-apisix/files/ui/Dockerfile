@@ -6,8 +6,7 @@ WORKDIR /app
 RUN pip install --no-cache-dir flask psycopg2-binary pandas openpyxl reportlab apscheduler
 
 # Copy dashboard files
-COPY dashboard.html /app/
-COPY dashboard-server.py /app/
+COPY dashboard.html dashboard-server.py swagger.html swagger.yaml /app/
 
 # Expose port
 EXPOSE 8080
