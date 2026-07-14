@@ -999,62 +999,80 @@ ORDER BY total_bytes DESC;</pre>
         }
 
         async function loadData() {
+            // Remove any previous error banners
+            document.querySelectorAll('.load-error-banner').forEach(e => e.remove());
+
             try {
-                // Fetch live data from the backend
+                console.log('[loadData] Fetching all APIs...');
+
+                const fetchSafe = (url) => fetch(url)
+                    .then(r => {
+                        if (!r.ok) throw new Error(`HTTP ${r.status} for ${url}`);
+                        return r.json();
+                    })
+                    .then(data => { console.log(`[API OK] ${url} → ${Array.isArray(data) ? data.length + ' rows' : JSON.stringify(data).slice(0,80)}`); return data; })
+                    .catch(err => { console.error(`[API FAIL] ${url}: ${err}`); return null; });
+
                 const [statsRes, eventsRes, sessionsRes, uniqueApnsRes, uniqueCallingRes, subSummaryRes, subReportsRes] = await Promise.all([
-                    fetch('/api/stats').then(r => r.ok ? r.json() : null).catch(() => null),
-                    fetch('/api/events').then(r => r.ok ? r.json() : []).catch(() => []),
-                    fetch('/api/sessions').then(r => r.ok ? r.json() : []).catch(() => []),
-                    fetch('/api/unique-apns').then(r => r.ok ? r.json() : []).catch(() => []),
-                    fetch('/api/unique-calling').then(r => r.ok ? r.json() : []).catch(() => []),
-                    fetch('/api/reports/subscribers/summary').then(r => r.ok ? r.json() : null).catch(() => null),
-                    fetch('/api/reports/subscribers').then(r => r.ok ? r.json() : []).catch(() => [])
+                    fetchSafe('/api/stats'),
+                    fetchSafe('/api/events'),
+                    fetchSafe('/api/sessions'),
+                    fetchSafe('/api/unique-apns'),
+                    fetchSafe('/api/unique-calling'),
+                    fetchSafe('/api/reports/subscribers/summary'),
+                    fetchSafe('/api/reports/subscribers')
                 ]);
 
                 if (statsRes) {
-                    document.getElementById('stat-events').textContent = statsRes.total_events || 0;
-                    document.getElementById('stat-events-today').textContent = (statsRes.events_today || 0) + ' today';
-                    document.getElementById('stat-cdrs').textContent = statsRes.total_cdrs || 0;
-                    document.getElementById('stat-active').textContent = statsRes.active_sessions || 0;
-                    document.getElementById('stat-apns').textContent = statsRes.unique_apns || 0;
+                    document.getElementById('stat-events').textContent = (statsRes.total_events || 0).toLocaleString();
+                    document.getElementById('stat-events-today').textContent = (statsRes.events_today || 0).toLocaleString() + ' today';
+                    document.getElementById('stat-cdrs').textContent = (statsRes.total_cdrs || 0).toLocaleString();
+                    document.getElementById('stat-active').textContent = (statsRes.active_sessions || 0).toLocaleString();
+                    document.getElementById('stat-apns').textContent = (statsRes.unique_apns || 0).toLocaleString();
                     document.getElementById('stat-volume').textContent = formatBytes(statsRes.total_volume_bytes || 0);
+                } else {
+                    showBanner('⚠️ Could not reach /api/stats — check if the pod is running and DB is reachable.', 'red');
                 }
+
                 const lastEl = document.getElementById('last-update');
                 if (lastEl) lastEl.textContent = 'Last updated: ' + new Date().toLocaleTimeString();
 
-                currentEvents = eventsRes && eventsRes.length ? eventsRes : [];
-                currentSessions = sessionsRes && sessionsRes.length ? sessionsRes : [];
+                currentEvents    = Array.isArray(eventsRes)    ? eventsRes    : [];
+                currentSessions  = Array.isArray(sessionsRes)  ? sessionsRes  : [];
                 currentSubscriberSummary = subSummaryRes;
-                currentSubscribers = subReportsRes && subReportsRes.length ? subReportsRes : [];
+                currentSubscribers = Array.isArray(subReportsRes) ? subReportsRes : [];
+
+                console.log(`[loadData] events=${currentEvents.length}, sessions=${currentSessions.length}, subscribers=${currentSubscribers.length}`);
+
+                if (currentEvents.length === 0) {
+                    showBanner(`ℹ️ /api/events returned 0 rows. Check: DB has data? Run /api/debug to verify.`, 'amber');
+                }
 
                 renderEvents(currentEvents);
                 renderSessions(currentSessions);
-                renderUniqueInfo(uniqueApnsRes, uniqueCallingRes, statsRes);
+                renderUniqueInfo(uniqueApnsRes || [], uniqueCallingRes || [], statsRes);
                 renderSubscriberSummary(currentSubscriberSummary);
                 renderSubscriberReports(currentSubscribers);
 
-                // Show message if no real data yet
-                if (!eventsRes || eventsRes.length === 0) {
-                    const eventsNote = document.createElement('div');
-                    eventsNote.className = 'text-xs text-amber-600 mt-2 p-2 bg-amber-50 rounded';
-                    eventsNote.textContent = 'No events in DB yet — run radius load to see live accounting records.';
-                    document.getElementById('content-events').appendChild(eventsNote);
-                }
-                if (!sessionsRes || sessionsRes.length === 0) {
-                    const sessNote = document.createElement('div');
-                    sessNote.className = 'text-xs text-amber-600 mt-2 p-2 bg-amber-50 rounded';
-                    sessNote.textContent = 'No complete CDRs yet.';
-                    document.getElementById('content-sessions').appendChild(sessNote);
-                }
-
             } catch (e) {
-                console.error('Failed to load live data, using samples:', e);
-                currentEvents = [];
-                currentSessions = [];
-                renderEvents(currentEvents);
-                renderSessions(currentSessions);
+                console.error('[loadData] Fatal error:', e);
+                showBanner('❌ Fatal JS error loading data: ' + e.message + ' — open browser console for details.', 'red');
+                currentEvents = []; currentSessions = [];
+                renderEvents([]); renderSessions([]);
                 renderUniqueInfo([], [], null);
             }
+        }
+
+        function showBanner(msg, color) {
+            const colors = {
+                red:   'bg-red-50 border-red-200 text-red-700',
+                amber: 'bg-amber-50 border-amber-200 text-amber-700',
+            };
+            const div = document.createElement('div');
+            div.className = `load-error-banner fixed top-20 left-1/2 -translate-x-1/2 z-50 px-5 py-3 border rounded-2xl shadow text-sm max-w-xl text-center ${colors[color] || colors.amber}`;
+            div.textContent = msg;
+            document.body.appendChild(div);
+            setTimeout(() => { div.style.opacity = '0'; div.style.transition = 'opacity .4s'; setTimeout(() => div.remove(), 400); }, 8000);
         }
 
         // CDR Modal

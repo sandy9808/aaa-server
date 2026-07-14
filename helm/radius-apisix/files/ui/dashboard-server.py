@@ -54,16 +54,40 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__, static_folder='.')
 
-# --- Fix: custom JSON encoder to handle Decimal from psycopg2 ---
-class SafeEncoder(json.JSONEncoder):
-    def default(self, obj):
-        if isinstance(obj, decimal.Decimal):
-            return int(obj) if obj % 1 == 0 else float(obj)
-        if isinstance(obj, (bytes, bytearray)):
-            return obj.decode('utf-8', errors='replace')
-        return super().default(obj)
+# --- Fix: handle Decimal/datetime from psycopg2 for ALL Flask versions ---
+def _safe_val(v):
+    """Convert any psycopg2 non-JSON-native type to a JSON-safe Python type."""
+    import datetime as _dt
+    if v is None:
+        return None
+    if isinstance(v, decimal.Decimal):
+        return int(v) if v % 1 == 0 else float(v)
+    if isinstance(v, (bytes, bytearray)):
+        return v.decode('utf-8', errors='replace')
+    if isinstance(v, (_dt.datetime, _dt.date)):
+        return v.isoformat()
+    return v
 
-app.json_encoder = SafeEncoder
+def _safe_row(row):
+    """Convert all values in a row dict to JSON-safe types."""
+    return {k: _safe_val(v) for k, v in row.items()}
+
+# Flask 2.2+ uses json_provider_class; older uses json_encoder. Support both.
+try:
+    from flask.json.provider import DefaultJSONProvider
+    class _SafeProvider(DefaultJSONProvider):
+        def default(self, obj):
+            return _safe_val(obj) if not isinstance(obj, type(None)) else None
+    app.json_provider_class = _SafeProvider
+    app.json = _SafeProvider(app)
+except ImportError:
+    class _SafeEncoder(json.JSONEncoder):
+        def default(self, obj):
+            v = _safe_val(obj)
+            if v is obj:  # unchanged — let parent raise
+                return super().default(obj)
+            return v
+    app.json_encoder = _SafeEncoder
 
 # Log every request with more details
 @app.before_request
@@ -100,7 +124,7 @@ def get_db_connection():
         return None
 
 def run_query(query, params=None):
-    logger.info(f"[DB POLL] Running query: {query[:100]}...")
+    logger.info(f"[DB POLL] Running query: {query[:120]}...")
     conn = get_db_connection()
     if conn:
         try:
@@ -109,11 +133,31 @@ def run_query(query, params=None):
                 rows = cur.fetchall()
             conn.close()
             logger.info(f"[DB POLL] Query returned {len(rows)} rows")
-            return [dict(row) for row in rows]
+            # Convert every value to a JSON-safe Python native type
+            return [_safe_row(dict(row)) for row in rows]
         except Exception as e:
             logger.error(f"[DB POLL] Query error: {e}")
             conn.close()
     return None
+
+
+@app.route("/api/debug")
+def get_debug():
+    """Quick diagnostic endpoint: confirms DB connection, row counts, and column types."""
+    result = {"db": "unreachable", "counts": {}, "sample_event": None, "sample_session": None}
+    try:
+        r = run_query("SELECT COUNT(*) AS cnt FROM accounting_events")
+        result["counts"]["accounting_events"] = int(r[0]["cnt"]) if r else 0
+        r = run_query("SELECT COUNT(*) AS cnt FROM sessions")
+        result["counts"]["sessions"] = int(r[0]["cnt"]) if r else 0
+        r = run_query("SELECT * FROM accounting_events ORDER BY received_at DESC LIMIT 1")
+        result["sample_event"] = r[0] if r else None
+        r = run_query("SELECT * FROM sessions ORDER BY last_update_ts DESC LIMIT 1")
+        result["sample_session"] = r[0] if r else None
+        result["db"] = "ok"
+    except Exception as e:
+        result["error"] = str(e)
+    return jsonify(result)
 
 @app.route("/api/stats")
 def get_stats():
@@ -174,10 +218,10 @@ def get_events():
                input_packets, output_packets, interim_interval, event_time, raw_json,
                imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make
         FROM accounting_events
-        WHERE ( %s IS NULL OR apn = %s )
-          AND ( %s IS NULL OR status = %s )
-          AND ( %s IS NULL OR received_at::date >= %s )
-          AND ( %s IS NULL OR received_at::date <= %s )
+        WHERE ( %s::text IS NULL OR apn = %s )
+          AND ( %s::text IS NULL OR status = %s )
+          AND ( %s::text IS NULL OR received_at::date >= %s )
+          AND ( %s::text IS NULL OR received_at::date <= %s )
           AND ( (COALESCE(input_octets,0) + COALESCE(output_octets,0)) >= %s )
         ORDER BY received_at DESC
         LIMIT %s
@@ -245,9 +289,9 @@ def get_subscriber_report_summary():
     to_date = request.args.get("to")
 
     where = """
-        WHERE ( %s IS NULL OR apn = %s )
-          AND ( %s IS NULL OR start_ts::date >= %s )
-          AND ( %s IS NULL OR COALESCE(stop_ts, last_update_ts)::date <= %s )
+        WHERE ( %s::text IS NULL OR apn = %s )
+          AND ( %s::text IS NULL OR start_ts::date >= %s )
+          AND ( %s::text IS NULL OR COALESCE(stop_ts, last_update_ts)::date <= %s )
     """
     params = (apn, apn, from_date, from_date, to_date, to_date)
     sub_id = _subscriber_id_expr()
@@ -324,10 +368,10 @@ def get_subscriber_reports():
             STRING_AGG(DISTINCT rat_type, ', ' ORDER BY rat_type) FILTER (WHERE rat_type IS NOT NULL) AS rat_types,
             MAX(imsi) AS imsi, MAX(msisdn) AS msisdn, MAX(imei) AS imei, MAX(device_make) AS device_make
         FROM sessions
-        WHERE ( %s IS NULL OR apn = %s )
-          AND ( %s IS NULL OR start_ts::date >= %s )
-          AND ( %s IS NULL OR COALESCE(stop_ts, last_update_ts)::date <= %s )
-          AND ( %s IS NULL OR {sub_id} ILIKE %s )
+        WHERE ( %s::text IS NULL OR apn = %s )
+          AND ( %s::text IS NULL OR start_ts::date >= %s )
+          AND ( %s::text IS NULL OR COALESCE(stop_ts, last_update_ts)::date <= %s )
+          AND ( %s::text IS NULL OR {sub_id} ILIKE %s )
         GROUP BY subscriber_id
         HAVING COALESCE(SUM(CAST(input_octets AS BIGINT) + CAST(output_octets AS BIGINT)), 0) >= %s
         ORDER BY total_volume_bytes DESC, access_count DESC
@@ -370,9 +414,9 @@ def get_subscriber_report_detail(subscriber_id):
             MAX(last_update_ts) AS last_access
         FROM sessions
         WHERE {sub_id} = %s
-          AND ( %s IS NULL OR apn = %s )
-          AND ( %s IS NULL OR start_ts::date >= %s )
-          AND ( %s IS NULL OR COALESCE(stop_ts, last_update_ts)::date <= %s )
+          AND ( %s::text IS NULL OR apn = %s )
+          AND ( %s::text IS NULL OR start_ts::date >= %s )
+          AND ( %s::text IS NULL OR COALESCE(stop_ts, last_update_ts)::date <= %s )
         GROUP BY subscriber_id
     """
     summary_rows = run_query(
@@ -388,9 +432,9 @@ def get_subscriber_report_detail(subscriber_id):
             imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make
         FROM sessions
         WHERE (calling_station = %s OR username = %s)
-          AND ( %s IS NULL OR apn = %s )
-          AND ( %s IS NULL OR start_ts::date >= %s )
-          AND ( %s IS NULL OR COALESCE(stop_ts, last_update_ts)::date <= %s )
+          AND ( %s::text IS NULL OR apn = %s )
+          AND ( %s::text IS NULL OR start_ts::date >= %s )
+          AND ( %s::text IS NULL OR COALESCE(stop_ts, last_update_ts)::date <= %s )
         ORDER BY last_update_ts DESC
         LIMIT 50
     """
@@ -406,9 +450,9 @@ def get_subscriber_report_detail(subscriber_id):
             imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make
         FROM accounting_events
         WHERE {sub_id} = %s
-          AND ( %s IS NULL OR apn = %s )
-          AND ( %s IS NULL OR received_at::date >= %s )
-          AND ( %s IS NULL OR received_at::date <= %s )
+          AND ( %s::text IS NULL OR apn = %s )
+          AND ( %s::text IS NULL OR received_at::date >= %s )
+          AND ( %s::text IS NULL OR received_at::date <= %s )
         ORDER BY received_at DESC
         LIMIT 100
     """
@@ -467,10 +511,10 @@ def export_reports():
     # Quick DB query for export
     if report_type == "subscribers":
         sub_id = _subscriber_id_expr()
-        query = f"SELECT {sub_id} AS subscriber_id, MAX(username) AS username, MAX(calling_station) AS calling_station, MAX(imsi) as imsi, MAX(imei) as imei, COUNT(*) AS access_count, SUM(input_octets + output_octets) AS total_volume_bytes FROM accounting_events WHERE (%s IS NULL OR apn = %s) AND (%s IS NULL OR received_at::date >= %s) AND (%s IS NULL OR received_at::date <= %s) GROUP BY subscriber_id HAVING SUM(input_octets + output_octets) >= %s ORDER BY total_volume_bytes DESC LIMIT 10000"
+        query = f"SELECT {sub_id} AS subscriber_id, MAX(username) AS username, MAX(calling_station) AS calling_station, MAX(imsi) as imsi, MAX(imei) as imei, COUNT(*) AS access_count, SUM(input_octets + output_octets) AS total_volume_bytes FROM accounting_events WHERE (%s::text IS NULL OR apn = %s) AND (%s::text IS NULL OR received_at::date >= %s) AND (%s::text IS NULL OR received_at::date <= %s) GROUP BY subscriber_id HAVING SUM(input_octets + output_octets) >= %s ORDER BY total_volume_bytes DESC LIMIT 10000"
         rows = run_query(query, (apn, apn, from_date, from_date, to_date, to_date, min_volume)) or []
     else:
-        query = "SELECT received_at, apn, status, session_id, imsi, imei, msisdn, cell_id, plmn, serving_gw, device_make, input_octets, output_octets FROM accounting_events WHERE (%s IS NULL OR apn = %s) AND (%s IS NULL OR status = %s) AND (%s IS NULL OR received_at::date >= %s) AND (%s IS NULL OR received_at::date <= %s) AND ((input_octets + output_octets) >= %s) ORDER BY received_at DESC LIMIT 10000"
+        query = "SELECT received_at, apn, status, session_id, imsi, imei, msisdn, cell_id, plmn, serving_gw, device_make, input_octets, output_octets FROM accounting_events WHERE (%s::text IS NULL OR apn = %s) AND (%s::text IS NULL OR status = %s) AND (%s::text IS NULL OR received_at::date >= %s) AND (%s::text IS NULL OR received_at::date <= %s) AND ((input_octets + output_octets) >= %s) ORDER BY received_at DESC LIMIT 10000"
         rows = run_query(query, (apn, apn, status, status, from_date, from_date, to_date, to_date, min_volume)) or []
 
     if fmt == "csv":
