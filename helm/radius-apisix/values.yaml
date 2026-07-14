@@ -360,7 +360,7 @@ dashboard:
   enabled: true
   image:
     repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-dashboard-ui
-    tag: "20260714-v3"
+    tag: "20260714-v4"
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP

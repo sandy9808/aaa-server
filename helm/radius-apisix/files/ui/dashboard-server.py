@@ -140,7 +140,6 @@ def get_stats():
 @app.route("/api/events")
 def get_events():
     logger.info("[DB POLL] /api/events called")
-    limit = int(request.args.get("limit", 50) or 50)
     apn = request.args.get("apn") or None
     status = request.args.get("status") or None
     from_date = request.args.get("from") or None
@@ -160,36 +159,34 @@ def get_events():
           AND ( %s IS NULL OR received_at::date <= %s )
           AND ( (input_octets + output_octets) >= %s )
         ORDER BY received_at DESC
-        LIMIT %s
     """
-    params = (apn, apn, status, status, from_date, from_date, to_date, to_date, min_volume, limit)
-    
+    params = (apn, apn, status, status, from_date, from_date, to_date, to_date, min_volume)
+
     rows = run_query(query, params)
-    
+
     if rows is None:
         rows = []
-    
-    logger.info(f"[DB POLL] /api/events returned {len(rows)} rows (limit={limit})")
-    return jsonify(rows[:limit])
+
+    logger.info(f"[DB POLL] /api/events returned {len(rows)} rows")
+    return jsonify(rows)
 
 @app.route("/api/sessions")
 def get_sessions():
     logger.info("[DB POLL] /api/sessions called")
     status = request.args.get("status")
-    
+
     query = """
         SELECT SPLIT_PART(session_key, ':', 1) AS session_key, apn, status, start_ts, stop_ts, 
                duration_sec, input_octets, output_octets, record_count,
                imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make
         FROM sessions
         ORDER BY last_update_ts DESC
-        LIMIT 100
     """
     rows = run_query(query)
-    
+
     if rows is None:
         rows = []
-    
+
     logger.info(f"[DB POLL] /api/sessions returned {len(rows)} rows")
     return jsonify(rows)
 
@@ -270,7 +267,6 @@ def get_subscriber_report_summary():
 @app.route("/api/reports/subscribers")
 def get_subscriber_reports():
     logger.info("[DB POLL] /api/reports/subscribers called")
-    limit = int(request.args.get("limit", 100))
     apn = request.args.get("apn")
     from_date = request.args.get("from")
     to_date = request.args.get("to")
@@ -310,7 +306,6 @@ def get_subscriber_reports():
         GROUP BY subscriber_id
         HAVING SUM(input_octets + output_octets) >= %s
         ORDER BY total_volume_bytes DESC, access_count DESC
-        LIMIT %s
     """
     search_pattern = f"%{search}%" if search else None
     params = (
@@ -319,7 +314,6 @@ def get_subscriber_reports():
         to_date, to_date,
         search_pattern, search_pattern,
         min_volume,
-        limit,
     )
 
     rows = run_query(query, params)

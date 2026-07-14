@@ -853,7 +853,7 @@ ORDER BY total_bytes DESC;</pre>
             try {
                 const [summaryRes, reportsRes] = await Promise.all([
                     fetch('/api/reports/subscribers/summary?' + qs).then(r => r.ok ? r.json() : null).catch(() => null),
-                    fetch('/api/reports/subscribers?limit=200&' + qs).then(r => r.ok ? r.json() : []).catch(() => [])
+                    fetch('/api/reports/subscribers?' + qs).then(r => r.ok ? r.json() : []).catch(() => [])
                 ]);
                 currentSubscriberSummary = summaryRes;
                 currentSubscribers = reportsRes || [];
@@ -1003,12 +1003,12 @@ ORDER BY total_bytes DESC;</pre>
                 // Fetch live data from the backend
                 const [statsRes, eventsRes, sessionsRes, uniqueApnsRes, uniqueCallingRes, subSummaryRes, subReportsRes] = await Promise.all([
                     fetch('/api/stats').then(r => r.ok ? r.json() : null).catch(() => null),
-                    fetch('/api/events?limit=500').then(r => r.ok ? r.json() : []).catch(() => []),
-                    fetch('/api/sessions?limit=50').then(r => r.ok ? r.json() : []).catch(() => []),
+                    fetch('/api/events').then(r => r.ok ? r.json() : []).catch(() => []),
+                    fetch('/api/sessions').then(r => r.ok ? r.json() : []).catch(() => []),
                     fetch('/api/unique-apns').then(r => r.ok ? r.json() : []).catch(() => []),
                     fetch('/api/unique-calling').then(r => r.ok ? r.json() : []).catch(() => []),
                     fetch('/api/reports/subscribers/summary').then(r => r.ok ? r.json() : null).catch(() => null),
-                    fetch('/api/reports/subscribers?limit=200').then(r => r.ok ? r.json() : []).catch(() => [])
+                    fetch('/api/reports/subscribers').then(r => r.ok ? r.json() : []).catch(() => [])
                 ]);
 
                 if (statsRes) {
