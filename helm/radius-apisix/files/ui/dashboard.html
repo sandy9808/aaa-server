@@ -229,6 +229,7 @@
                     </thead>
                     <tbody id="events-table" class="divide-y"></tbody>
                 </table>
+                <div id="events-pagination"></div>
             </div>
         </div>
 
@@ -263,6 +264,7 @@
                     </thead>
                     <tbody id="sessions-table" class="divide-y"></tbody>
                 </table>
+                <div id="sessions-pagination"></div>
             </div>
         </div>
 
@@ -367,6 +369,7 @@
                     </thead>
                     <tbody id="subscribers-table" class="divide-y"></tbody>
                 </table>
+                <div id="subscribers-pagination"></div>
             </div>
         </div>
 
@@ -527,6 +530,74 @@ ORDER BY total_bytes DESC;</pre>
         let currentSubscribers = [];
         let currentSubscriberSummary = null;
 
+        // Pagination state
+        const PAGE_SIZE = 25;
+        const paginationState = {
+            events:      { page: 1, data: [] },
+            sessions:    { page: 1, data: [] },
+            subscribers: { page: 1, data: [] },
+        };
+
+        function renderPagination(containerId, stateKey, renderFn) {
+            const state = paginationState[stateKey];
+            const total = state.data.length;
+            const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+            state.page = Math.min(Math.max(1, state.page), totalPages);
+
+            const container = document.getElementById(containerId);
+            if (!container) return;
+
+            if (totalPages <= 1) { container.innerHTML = ''; return; }
+
+            const from = (state.page - 1) * PAGE_SIZE + 1;
+            const to   = Math.min(state.page * PAGE_SIZE, total);
+
+            // Build page number buttons (show up to 7 around current)
+            const buttons = [];
+            const range = (s, e) => { const a = []; for (let i=s;i<=e;i++) a.push(i); return a; };
+            let pages = [];
+            if (totalPages <= 7) {
+                pages = range(1, totalPages);
+            } else if (state.page <= 4) {
+                pages = [...range(1, 5), '...', totalPages];
+            } else if (state.page >= totalPages - 3) {
+                pages = [1, '...', ...range(totalPages - 4, totalPages)];
+            } else {
+                pages = [1, '...', state.page - 1, state.page, state.page + 1, '...', totalPages];
+            }
+
+            const btnBase = 'px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150';
+            const btnActive = `${btnBase} bg-indigo-600 text-white shadow-sm`;
+            const btnInactive = `${btnBase} border border-slate-200 text-slate-600 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700`;
+            const btnDisabled = `${btnBase} border border-slate-100 text-slate-300 cursor-not-allowed`;
+
+            const pageButtons = pages.map(p => {
+                if (p === '...') return `<span class="px-2 py-1 text-slate-400 text-xs">…</span>`;
+                const cls = p === state.page ? btnActive : btnInactive;
+                return `<button class="${cls}" onclick="goToPage('${stateKey}', ${p})">${p}</button>`;
+            }).join('');
+
+            container.innerHTML = `
+                <div class="flex items-center justify-between px-4 py-3 border-t bg-slate-50/60 rounded-b-3xl">
+                    <div class="text-xs text-slate-500">
+                        Showing <span class="font-semibold text-slate-700">${from}–${to}</span> of <span class="font-semibold text-slate-700">${total.toLocaleString()}</span> records
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button class="${state.page === 1 ? btnDisabled : btnInactive}" onclick="goToPage('${stateKey}', ${state.page - 1})" ${state.page === 1 ? 'disabled' : ''}>← Prev</button>
+                        ${pageButtons}
+                        <button class="${state.page === totalPages ? btnDisabled : btnInactive}" onclick="goToPage('${stateKey}', ${state.page + 1})" ${state.page === totalPages ? 'disabled' : ''}>Next →</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function goToPage(stateKey, page) {
+            paginationState[stateKey].page = page;
+            if (stateKey === 'events')      { renderEventsPage(); }
+            if (stateKey === 'sessions')    { renderSessionsPage(); }
+            if (stateKey === 'subscribers') { renderSubscribersPage(); }
+        }
+
         // Only real data from DB or empty arrays. No fake/sample data to ensure realtime from database.
 
         function formatBytes(bytes) {
@@ -554,32 +625,34 @@ ORDER BY total_bytes DESC;</pre>
         }
 
         function renderEvents(events) {
+            const apnFilter = document.getElementById('filter-apn-events').value;
+            const statusFilter = document.getElementById('filter-status-events').value;
+
+            const filtered = (events || []).filter(e =>
+                (!apnFilter || e.apn === apnFilter) &&
+                (!statusFilter || e.status === statusFilter)
+            );
+
+            paginationState.events.data = filtered;
+            paginationState.events.page = 1;
+            renderEventsPage();
+        }
+
+        function renderEventsPage() {
             const tbody = document.getElementById('events-table');
             tbody.innerHTML = '';
-            
-            if (!events || events.length === 0) {
-                const row = document.createElement('tr');
-                row.innerHTML = `<td colspan="8" class="px-6 py-8 text-center text-slate-500">No events found. DB may be empty or no traffic sent yet.</td>`;
-                tbody.appendChild(row);
+            const state = paginationState.events;
+
+            if (!state.data || state.data.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="12" class="px-6 py-8 text-center text-slate-500">No events found. DB may be empty or no traffic sent yet.</td></tr>`;
+                document.getElementById('events-pagination').innerHTML = '';
                 return;
             }
-            
-            const filtered = events.filter(e => {
-                const apnFilter = document.getElementById('filter-apn-events').value;
-                const statusFilter = document.getElementById('filter-status-events').value;
-                
-                return (!apnFilter || e.apn === apnFilter) &&
-                       (!statusFilter || e.status === statusFilter);
-            });
-            
-            if (filtered.length === 0) {
-                const row = document.createElement('tr');
-                row.innerHTML = `<td colspan="8" class="px-6 py-8 text-center text-slate-500">No events match current filters.</td>`;
-                tbody.appendChild(row);
-                return;
-            }
-            
-            filtered.forEach(event => {
+
+            const start = (state.page - 1) * PAGE_SIZE;
+            const pageData = state.data.slice(start, start + PAGE_SIZE);
+
+            pageData.forEach(event => {
                 const row = document.createElement('tr');
                 row.className = 'hover:bg-slate-50 cursor-pointer';
                 row.onclick = () => showEventModal(event);
@@ -587,8 +660,8 @@ ORDER BY total_bytes DESC;</pre>
                     <td class="px-3 py-2 font-mono text-[10px] text-slate-600">${event.received_at}</td>
                     <td class="px-2 py-2 text-xs"><span class="font-medium">${event.apn}</span></td>
                     <td class="px-2 py-2 text-xs">
-                        <span class="status-badge ${event.status === 'start' ? 'bg-emerald-100 text-emerald-700' : 
-                                                   event.status === 'stop' ? 'bg-red-100 text-red-700' : 
+                        <span class="status-badge ${event.status === 'start' ? 'bg-emerald-100 text-emerald-700' :
+                                                   event.status === 'stop' ? 'bg-red-100 text-red-700' :
                                                    'bg-amber-100 text-amber-700'}">${event.status}</span>
                     </td>
                     <td class="px-2 py-2 font-mono text-[10px]">${event.imsi || '-'}</td>
@@ -603,38 +676,36 @@ ORDER BY total_bytes DESC;</pre>
                 `;
                 tbody.appendChild(row);
             });
+            renderPagination('events-pagination', 'events', renderEventsPage);
         }
 
         function renderSessions(sessions) {
+            const statusFilter = document.getElementById('filter-status-sessions').value;
+            const filtered = (sessions || []).filter(s => !statusFilter || s.status === statusFilter);
+            paginationState.sessions.data = filtered;
+            paginationState.sessions.page = 1;
+            renderSessionsPage();
+        }
+
+        function renderSessionsPage() {
             const tbody = document.getElementById('sessions-table');
             tbody.innerHTML = '';
-            
-            if (!sessions || sessions.length === 0) {
-                const row = document.createElement('tr');
-                row.innerHTML = `<td colspan="7" class="px-6 py-8 text-center text-slate-500">No sessions/CDRs found. No complete records in DB yet.</td>`;
-                tbody.appendChild(row);
+            const state = paginationState.sessions;
+
+            if (!state.data || state.data.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="px-6 py-8 text-center text-slate-500">No sessions/CDRs found. No complete records in DB yet.</td></tr>`;
+                document.getElementById('sessions-pagination').innerHTML = '';
                 return;
             }
-            
-            const filtered = sessions.filter(s => {
-                const statusFilter = document.getElementById('filter-status-sessions').value;
-                return !statusFilter || s.status === statusFilter;
-            });
-            
-            if (filtered.length === 0) {
-                const row = document.createElement('tr');
-                row.innerHTML = `<td colspan="7" class="px-6 py-8 text-center text-slate-500">No sessions match current filters.</td>`;
-                tbody.appendChild(row);
-                return;
-            }
-            
-            filtered.forEach(session => {
+
+            const start = (state.page - 1) * PAGE_SIZE;
+            const pageData = state.data.slice(start, start + PAGE_SIZE);
+
+            pageData.forEach(session => {
                 const row = document.createElement('tr');
                 row.className = 'hover:bg-slate-50 cursor-pointer';
                 row.onclick = () => showCDRModal(session);
-                
-                const duration = session.duration_sec || Math.floor(Math.random() * 1200);
-                
+                const duration = session.duration_sec || 0;
                 row.innerHTML = `
                     <td class="px-6 py-3 font-mono text-xs">${session.session_key}</td>
                     <td class="px-4 py-3"><span class="font-medium">${session.apn}</span></td>
@@ -646,10 +717,11 @@ ORDER BY total_bytes DESC;</pre>
                     <td class="px-4 py-3 text-xs">${new Date(session.start_ts).toLocaleTimeString()} → ${session.stop_ts ? new Date(session.stop_ts).toLocaleTimeString() : 'ongoing'}</td>
                     <td class="px-4 py-3 text-right font-medium">${formatDuration(duration)}</td>
                     <td class="px-4 py-3 text-right text-xs">${formatBytes(Number(session.input_octets || 0) + Number(session.output_octets || 0))}</td>
-                    <td class="px-4 py-3 text-center">${session.record_count || 8}</td>
+                    <td class="px-4 py-3 text-center">${session.record_count || 0}</td>
                 `;
                 tbody.appendChild(row);
             });
+            renderPagination('sessions-pagination', 'sessions', renderSessionsPage);
         }
 
         function renderUniqueInfo(apnsData, callingData, statsData) {
@@ -721,17 +793,26 @@ ORDER BY total_bytes DESC;</pre>
         }
 
         function renderSubscriberReports(subscribers) {
+            paginationState.subscribers.data = subscribers || [];
+            paginationState.subscribers.page = 1;
+            renderSubscribersPage();
+        }
+
+        function renderSubscribersPage() {
             const tbody = document.getElementById('subscribers-table');
             tbody.innerHTML = '';
+            const state = paginationState.subscribers;
 
-            if (!subscribers || subscribers.length === 0) {
-                const row = document.createElement('tr');
-                row.innerHTML = `<td colspan="8" class="px-6 py-8 text-center text-slate-500">No subscriber reports found for the selected filters.</td>`;
-                tbody.appendChild(row);
+            if (!state.data || state.data.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="px-6 py-8 text-center text-slate-500">No subscriber reports found for the selected filters.</td></tr>`;
+                document.getElementById('subscribers-pagination').innerHTML = '';
                 return;
             }
 
-            subscribers.forEach(sub => {
+            const start = (state.page - 1) * PAGE_SIZE;
+            const pageData = state.data.slice(start, start + PAGE_SIZE);
+
+            pageData.forEach(sub => {
                 const row = document.createElement('tr');
                 row.className = 'hover:bg-slate-50 cursor-pointer';
                 row.onclick = () => showSubscriberModal(sub.subscriber_id);
@@ -764,6 +845,7 @@ ORDER BY total_bytes DESC;</pre>
                 `;
                 tbody.appendChild(row);
             });
+            renderPagination('subscribers-pagination', 'subscribers', renderSubscribersPage);
         }
 
         async function filterSubscriberReports() {
@@ -854,39 +936,47 @@ ORDER BY total_bytes DESC;</pre>
             const to = document.getElementById('filter-to').value;
             const minVol = parseFloat(document.getElementById('filter-min-volume').value) * 1024 * 1024 || 0;
             const search = document.getElementById('filter-search').value.toLowerCase();
-            
+            const apnFilter = document.getElementById('filter-apn-events').value;
+            const statusFilter = document.getElementById('filter-status-events').value;
+
             let data = currentEvents.length ? currentEvents : [];
-            
+
             data = data.filter(e => {
                 const vol = Number(e.input_octets || 0) + Number(e.output_octets || 0);
                 const date = e.received_at ? e.received_at.substring(0,10) : '';
                 const sessFilter = document.getElementById('filter-session-id').value.toLowerCase();
-                
-                return (!from || date >= from) &&
+
+                return (!apnFilter || e.apn === apnFilter) &&
+                       (!statusFilter || e.status === statusFilter) &&
+                       (!from || date >= from) &&
                        (!to || date <= to) &&
                        vol >= minVol &&
                        (!search || (e.session_id || '').toLowerCase().includes(search) || (e.apn || '').toLowerCase().includes(search)) &&
                        (!sessFilter || (e.session_id || '').toLowerCase().includes(sessFilter));
             });
-            
-            renderEvents(data);
+
+            paginationState.events.data = data;
+            paginationState.events.page = 1;
+            renderEventsPage();
         }
         
         function filterSessions() {
             const statusFilter = document.getElementById('filter-status-sessions').value;
-            const minVol = parseFloat(document.getElementById('filter-min-volume').value) * 1024 * 1024 || 0; // reuse for simplicity
+            const minVol = parseFloat(document.getElementById('filter-min-volume').value) * 1024 * 1024 || 0;
             const search = document.getElementById('filter-search').value.toLowerCase();
-            
+
             let data = currentSessions.length ? currentSessions : [];
-            
+
             data = data.filter(s => {
                 const vol = Number(s.input_octets || 0) + Number(s.output_octets || 0);
                 return (!statusFilter || s.status === statusFilter) &&
                        vol >= minVol &&
                        (!search || (s.session_key || '').toLowerCase().includes(search) || (s.apn || '').toLowerCase().includes(search));
             });
-            
-            renderSessions(data);
+
+            paginationState.sessions.data = data;
+            paginationState.sessions.page = 1;
+            renderSessionsPage();
         }
 
         function switchTab(tab) {
