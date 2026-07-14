@@ -118,14 +118,14 @@ def get_stats():
     rows = run_query("SELECT COUNT(DISTINCT apn) as cnt FROM accounting_events")
     apns = rows[0]['cnt'] if rows else 0
     
-    rows = run_query("SELECT COALESCE(SUM(input_octets + output_octets),0) as vol FROM accounting_events")
+    rows = run_query("SELECT COALESCE(SUM(input_octets + output_octets),0) as vol FROM sessions")
     vol_bytes = rows[0]['vol'] if rows else 0
     vol_gb = round(vol_bytes / (1024*1024*1024), 1) if vol_bytes else 0
     
     rows = run_query("SELECT COUNT(*) as cnt FROM accounting_events WHERE received_at >= CURRENT_DATE")
     today = rows[0]['cnt'] if rows else 0
     
-    logger.info(f"[DB POLL] /api/stats results: events={total_events}, cdrs={total_cdrs}, active={active}, apns={apns}, volume_gb={vol_gb}, today={today}")
+    logger.info(f"[DB POLL] /api/stats results: events={total_events}, cdrs={total_cdrs}, active={active}, apns={apns}, volume_bytes={vol_bytes}, today={today}")
     
     return jsonify({
         "total_events": total_events,
@@ -133,7 +133,8 @@ def get_stats():
         "active_sessions": active,
         "unique_apns": apns,
         "total_volume_gb": vol_gb,
-        "events_today": today,
+        "total_volume_bytes": vol_bytes,
+        "events_today": today
     })
 
 @app.route("/api/events")
@@ -177,7 +178,7 @@ def get_sessions():
     status = request.args.get("status")
     
     query = """
-        SELECT session_key, apn, status, start_ts, stop_ts, 
+        SELECT SPLIT_PART(session_key, ':', 1) AS session_key, apn, status, start_ts, stop_ts, 
                duration_sec, input_octets, output_octets, record_count,
                imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make
         FROM sessions
@@ -222,8 +223,8 @@ def get_subscriber_report_summary():
 
     where = """
         WHERE ( %s IS NULL OR apn = %s )
-          AND ( %s IS NULL OR received_at::date >= %s )
-          AND ( %s IS NULL OR received_at::date <= %s )
+          AND ( %s IS NULL OR start_ts::date >= %s )
+          AND ( %s IS NULL OR COALESCE(stop_ts, last_update_ts)::date <= %s )
     """
     params = (apn, apn, from_date, from_date, to_date, to_date)
     sub_id = _subscriber_id_expr()
@@ -231,12 +232,12 @@ def get_subscriber_report_summary():
     query = f"""
         SELECT
             COUNT(DISTINCT {sub_id}) AS unique_subscribers,
-            COUNT(DISTINCT session_id) AS total_sessions,
-            COUNT(*) FILTER (WHERE status = 'start') AS total_access_events,
+            COUNT(*) AS total_sessions,
+            SUM(record_count) AS total_access_events,
             COALESCE(SUM(input_octets + output_octets), 0) AS total_volume_bytes,
-            COALESCE(SUM(session_time), 0) AS total_session_time_sec,
+            COALESCE(SUM(duration_sec), 0) AS total_session_time_sec,
             COUNT(DISTINCT apn) AS unique_apns
-        FROM accounting_events
+        FROM sessions
         {where}
     """
     rows = run_query(query, params)
@@ -246,7 +247,7 @@ def get_subscriber_report_summary():
         SELECT
             {sub_id} AS subscriber_id,
             COALESCE(SUM(input_octets + output_octets), 0) AS total_volume_bytes
-        FROM accounting_events
+        FROM sessions
         {where}
         GROUP BY subscriber_id
         ORDER BY total_volume_bytes DESC
@@ -282,32 +283,32 @@ def get_subscriber_reports():
             {sub_id} AS subscriber_id,
             MAX(username) AS username,
             MAX(calling_station) AS calling_station,
-            COUNT(DISTINCT session_id) AS total_sessions,
-            COUNT(*) FILTER (WHERE status = 'start') AS access_count,
-            COUNT(*) FILTER (WHERE status = 'stop') AS disconnect_count,
-            COUNT(*) FILTER (WHERE status = 'interim') AS interim_count,
+            COUNT(*) AS total_sessions,
+            SUM(record_count) AS access_count,
+            COUNT(*) FILTER (WHERE status = 'complete') AS disconnect_count,
+            SUM(record_count) - COUNT(*) FILTER (WHERE status = 'complete') AS interim_count,
             COUNT(DISTINCT apn) AS unique_apns,
             STRING_AGG(DISTINCT apn, ', ' ORDER BY apn) AS apns_accessed,
-            COALESCE(SUM(input_octets), 0) AS total_input_octets,
-            COALESCE(SUM(output_octets), 0) AS total_output_octets,
-            COALESCE(SUM(input_octets + output_octets), 0) AS total_volume_bytes,
-            COALESCE(SUM(session_time), 0) AS total_session_time_sec,
+            SUM(input_octets) AS total_input_octets,
+            SUM(output_octets) AS total_output_octets,
+            SUM(input_octets + output_octets) AS total_volume_bytes,
+            SUM(duration_sec) AS total_session_time_sec,
             ROUND(
-                COALESCE(SUM(session_time), 0)::numeric
-                / NULLIF(COUNT(DISTINCT session_id), 0),
+                COALESCE(SUM(duration_sec), 0)::numeric
+                / NULLIF(COUNT(*), 0),
                 1
             ) AS avg_session_time_sec,
-            MIN(received_at) AS first_access,
-            MAX(received_at) AS last_access,
+            MIN(start_ts) AS first_access,
+            MAX(last_update_ts) AS last_access,
             STRING_AGG(DISTINCT rat_type, ', ' ORDER BY rat_type) FILTER (WHERE rat_type IS NOT NULL) AS rat_types,
             MAX(imsi) AS imsi, MAX(msisdn) AS msisdn, MAX(imei) AS imei, MAX(device_make) AS device_make
-        FROM accounting_events
+        FROM sessions
         WHERE ( %s IS NULL OR apn = %s )
-          AND ( %s IS NULL OR received_at::date >= %s )
-          AND ( %s IS NULL OR received_at::date <= %s )
+          AND ( %s IS NULL OR start_ts::date >= %s )
+          AND ( %s IS NULL OR COALESCE(stop_ts, last_update_ts)::date <= %s )
           AND ( %s IS NULL OR {sub_id} ILIKE %s )
         GROUP BY subscriber_id
-        HAVING COALESCE(SUM(input_octets + output_octets), 0) >= %s
+        HAVING SUM(input_octets + output_octets) >= %s
         ORDER BY total_volume_bytes DESC, access_count DESC
         LIMIT %s
     """
@@ -342,17 +343,17 @@ def get_subscriber_report_detail(subscriber_id):
             {sub_id} AS subscriber_id,
             MAX(username) AS username,
             MAX(calling_station) AS calling_station,
-            COUNT(DISTINCT session_id) AS total_sessions,
-            COUNT(*) FILTER (WHERE status = 'start') AS access_count,
+            COUNT(*) AS total_sessions,
+            SUM(record_count) AS access_count,
             COALESCE(SUM(input_octets + output_octets), 0) AS total_volume_bytes,
-            COALESCE(SUM(session_time), 0) AS total_session_time_sec,
-            MIN(received_at) AS first_access,
-            MAX(received_at) AS last_access
-        FROM accounting_events
+            COALESCE(SUM(duration_sec), 0) AS total_session_time_sec,
+            MIN(start_ts) AS first_access,
+            MAX(last_update_ts) AS last_access
+        FROM sessions
         WHERE {sub_id} = %s
           AND ( %s IS NULL OR apn = %s )
-          AND ( %s IS NULL OR received_at::date >= %s )
-          AND ( %s IS NULL OR received_at::date <= %s )
+          AND ( %s IS NULL OR start_ts::date >= %s )
+          AND ( %s IS NULL OR COALESCE(stop_ts, last_update_ts)::date <= %s )
         GROUP BY subscriber_id
     """
     summary_rows = run_query(
@@ -362,7 +363,7 @@ def get_subscriber_report_detail(subscriber_id):
 
     sessions_query = """
         SELECT
-            session_key, apn, status, start_ts, stop_ts,
+            SPLIT_PART(session_key, ':', 1) AS session_key, apn, status, start_ts, stop_ts,
             duration_sec, input_octets, output_octets, record_count,
             username, calling_station, rat_type, framed_ip,
             imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make

@@ -147,4 +147,7 @@ CREATE TABLE IF NOT EXISTS accounting_daily (
 
 CREATE INDEX IF NOT EXISTS idx_accounting_daily_apn ON accounting_daily (apn, day DESC);
 
+CREATE INDEX IF NOT EXISTS idx_sessions_calling_station ON sessions (calling_station);
+CREATE INDEX IF NOT EXISTS idx_sessions_username ON sessions (username);
+
 COMMENT ON TABLE accounting_daily IS 'Daily rollups derived from accounting_events for high-speed DW queries and per-customer reporting.';

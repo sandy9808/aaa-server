@@ -144,7 +144,7 @@
             <div class="bg-white border rounded-3xl p-5 metric-card">
                 <div class="text-sm text-slate-500 mb-1" title="Sum of all input/output octets reported by RADIUS accounting">Network Data Transferred</div>
                 <div id="stat-volume" class="text-4xl font-semibold tracking-tighter">0</div>
-                <div class="text-xs text-slate-400 mt-1">GB over network (not DB size)</div>
+                <div class="text-xs text-slate-400 mt-1">Total transferred (not DB size)</div>
             </div>
         </div>
 
@@ -530,9 +530,10 @@ ORDER BY total_bytes DESC;</pre>
         // Only real data from DB or empty arrays. No fake/sample data to ensure realtime from database.
 
         function formatBytes(bytes) {
-            if (!bytes) return '0 B';
+            bytes = Number(bytes);
+            if (isNaN(bytes) || bytes <= 0) return '0 B';
             const k = 1024;
-            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
             const i = Math.floor(Math.log(bytes) / Math.log(k));
             return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
         }
@@ -713,7 +714,7 @@ ORDER BY total_bytes DESC;</pre>
             if (!summary) return;
             document.getElementById('sub-stat-unique').textContent = (summary.unique_subscribers || 0).toLocaleString();
             document.getElementById('sub-stat-access').textContent = (summary.total_access_events || 0).toLocaleString();
-            document.getElementById('sub-stat-volume').textContent = (summary.total_volume_gb || 0) + ' GB';
+            document.getElementById('sub-stat-volume').textContent = formatBytes(summary.total_volume_bytes || 0);
             const top = summary.top_subscriber_id || '-';
             document.getElementById('sub-stat-top').textContent = top;
             document.getElementById('sub-stat-top').title = top;
@@ -926,7 +927,7 @@ ORDER BY total_bytes DESC;</pre>
                     document.getElementById('stat-cdrs').textContent = statsRes.total_cdrs || 0;
                     document.getElementById('stat-active').textContent = statsRes.active_sessions || 0;
                     document.getElementById('stat-apns').textContent = statsRes.unique_apns || 0;
-                    document.getElementById('stat-volume').textContent = statsRes.total_volume_gb || 0;
+                    document.getElementById('stat-volume').textContent = formatBytes(statsRes.total_volume_bytes || 0);
                 }
                 const lastEl = document.getElementById('last-update');
                 if (lastEl) lastEl.textContent = 'Last updated: ' + new Date().toLocaleTimeString();
