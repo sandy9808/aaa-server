@@ -383,6 +383,56 @@ If none are found, it prints a helpful error and exits. This makes the script wo
 
 This script is purpose-built for validating a **carrier-grade, Kubernetes-native RADIUS Accounting Proxy** handling ≥500 TPS with full 3GPP attribute support.
 
+## 10. Math & Projections for a 30-Minute Soak Test (1800s)
+
+If you run the load test script with `--duration 1800` (30 minutes) at the default rate of `500 TPS` (packets per second), the traffic generator executes three sequential 10-minute phases (`600s` each):
+
+### Phase 1: Start Phase (0s – 600s)
+* **Active Stream:** Only the `Start` streams are active.
+* **Duration:** 10 minutes (600 seconds).
+* **TX Packets:** `500 PPS * 600s = 300,000` packets.
+* **Database Impact:**
+  * `accounting_events` table gets `300,000` raw `start` records.
+  * `sessions` table creates `768` unique active sessions (`256` sessions per APN across `3` APNs). Each session maps to a unique generated subscriber ID (IMSI/MSISDN).
+  * **Dashboard UI Metrics:**
+    * *Total Events:* `300,000`
+    * *Complete CDRs:* `0` (no sessions are closed yet)
+    * *Active Sessions:* `768`
+    * *Network Data Transferred:* `0 B` (Start packets contain `0` octets)
+
+### Phase 2: Interim Phase (600s – 1200s)
+* **Active Stream:** Only the `Interim` streams are active.
+* **Duration:** 10 minutes (600 seconds).
+* **TX Packets:** `500 PPS * 600s = 300,000` packets.
+* **Octets per Packet:** `input_octets = 25,000`, `output_octets = 35,000` (Total = `60,000` bytes).
+* **Database Impact:**
+  * `accounting_events` gets `300,000` raw `interim` records.
+  * `sessions` updates its `record_count` and stores the maximum octets per session (which is `25,000` input and `35,000` output bytes). Because of the `GREATEST()` aggregation, these fields are NOT summed per interim packet (preventing double-counting).
+  * **Dashboard UI Metrics:**
+    * *Total Events:* `600,000` (cumulative)
+    * *Complete CDRs:* `0`
+    * *Active Sessions:* `768`
+    * *Network Data Transferred:* `768 sessions * 60,000 bytes = 46,080,000 bytes ≈ 43.9 MB` (total across the entire network)
+    * *Per-Subscriber Utilization:* Each of the `768` unique subscribers shows `58.6 KB` total volume (`↓34.2 KB` output / `↑24.4 KB` input).
+
+### Phase 3: Stop Phase (1200s – 1800s)
+* **Active Stream:** Only the `Stop` streams are active.
+* **Duration:** 10 minutes (600 seconds).
+* **TX Packets:** `500 PPS * 600s = 300,000` packets.
+* **Octets per Packet:** `input_octets = 50,000`, `output_octets = 70,000` (Total = `120,000` bytes).
+* **Database Impact:**
+  * `accounting_events` gets `300,000` raw `stop` records.
+  * `sessions` sets `stop_ts`, status = `'complete'`, and updates octets to the final greatest values: `50,000` input and `70,000` output bytes.
+  * **Dashboard UI Metrics (Final State):**
+    * *Total Events:* `900,000`
+    * *Complete CDRs:* `768` (all sessions are now complete)
+    * *Active Sessions:* `0`
+    * *Network Data Transferred:* `768 sessions * 120,000 bytes = 92,160,000 bytes ≈ 87.89 MB`
+    * *Per-Subscriber Utilization:* Each unique subscriber will show:
+      * **Utilization:** `117.2 KB` (`↓68.4 KB` output / `↑48.8 KB` input).
+      * **Sessions:** `1`.
+      * **Access Events:** `~1,171` events (1 Start, ~585 Interims, ~585 Stops distributed per session).
+
 ---
 
 **Author note for future maintainers:**  
