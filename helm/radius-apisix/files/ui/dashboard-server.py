@@ -363,7 +363,7 @@ def get_subscriber_reports():
     search = request.args.get("search")
 
     sub_id = _subscriber_id_expr()
-    query = f"""
+    query = """
         SELECT
             {sub_id} AS subscriber_id,
             MAX(username) AS username,
@@ -430,7 +430,7 @@ def get_subscriber_report_detail(subscriber_id):
     to_date = request.args.get("to")
     sub_id = _subscriber_id_expr()
 
-    summary_query = f"""
+    summary_query = """
         SELECT
             {sub_id} AS subscriber_id,
             MAX(username) AS username,
@@ -474,16 +474,14 @@ def get_subscriber_report_detail(subscriber_id):
             imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make
         FROM sessions
         WHERE (calling_station = %s OR username = %s)
-          AND ( %s::text IS NULL OR apn = %s )
-          AND ( %s::text IS NULL OR start_ts::date >= %s )
-          AND ( %s::text IS NULL OR COALESCE(stop_ts, last_update_ts)::date <= %s )
+          {where_clause}
         ORDER BY last_update_ts DESC
         LIMIT 50
     """
     sessions_query = sessions_query.format(where_clause=where_clause)
     session_rows = run_query(sessions_query, tuple([subscriber_id, subscriber_id] + params[1:]))
 
-    access_query = f"""
+    access_query = """
         SELECT
             received_at, apn, status, session_id, charging_id,
             session_time, input_octets, output_octets, rat_type, framed_ip,
