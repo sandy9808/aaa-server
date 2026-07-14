@@ -98,6 +98,11 @@ spec:
             - name: apisix-route
               mountPath: /usr/local/apisix/conf/apisix.yaml
               subPath: apisix.yaml
+            {{- if .Values.apisix.accessLog.pvcName }}
+            - name: shared-logs
+              mountPath: /mnt/apisix-logs
+              subPath: apisix-logs
+            {{- end }}
             {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled .Values.grafana.enabled }}
             - name: apisix-lua-plugins
               mountPath: /usr/local/apisix/apisix/stream/plugins/radius-traffic-metrics.lua
@@ -118,6 +123,11 @@ spec:
         - name: apisix-route
           configMap:
             name: apisix-route
+        {{- if .Values.apisix.accessLog.pvcName }}
+        - name: shared-logs
+          persistentVolumeClaim:
+            claimName: {{ .Values.apisix.accessLog.pvcName }}
+        {{- end }}
         {{- if or .Values.apisix.scaling.enabled .Values.apisix.accessLog.enabled .Values.grafana.enabled }}
         - name: apisix-lua-plugins
           configMap:

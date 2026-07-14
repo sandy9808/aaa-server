@@ -114,8 +114,10 @@ apisix:
       memory: "1Gi"
   accessLog:
     enabled: true
-    # Stream UDP access log destination (use /dev/stdout for kubectl logs)
-    path: /dev/stdout
+    # Stream UDP access log destination (shared volume path matching iperf apisix)
+    path: /mnt/apisix-logs/access_stream.log
+    # PVC name for storing APISIX access/error logs
+    pvcName: iperf-log
   scaling:
     enabled: false
     tpsPerReplica: 170

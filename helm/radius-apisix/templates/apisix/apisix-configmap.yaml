@@ -66,15 +66,15 @@ data:
         # Increase only if you have long-lived UDP flows; for RADIUS keep small.
         udp_timeout: {{ .Values.apisix.udpTimeout | default "5s" }}
         enable_access_log: true
-        access_log: {{ .Values.apisix.accessLog.path | default "/dev/stdout" }}
+        access_log: {{ .Values.apisix.accessLog.path | default "/mnt/apisix-logs/access_stream.log" }}
         access_log_format: |
-          [$time_local] | Client: $remote_addr:$remote_port | Upstream: $upstream_addr | Proto: $protocol | Status: $status | SessionTime: $session_time | UpstreamConnect: $upstream_connect_time | UpstreamFirstByte: $upstream_first_byte_time | UpstreamSession: $upstream_session_time | BytesIn: $bytes_received | BytesOut: $bytes_sent
+          [$time_local] | Client IP: $remote_addr | Upstream IP: $upstream_addr | Protocol: $protocol | Status Code: $status | Session Time: $session_time sec
         access_log_format_escape: default
         lua_shared_dict:
           etcd-cluster-health-check-stream: 10m
           lrucache-lock-stream: 10m
           worker-events-stream: 10m
           tars-stream: 1m
-      error_log_level: warn
-      error_log: /dev/stderr
+      error_log_level: error
+      error_log: /mnt/apisix-logs/error.log
 {{- end }}
