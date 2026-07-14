@@ -290,6 +290,7 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
 
     for idx, (name, apn, status_type, pg_id) in enumerate(stream_configs):
         pps_per_stream = pps_total * (weights[idx] / total_weight)
+        status_name = "Start" if status_type == 1 else ("Interim" if status_type == 3 else "Stop")
 
         l2 = Ether(src=src_mac, dst=dst_mac)
         if not no_vlan:
