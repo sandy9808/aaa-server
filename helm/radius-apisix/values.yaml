@@ -117,9 +117,9 @@ apisix:
     # Stream UDP access log destination (shared volume path matching iperf apisix)
     path: /mnt/apisix-logs/access_stream.log
     # PVC name for storing APISIX access/error logs
-    pvcName: iperf-log
+    pvcName: apisix-log-pvc
     # Set to true to let Helm create the PVC (useful for standalone deployments)
-    createPVC: false
+    createPVC: true
   scaling:
     enabled: false
     tpsPerReplica: 170
