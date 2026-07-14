@@ -118,6 +118,8 @@ apisix:
     path: /mnt/apisix-logs/access_stream.log
     # PVC name for storing APISIX access/error logs
     pvcName: iperf-log
+    # Set to true to let Helm create the PVC (useful for standalone deployments)
+    createPVC: false
   scaling:
     enabled: false
     tpsPerReplica: 170

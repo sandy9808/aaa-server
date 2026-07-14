@@ -1,0 +1,14 @@
+{{- if and .Values.apisix.enabled .Values.apisix.accessLog.enabled .Values.apisix.accessLog.createPVC }}
+kind: PersistentVolumeClaim
+apiVersion: v1
+metadata:
+  name: {{ .Values.apisix.accessLog.pvcName }}
+  namespace: {{ include "radius-apisix.namespace" . }}
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: ocs-storagecluster-cephfs
+{{- end }}
