@@ -218,9 +218,9 @@ def get_events():
                input_packets, output_packets, interim_interval, event_time, raw_json,
                imsi, msisdn, imei, cell_id, plmn, serving_gw, device_make
         FROM accounting_events
-        WHERE (COALESCE(input_octets,0) + COALESCE(output_octets,0)) >= %s
+        WHERE 1=1
     """
-    params = [min_volume]
+    params = []
     
     if apn:
         query += " AND apn = %s"
@@ -234,6 +234,9 @@ def get_events():
     if to_date:
         query += " AND received_at::date <= %s"
         params.append(to_date)
+    if min_volume > 0:
+        query += " AND (COALESCE(input_octets,0) + COALESCE(output_octets,0)) >= %s"
+        params.append(min_volume)
 
     query += " ORDER BY received_at DESC LIMIT %s"
     params.append(row_limit)
@@ -559,7 +562,7 @@ def export_reports():
         query = f"SELECT {sub_id} AS subscriber_id, MAX(username) AS username, MAX(calling_station) AS calling_station, MAX(imsi) as imsi, MAX(imei) as imei, COUNT(*) AS access_count, SUM(input_octets + output_octets) AS total_volume_bytes FROM accounting_events WHERE 1=1 {where_clause} GROUP BY subscriber_id HAVING SUM(input_octets + output_octets) >= %s ORDER BY total_volume_bytes DESC LIMIT 10000"
         params.append(min_volume)
         rows = run_query(query, tuple(params)) or []
-    else:
+    if request.args.get("type") == "events":
         where_clause = ""
         params = []
         if apn:
@@ -574,8 +577,11 @@ def export_reports():
         if to_date:
             where_clause += " AND received_at::date <= %s"
             params.append(to_date)
-        query = f"SELECT received_at, apn, status, session_id, imsi, imei, msisdn, cell_id, plmn, serving_gw, device_make, input_octets, output_octets FROM accounting_events WHERE ((input_octets + output_octets) >= %s) {where_clause} ORDER BY received_at DESC LIMIT 10000"
-        params.insert(0, min_volume)
+        if min_volume > 0:
+            where_clause += " AND ((input_octets + output_octets) >= %s)"
+            params.append(min_volume)
+            
+        query = f"SELECT received_at, apn, status, session_id, imsi, imei, msisdn, cell_id, plmn, serving_gw, device_make, input_octets, output_octets FROM accounting_events WHERE 1=1 {where_clause} ORDER BY received_at DESC LIMIT 10000"
         rows = run_query(query, tuple(params)) or []
 
     if fmt == "csv":
