@@ -478,7 +478,13 @@ ORDER BY total_bytes DESC;</pre>
             if (reportType === 'subscribers') {
                 qs = buildSubscriberReportParams();
             } else {
-                qs = `apn=${document.getElementById('filter-apn-events').value || ''}&from=${document.getElementById('filter-from').value || ''}&to=${document.getElementById('filter-to').value || ''}`;
+                qs = new URLSearchParams({
+                    apn: document.getElementById('filter-apn-events').value,
+                    status: document.getElementById('filter-status').value,
+                    min_volume: document.getElementById('filter-vol').value,
+                    from: document.getElementById('filter-from').value,
+                    to: document.getElementById('filter-to').value
+                }).toString();
             }
             window.open(`/api/reports/export?report=${reportType}&format=${format}&${qs}`, '_blank');
         }

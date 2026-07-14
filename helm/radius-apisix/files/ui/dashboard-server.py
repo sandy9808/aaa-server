@@ -139,12 +139,12 @@ def get_stats():
 @app.route("/api/events")
 def get_events():
     logger.info("[DB POLL] /api/events called")
-    limit = int(request.args.get("limit", 50))
-    apn = request.args.get("apn")
-    status = request.args.get("status")
-    from_date = request.args.get("from")
-    to_date = request.args.get("to")
-    min_volume = int(request.args.get("min_volume", 0)) * 1024 * 1024  # MB to bytes
+    limit = int(request.args.get("limit", 50) or 50)
+    apn = request.args.get("apn") or None
+    status = request.args.get("status") or None
+    from_date = request.args.get("from") or None
+    to_date = request.args.get("to") or None
+    min_volume = int(request.args.get("min_volume", 0) or 0) * 1024 * 1024  # MB to bytes
 
     query = """
         SELECT received_at, apn, status, session_id, charging_id, 
@@ -424,24 +424,34 @@ def get_unique_calling():
 def serve_dashboard():
     return send_from_directory('/app', 'dashboard.html')
 
+@app.route('/api-docs')
+def serve_swagger_ui():
+    return send_from_directory('/app', 'swagger.html')
+
+@app.route('/swagger.yaml')
+def serve_swagger_yaml():
+    return send_from_directory('/app', 'swagger.yaml')
+
 
 @app.route("/api/reports/export")
 def export_reports():
     logger.info("[EXPORT] /api/reports/export called")
     fmt = request.args.get("format", "csv")
     report_type = request.args.get("report", "events")
-    apn = request.args.get("apn")
-    from_date = request.args.get("from")
-    to_date = request.args.get("to")
+    apn = request.args.get("apn") or None
+    status = request.args.get("status") or None
+    from_date = request.args.get("from") or None
+    to_date = request.args.get("to") or None
+    min_volume = int(request.args.get("min_volume", 0) or 0) * 1024 * 1024
     
     # Quick DB query for export
     if report_type == "subscribers":
         sub_id = _subscriber_id_expr()
-        query = f"SELECT {sub_id} AS subscriber_id, MAX(username) AS username, MAX(calling_station) AS calling_station, MAX(imsi) as imsi, MAX(imei) as imei, COUNT(*) AS access_count, SUM(input_octets + output_octets) AS total_volume_bytes FROM accounting_events WHERE (%s IS NULL OR apn = %s) AND (%s IS NULL OR received_at::date >= %s) AND (%s IS NULL OR received_at::date <= %s) GROUP BY subscriber_id ORDER BY total_volume_bytes DESC LIMIT 10000"
-        rows = run_query(query, (apn, apn, from_date, from_date, to_date, to_date)) or []
+        query = f"SELECT {sub_id} AS subscriber_id, MAX(username) AS username, MAX(calling_station) AS calling_station, MAX(imsi) as imsi, MAX(imei) as imei, COUNT(*) AS access_count, SUM(input_octets + output_octets) AS total_volume_bytes FROM accounting_events WHERE (%s IS NULL OR apn = %s) AND (%s IS NULL OR received_at::date >= %s) AND (%s IS NULL OR received_at::date <= %s) GROUP BY subscriber_id HAVING SUM(input_octets + output_octets) >= %s ORDER BY total_volume_bytes DESC LIMIT 10000"
+        rows = run_query(query, (apn, apn, from_date, from_date, to_date, to_date, min_volume)) or []
     else:
-        query = "SELECT received_at, apn, status, session_id, imsi, imei, msisdn, cell_id, plmn, serving_gw, device_make, input_octets, output_octets FROM accounting_events WHERE (%s IS NULL OR apn = %s) AND (%s IS NULL OR received_at::date >= %s) AND (%s IS NULL OR received_at::date <= %s) ORDER BY received_at DESC LIMIT 10000"
-        rows = run_query(query, (apn, apn, from_date, from_date, to_date, to_date)) or []
+        query = "SELECT received_at, apn, status, session_id, imsi, imei, msisdn, cell_id, plmn, serving_gw, device_make, input_octets, output_octets FROM accounting_events WHERE (%s IS NULL OR apn = %s) AND (%s IS NULL OR status = %s) AND (%s IS NULL OR received_at::date >= %s) AND (%s IS NULL OR received_at::date <= %s) AND ((input_octets + output_octets) >= %s) ORDER BY received_at DESC LIMIT 10000"
+        rows = run_query(query, (apn, apn, status, status, from_date, from_date, to_date, to_date, min_volume)) or []
 
     if fmt == "csv":
         si = io.StringIO()

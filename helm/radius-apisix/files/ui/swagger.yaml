@@ -1,0 +1,162 @@
+openapi: 3.0.0
+info:
+  title: Data Warehouse Analytics API
+  description: API for retrieving telecom accounting data, subscriber metrics, and raw events from the PostgreSQL database.
+  version: 1.0.0
+servers:
+  - url: /
+paths:
+  /api/summary:
+    get:
+      summary: Get top-level dashboard KPI summary
+      responses:
+        '200':
+          description: A summary object containing counts for events, sessions, active sessions, unique APNs, devices, and volume.
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/events:
+    get:
+      summary: Get raw accounting events
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+        - in: query
+          name: apn
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [start, stop, interim-update]
+        - in: query
+          name: min_volume
+          schema:
+            type: integer
+            description: Minimum volume in MB
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: A list of raw accounting events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+  /api/sessions:
+    get:
+      summary: Get correlated sessions
+      responses:
+        '200':
+          description: A list of correlated session data
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+  /api/subscribers:
+    get:
+      summary: Get subscriber aggregate usage
+      responses:
+        '200':
+          description: A list of aggregated usage per subscriber (MSISDN/IMSI)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+  /api/unique-calling:
+    get:
+      summary: Get unique calling stations (devices)
+      responses:
+        '200':
+          description: Event counts grouped by calling station
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+  /api/unique-apns:
+    get:
+      summary: Get unique APNs
+      responses:
+        '200':
+          description: Event counts grouped by APN
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+  /api/reports/export:
+    get:
+      summary: Export a report as a file
+      parameters:
+        - in: query
+          name: report
+          schema:
+            type: string
+            enum: [events, subscribers]
+            default: events
+        - in: query
+          name: format
+          schema:
+            type: string
+            enum: [csv, xls, pdf]
+            default: csv
+        - in: query
+          name: apn
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+        - in: query
+          name: min_volume
+          schema:
+            type: integer
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The exported file
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
