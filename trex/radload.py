@@ -26,7 +26,6 @@ aligned with atp-42_23062022.pcap:
   Optional overrides:
 
     python3 radload.py --target 2405:200:5f02:a392:cafe::7 --pps 500
-    python3 radload.py --profile-file /path/to/custom_profile.json
     python3 radload.py --no-vlan
 """
 
@@ -34,42 +33,36 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import os
 import random
 import struct
 import sys
 import time
-from dataclasses import dataclass, field
 from typing import List, Tuple
 
-_USE_UDP_DIRECT = "--udp-direct" in sys.argv
-
 # ── TRex client library (STL mode only) ──────────────────────────
-if not _USE_UDP_DIRECT:
-    _TREX_PATHS = [
-        os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                     "automation", "trex_control_plane", "interactive"),
-        "/opt/trex/v3.06/automation/trex_control_plane/interactive",
-        "/opt/trex/automation/trex_control_plane/interactive",
-    ]
+_TREX_PATHS = [
+    os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                 "automation", "trex_control_plane", "interactive"),
+    "/opt/trex/v3.06/automation/trex_control_plane/interactive",
+    "/opt/trex/automation/trex_control_plane/interactive",
+]
+for _path in _TREX_PATHS:
+    if os.path.isdir(_path):
+        sys.path.insert(0, _path)
+        break
+else:
+    print("[!] TRex client library not found. Start the TRex server first:")
+    print("    /opt/trex/v3.06/t-rex-64 -i -c 4 --cfg /etc/trex_cfg_radius.yaml")
+    print("[!] Searched:")
     for _path in _TREX_PATHS:
-        if os.path.isdir(_path):
-            sys.path.insert(0, _path)
-            break
-    else:
-        print("[!] TRex client library not found. Start the TRex server first:")
-        print("    /opt/trex/v3.06/t-rex-64 -i -c 4 --cfg /etc/trex_cfg_radius.yaml")
-        print("[!] Or use --udp-direct for minikube (no TRex server required).")
-        print("[!] Searched:")
-        for _path in _TREX_PATHS:
-            print(f"    {_path}")
-        sys.exit(1)
+        print(f"    {_path}")
+    sys.exit(1)
 
-    from trex.stl.api import *  # noqa: E402,F403
-    from scapy.all import Dot1Q  # noqa: E402
+from trex.stl.api import *  # noqa: E402,F403
+from scapy.all import Dot1Q  # noqa: E402
 
-# ── RADIUS packet profile (from atp-42_23062022.pcap) ───────────
+# ── RADIUS packet constants (from atp-42_23062022.pcap) ─────────
 VENDOR_3GPP = 0x000028AF
 SGSN_MCC_MNC = "405861"
 GGSN_MCC_MNC = "405874"
@@ -95,19 +88,9 @@ DEFAULT_STREAMS: List[Tuple[str, str, int, int]] = [
 ]
 STREAM_WEIGHTS = [11, 11, 11, 11, 11, 11, 11, 11, 12]
 
-# Built-in PCAP profile — no external JSON required
-BUILTIN_PCAP_PROFILE = {
-    "imsi_prefix": "91575325",
-    "sample_packets": [{
-        "nas_ipv6_hex": "240502000350eeee0010197600000001",
-        "nas_identifier": "PGW",
-        "framed_interface_id_hex": "000000002c4a9802",
-        "framed_ipv6_prefix_hex": "004024050203500375c6",
-        "vsa_8": "405874",
-        "vsa_9": "405873",
-        "vsa_18": "405874",
-    }],
-}
+IMSI_PREFIX = "91575325"
+NAS_IDENTIFIER = "PGW"
+GPRS_QOS = b"08-009000CCC_VF_GPRS_PRE"
 
 # Ether(14) / Dot1Q(4) / IPv6(40) / UDP(8) / RADIUS
 OFF_IPV6 = 18
@@ -119,26 +102,6 @@ OFF_IPV4 = 14
 OFF_IPV4_SRC = 26
 OFF_UDP_IPV4 = 34
 OFF_UDP_SPORT_IPV4 = 34
-
-
-@dataclass
-class PacketProfile:
-    imsi_prefix: str = "91575325"
-    nas_ipv6_hex: str = NAS_IPV6_HEX
-    nas_identifier: str = "PGW"
-    gprs_qos: bytes = b"08-009000CCC_VF_GPRS_PRE"
-    sgsn_mcc_mnc: str = SGSN_MCC_MNC
-    ggsn_mcc_mnc: str = GGSN_MCC_MNC
-    rat_mcc_mnc: str = RAT_MCC_MNC
-    imsi_mcc_mnc: str = IMSI_MCC_MNC
-    framed_interface_id: bytes = field(default_factory=lambda: FRAMED_INTERFACE_ID)
-    framed_ipv6_prefix: bytes = field(default_factory=lambda: FRAMED_IPV6_PREFIX)
-    streams: List[Tuple[str, str, int, int]] = field(
-        default_factory=lambda: list(DEFAULT_STREAMS)
-    )
-    stream_weights: List[int] = field(default_factory=lambda: list(STREAM_WEIGHTS))
-    include_dual_stack: bool = True
-    include_vlan: bool = True
 
 
 def build_attr(attr_type: int, value) -> bytes:
@@ -155,9 +118,9 @@ def build_vsa(vendor_id: int, vsa_type: int, vsa_value) -> bytes:
     return struct.pack("BB", 26, outer_len) + struct.pack("!I", vendor_id) + vsa_sub
 
 
-def generate_imsi(profile: PacketProfile) -> str:
+def generate_imsi() -> str:
     suffix = random.randint(1000000, 9999999)
-    return f"{profile.imsi_prefix}{suffix:07d}"[:15]
+    return f"{IMSI_PREFIX}{suffix:07d}"[:15]
 
 
 def generate_session_id(prefix: str = "240502000350EEEE00103331") -> str:
@@ -173,7 +136,6 @@ def build_radius_accounting_request(
     acct_status_type: int,
     shared_secret: bytes,
     identifier: int = 0x42,
-    profile: PacketProfile | None = None,
     session_id: bytes | None = None,
     imsi: str | None = None,
     framed_ip: bytes | None = None,
@@ -184,26 +146,24 @@ def build_radius_accounting_request(
     session_time: int | None = None,
     interim_interval: int = 60,
 ) -> bytes:
-    profile = profile or PacketProfile()
     called_station_b = (called_station.encode()
                         if isinstance(called_station, str) else called_station)
 
-    imsi = imsi or generate_imsi(profile)
+    imsi = imsi or generate_imsi()
     user_name = f"{imsi}@{called_station_b.decode()}".encode()
     session_id = session_id or generate_session_id().encode()
     framed_ip = framed_ip or generate_framed_ip()
 
     attrs = bytearray()
     attrs += build_attr(1, user_name)
-    attrs += build_attr(95, bytes.fromhex(profile.nas_ipv6_hex))
-    attrs += build_attr(32, profile.nas_identifier.encode())
+    attrs += build_attr(95, bytes.fromhex(NAS_IPV6_HEX))
+    attrs += build_attr(32, NAS_IDENTIFIER.encode())
     attrs += build_attr(6, struct.pack("!I", 2))
     attrs += build_attr(7, struct.pack("!I", 7))
     attrs += build_attr(8, framed_ip)
 
-    if profile.include_dual_stack:
-        attrs += build_attr(96, profile.framed_interface_id)
-        attrs += build_attr(97, profile.framed_ipv6_prefix)
+    attrs += build_attr(96, FRAMED_INTERFACE_ID)
+    attrs += build_attr(97, FRAMED_IPV6_PREFIX)
 
     attrs += build_attr(30, called_station_b)
     attrs += build_attr(31, imsi.encode())
@@ -238,18 +198,18 @@ def build_radius_accounting_request(
     attrs += build_attr(55, struct.pack("!I", int(time.time())))
 
     v = VENDOR_3GPP
-    attrs += build_vsa(v, 1, f"{profile.imsi_mcc_mnc}{imsi[6:]}".encode())
+    attrs += build_vsa(v, 1, f"{IMSI_MCC_MNC}{imsi[6:]}".encode())
     attrs += build_vsa(v, 2, struct.pack("!I", random.randint(0, 0xFFFFFF)))
     attrs += build_vsa(v, 3, struct.pack("!I", 0))
-    attrs += build_vsa(v, 5, profile.gprs_qos)
-    attrs += build_vsa(v, 8, profile.sgsn_mcc_mnc.encode())
-    attrs += build_vsa(v, 9, profile.ggsn_mcc_mnc.encode())
+    attrs += build_vsa(v, 5, GPRS_QOS)
+    attrs += build_vsa(v, 8, SGSN_MCC_MNC.encode())
+    attrs += build_vsa(v, 9, GGSN_MCC_MNC.encode())
     attrs += build_vsa(v, 10, b"5")
     attrs += build_vsa(v, 12, b"0")
     attrs += build_vsa(v, 13, b"0000")
     attrs += build_vsa(v, 15, VSA_USER_LOCATION)
     attrs += build_vsa(v, 16, VSA_MS_TIMEZONE)
-    attrs += build_vsa(v, 18, profile.rat_mcc_mnc.encode())
+    attrs += build_vsa(v, 18, RAT_MCC_MNC.encode())
     attrs += build_vsa(v, 21, struct.pack("!B", 6))
     attrs += build_vsa(v, 22, VSA_SECONDARY_RAT)
     attrs += build_vsa(v, 23, struct.pack("!H", 0x2200))
@@ -263,45 +223,11 @@ def build_radius_accounting_request(
     return header + authenticator + bytes(attrs)
 
 
-def apply_profile_data(profile: PacketProfile, data: dict) -> PacketProfile:
-    if data.get("imsi_prefix"):
-        profile.imsi_prefix = data["imsi_prefix"]
-    samples = data.get("sample_packets", [])
-    if samples:
-        s = samples[0]
-        if s.get("nas_ipv6_hex"):
-            profile.nas_ipv6_hex = s["nas_ipv6_hex"]
-        if s.get("nas_identifier"):
-            profile.nas_identifier = s["nas_identifier"]
-        if s.get("framed_interface_id_hex"):
-            profile.framed_interface_id = bytes.fromhex(s["framed_interface_id_hex"])
-        if s.get("framed_ipv6_prefix_hex"):
-            profile.framed_ipv6_prefix = bytes.fromhex(s["framed_ipv6_prefix_hex"])
-        if s.get("vsa_8"):
-            profile.sgsn_mcc_mnc = s["vsa_8"]
-        if s.get("vsa_9"):
-            profile.ggsn_mcc_mnc = s["vsa_9"]
-        if s.get("vsa_18"):
-            profile.rat_mcc_mnc = s["vsa_18"]
-    return profile
-
-
-def load_profile(path: str = "") -> PacketProfile:
-    profile = PacketProfile()
-    apply_profile_data(profile, BUILTIN_PCAP_PROFILE)
-    if not path:
-        return profile
-    with open(path) as f:
-        return apply_profile_data(profile, json.load(f))
-
-
 def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
-                       vlan_id, pps_total, shared_secret, profile, no_vlan,
+                       vlan_id, pps_total, shared_secret, no_vlan,
                        use_ipv4=False):
-    stream_configs = profile.streams or DEFAULT_STREAMS
-    weights = profile.stream_weights
-    if len(weights) != len(stream_configs):
-        weights = [1] * len(stream_configs)
+    stream_configs = DEFAULT_STREAMS
+    weights = STREAM_WEIGHTS
 
     if use_ipv4:
         vm = STLScVmRaw([
@@ -335,7 +261,7 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
             session_pools[apn] = []
             for _ in range(256):
                 session_pools[apn].append({
-                    "imsi": generate_imsi(profile),
+                    "imsi": generate_imsi(),
                     "session_id": generate_session_id(),
                     "framed_ip": generate_framed_ip(),
                 })
@@ -344,7 +270,7 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
         pps_per_stream = pps_total * (weights[idx] / total_weight)
 
         l2 = Ether(src=src_mac, dst=dst_mac)
-        if not no_vlan and profile.include_vlan:
+        if not no_vlan:
             l2 = l2 / Dot1Q(vlan=vlan_id)
         if use_ipv4:
             from scapy.all import IP  # noqa: WPS433
@@ -359,7 +285,6 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
                 acct_status_type=status_type,
                 shared_secret=shared_secret,
                 identifier=rid,
-                profile=profile,
                 session_id=sess_data["session_id"].encode(),
                 imsi=sess_data["imsi"],
                 framed_ip=sess_data["framed_ip"],
@@ -386,175 +311,8 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
     return streams
 
 
-def _weighted_stream_choice(stream_configs, weights):
-    total = sum(weights)
-    pick = random.uniform(0, total)
-    acc = 0.0
-    for idx, cfg in enumerate(stream_configs):
-        acc += weights[idx]
-        if pick <= acc:
-            return cfg
-    return stream_configs[-1]
-
-
-def run_udp_direct_load_test(args) -> int:
-    """Minikube/k8s mode: send RADIUS Accounting UDP payloads simulating session lifecycle."""
-    import socket
-
-    profile = load_profile(args.profile_file)
-    secret = args.secret.encode()
-    stream_configs = profile.streams or DEFAULT_STREAMS
-
-    apns = list(set(cfg[1] for cfg in stream_configs))
-    if not apns:
-        apns = ["OLA.Electric", "Ather.Motors", "JIOCIOT2"]
-
-    target_port = 1813
-    family = socket.AF_INET6 if ":" in args.target else socket.AF_INET
-    sock = socket.socket(family, socket.SOCK_DGRAM)
-    interval = 1.0 / max(args.pps, 1)
-    end_at = time.time() + args.duration
-    sent = 0
-    t0 = time.time()
-
-    active_sessions = []
-
-    print(f"\n[*] UDP-direct mode → {args.target}:{target_port}")
-    print(f"[*] Simulating real session lifecycles for APNs: {', '.join(apns)}")
-    print(f"[*] Rate: {args.pps} PPS, Duration: {args.duration}s, Interim Interval: {args.interim_interval}s\n")
-
-    try:
-        while time.time() < end_at:
-            now = time.time()
-            packet_sent = False
-
-            # Check if any active session is due for an Interim or Stop
-            due_session = None
-            for s in active_sessions:
-                if now - s["last_packet_time"] >= args.interim_interval:
-                    due_session = s
-                    break
-
-            if due_session is not None:
-                s = due_session
-                if s["state"] in ("START", "INTERIM"):
-                    if s["interim_count"] < s["max_interims"]:
-                        # Send Interim-Update
-                        s["state"] = "INTERIM"
-                        s["interim_count"] += 1
-                        s["session_time"] = int(now - s["start_time"])
-                        s["input_octets"] += random.randint(5000, 50000)
-                        s["output_octets"] += random.randint(5000, 50000)
-                        s["input_packets"] += random.randint(100, 1000)
-                        s["output_packets"] += random.randint(100, 1000)
-                        s["last_packet_time"] = now
-
-                        payload = build_radius_accounting_request(
-                            called_station=s["apn"],
-                            acct_status_type=3,  # Interim-Update
-                            shared_secret=secret,
-                            identifier=random.randint(0, 255),
-                            profile=profile,
-                            session_id=s["session_id"].encode(),
-                            imsi=s["imsi"],
-                            framed_ip=s["framed_ip"],
-                            input_octets=s["input_octets"],
-                            output_octets=s["output_octets"],
-                            input_packets=s["input_packets"],
-                            output_packets=s["output_packets"],
-                            session_time=s["session_time"],
-                            interim_interval=args.interim_interval,
-                        )
-                        sock.sendto(payload, (args.target, target_port))
-                        sent += 1
-                        packet_sent = True
-                    else:
-                        # Send Stop
-                        s["state"] = "STOP"
-                        s["session_time"] = int(now - s["start_time"])
-                        s["input_octets"] += random.randint(5000, 50000)
-                        s["output_octets"] += random.randint(5000, 50000)
-                        s["input_packets"] += random.randint(100, 1000)
-                        s["output_packets"] += random.randint(100, 1000)
-
-                        payload = build_radius_accounting_request(
-                            called_station=s["apn"],
-                            acct_status_type=2,  # Stop
-                            shared_secret=secret,
-                            identifier=random.randint(0, 255),
-                            profile=profile,
-                            session_id=s["session_id"].encode(),
-                            imsi=s["imsi"],
-                            framed_ip=s["framed_ip"],
-                            input_octets=s["input_octets"],
-                            output_octets=s["output_octets"],
-                            input_packets=s["input_packets"],
-                            output_packets=s["output_packets"],
-                            session_time=s["session_time"],
-                            interim_interval=args.interim_interval,
-                        )
-                        sock.sendto(payload, (args.target, target_port))
-                        sent += 1
-                        packet_sent = True
-                        active_sessions.remove(s)
-
-            # If no existing session is due, or active pool is low, start a new session (send START)
-            if not packet_sent:
-                apn = random.choice(apns)
-                imsi = generate_imsi(profile)
-                sess_id = generate_session_id()
-                framed_ip = generate_framed_ip()
-
-                new_sess = {
-                    "session_id": sess_id,
-                    "apn": apn,
-                    "imsi": imsi,
-                    "framed_ip": framed_ip,
-                    "state": "START",
-                    "start_time": now,
-                    "last_packet_time": now,
-                    "session_time": 0,
-                    "input_octets": 0,
-                    "output_octets": 0,
-                    "input_packets": 0,
-                    "output_packets": 0,
-                    "interim_count": 0,
-                    "max_interims": random.randint(2, 5),
-                }
-                active_sessions.append(new_sess)
-
-                payload = build_radius_accounting_request(
-                    called_station=apn,
-                    acct_status_type=1,  # Start
-                    shared_secret=secret,
-                    identifier=random.randint(0, 255),
-                    profile=profile,
-                    session_id=sess_id.encode(),
-                    imsi=imsi,
-                    framed_ip=framed_ip,
-                    interim_interval=args.interim_interval,
-                )
-                sock.sendto(payload, (args.target, target_port))
-                sent += 1
-
-            if sent % (args.pps * 2) == 0:
-                elapsed = time.time() - t0
-                print(f"  {elapsed:6.0f}s │ sent={sent:,d}  active={len(active_sessions)}")
-            time.sleep(interval)
-    except KeyboardInterrupt:
-        print("\n[!] Interrupted")
-    finally:
-        sock.close()
-
-    dur = time.time() - t0
-    print(f"\n[✓] UDP-direct complete: {sent:,d} packets in {dur:.1f}s "
-          f"(avg {sent / dur:.0f} PPS)" if dur else "")
-    return 0
-
-
 def run_radius_load_test(args) -> int:
     client = STLClient(server=args.server)
-    profile = load_profile(args.profile_file)
     secret = args.secret.encode()
 
     try:
@@ -574,7 +332,6 @@ def run_radius_load_test(args) -> int:
             vlan_id=args.vlan,
             pps_total=args.pps,
             shared_secret=secret,
-            profile=profile,
             no_vlan=args.no_vlan,
             use_ipv4=args.ipv4,
         )
@@ -634,7 +391,7 @@ def run_radius_load_test(args) -> int:
             print("  (NOTE: RX loss expected — responses go to kernel bond0.392)")
 
         names = {s[3]: f"{s[1]}-{'Start' if s[2] == 1 else ('Interim' if s[2] == 3 else 'Stop')}"
-                 for s in (profile.streams or DEFAULT_STREAMS)}
+                 for s in DEFAULT_STREAMS}
         print()
         for pg_id, name in sorted(names.items()):
             pg_data = fs.get("flow_stats", {}).get(pg_id)
@@ -673,37 +430,23 @@ def main():
     parser.add_argument("--pps", "-r", type=int, default=500)
     parser.add_argument("--duration", "-d", type=int, default=300)
     parser.add_argument("--port", "-p", type=int, default=0)
-    parser.add_argument("--profile-file", default="",
-                        help="Optional JSON profile override (built-in PCAP profile used by default)")
     parser.add_argument("--no-vlan", action="store_true",
                         help="Omit 802.1Q tag (match untagged production captures)")
     parser.add_argument("--ipv4", action="store_true",
-                        help="Use IPv4 L3 in STL streams (minikube / IPv4 clusters)")
-    parser.add_argument("--udp-direct", action="store_true",
-                        help="Send RADIUS UDP payloads directly (minikube pod, no TRex server)")
-    parser.add_argument("--interim-interval", type=int, default=2,
-                        help="Interval between interim updates in seconds (default: 2)")
+                        help="Use IPv4 L3 in STL streams")
     args = parser.parse_args()
 
-    if args.udp_direct and args.ipv4:
+    if args.ipv4 and args.src_ip == "2405:200:5f02:b392:200::33":
         args.src_ip = args.src_ip if args.src_ip != "2405:200:5f02:b392:200::33" else "10.0.0.33"
 
     print("╔═══════════════════════════════════════════════════════╗")
     print("║  RADIUS 500 TPS — PCAP-Realistic TRex Generator      ║")
     print("╚═══════════════════════════════════════════════════════╝")
-    mode = "UDP-direct" if args.udp_direct else "TRex STL"
-    print(f"  Mode       : {mode}")
+    print("  Mode       : TRex STL")
     print(f"  Target     : [{args.target}]:1813")
     print(f"  Streams    : {len(DEFAULT_STREAMS)} (3 APNs × Start/Interim/Stop)")
     print(f"  Rate       : {args.pps} PPS")
     print(f"  Duration   : {args.duration}s")
-    if args.profile_file:
-        print(f"  Profile    : {args.profile_file} (overrides built-in)")
-    else:
-        print("  Profile    : built-in (atp-42_23062022.pcap)")
-
-    if args.udp_direct:
-        sys.exit(run_udp_direct_load_test(args))
     sys.exit(run_radius_load_test(args))
 
 
