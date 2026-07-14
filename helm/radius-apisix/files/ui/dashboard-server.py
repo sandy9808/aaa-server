@@ -204,10 +204,10 @@ def get_events():
     from_date = request.args.get("from") or None
     to_date = request.args.get("to") or None
     min_volume = int(request.args.get("min_volume", 0) or 0) * 1024 * 1024  # MB to bytes
-    # Hard cap at 5000 newest rows — browser cannot handle 100K+ JSON rows.
+    # Hard cap at 500 newest rows — browser and pod memory (128Mi) cannot handle large JSON arrays.
     # Pagination on the UI side handles display. Use ?full=1 to bypass for exports.
     full = request.args.get("full", "0") == "1"
-    row_limit = 999999 if full else 5000
+    row_limit = 999999 if full else 500
 
     query = """
         SELECT received_at, apn, status, session_id, charging_id,
