@@ -49,6 +49,7 @@ spec:
             - name: datasources-live
               mountPath: /etc/grafana-provision/datasources
         {{- end }}
+        {{- if .Values.grafana.dashboards.enabled }}
         # Copy dashboard JSON from ConfigMap into the writable dashboards directory
         - name: copy-dashboards
           image: "{{ .Values.grafana.image.repository }}:{{ .Values.grafana.image.tag }}"
@@ -64,6 +65,7 @@ spec:
               mountPath: /tmp/dashboards
             - name: grafana-storage
               mountPath: /var/lib/grafana
+        {{- end }}
       containers:
         - name: grafana
           image: "{{ .Values.grafana.image.repository }}:{{ .Values.grafana.image.tag }}"
@@ -123,10 +125,12 @@ spec:
               mountPath: /etc/grafana/provisioning/datasources
               readOnly: true
             {{- end }}
+            {{- if .Values.grafana.dashboards.enabled }}
             # Dashboard provider config
             - name: dashboard-providers
               mountPath: /etc/grafana/provisioning/dashboards
               readOnly: true
+            {{- end }}
       volumes:
         - name: grafana-storage
           emptyDir: {}
@@ -143,12 +147,14 @@ spec:
           configMap:
             name: {{ include "radius-apisix.name" . }}-grafana-datasources
         {{- end }}
+        {{- if .Values.grafana.dashboards.enabled }}
         - name: dashboard-providers
           configMap:
             name: {{ include "radius-apisix.name" . }}-grafana-dashboards-provider
         - name: dashboard-json
           configMap:
             name: {{ include "radius-apisix.name" . }}-grafana-dashboard
+        {{- end }}
 
 ---
 apiVersion: v1
