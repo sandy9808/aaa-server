@@ -38,6 +38,27 @@ spec:
                     app: apisix-radius-lb
                 topologyKey: kubernetes.io/hostname
       {{- end }}
+      {{- if .Values.apisix.accessLog.pvcName }}
+      initContainers:
+        - name: init-permissions
+          image: "{{ .Values.apisix.image.repository }}:{{ .Values.apisix.image.tag }}"
+          imagePullPolicy: {{ .Values.apisix.image.pullPolicy }}
+          securityContext:
+            runAsUser: 0
+            privileged: true
+          command:
+            - sh
+            - -c
+            - |
+              mkdir -p /mnt/apisix-logs
+              chmod 777 /mnt/apisix-logs
+              touch /mnt/apisix-logs/error.log /mnt/apisix-logs/access_stream.log
+              chmod 666 /mnt/apisix-logs/error.log /mnt/apisix-logs/access_stream.log
+              echo "✅ permissions fixed"
+          volumeMounts:
+            - name: shared-logs
+              mountPath: /mnt/apisix-logs
+      {{- end }}
       containers:
         - name: apisix
           image: "{{ .Values.apisix.image.repository }}:{{ .Values.apisix.image.tag }}"
