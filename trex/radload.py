@@ -131,6 +131,18 @@ def generate_framed_ip() -> bytes:
     return struct.pack("!I", (10 << 24) | random.randint(0, 0xFFFFFF))
 
 
+def generate_msisdn() -> str:
+    return f"9198{random.randint(10000000, 99999999)}"
+
+
+def generate_imei() -> str:
+    return f"35{random.randint(1000000000000, 9999999999999)}"
+
+
+def generate_sgsn_addr() -> str:
+    return f"10.20.{random.randint(1, 254)}.{random.randint(1, 254)}"
+
+
 def build_radius_accounting_request(
     called_station: str,
     acct_status_type: int,
@@ -138,6 +150,9 @@ def build_radius_accounting_request(
     identifier: int = 0x42,
     session_id: bytes | None = None,
     imsi: str | None = None,
+    msisdn: str | None = None,
+    imei: str | None = None,
+    sgsn_addr: str | None = None,
     framed_ip: bytes | None = None,
     input_octets: int | None = None,
     output_octets: int | None = None,
@@ -166,7 +181,7 @@ def build_radius_accounting_request(
     attrs += build_attr(97, FRAMED_IPV6_PREFIX)
 
     attrs += build_attr(30, called_station_b)
-    attrs += build_attr(31, imsi.encode())
+    attrs += build_attr(31, (msisdn or generate_msisdn()).encode())
     attrs += build_attr(40, struct.pack("!I", acct_status_type))
 
     if acct_status_type in (2, 3):
@@ -202,6 +217,7 @@ def build_radius_accounting_request(
     attrs += build_vsa(v, 2, struct.pack("!I", random.randint(0, 0xFFFFFF)))
     attrs += build_vsa(v, 3, struct.pack("!I", 0))
     attrs += build_vsa(v, 5, GPRS_QOS)
+    attrs += build_vsa(v, 6, (sgsn_addr or generate_sgsn_addr()).encode())
     attrs += build_vsa(v, 8, SGSN_MCC_MNC.encode())
     attrs += build_vsa(v, 9, GGSN_MCC_MNC.encode())
     attrs += build_vsa(v, 10, b"5")
@@ -210,6 +226,7 @@ def build_radius_accounting_request(
     attrs += build_vsa(v, 15, VSA_USER_LOCATION)
     attrs += build_vsa(v, 16, VSA_MS_TIMEZONE)
     attrs += build_vsa(v, 18, RAT_MCC_MNC.encode())
+    attrs += build_vsa(v, 20, (imei or generate_imei()).encode())
     attrs += build_vsa(v, 21, struct.pack("!B", 6))
     attrs += build_vsa(v, 22, VSA_SECONDARY_RAT)
     attrs += build_vsa(v, 23, struct.pack("!H", 0x2200))
@@ -262,9 +279,14 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
             for _ in range(256):
                 session_pools[apn].append({
                     "imsi": generate_imsi(),
+                    "msisdn": generate_msisdn(),
+                    "imei": generate_imei(),
+                    "sgsn_addr": generate_sgsn_addr(),
                     "session_id": generate_session_id(),
                     "framed_ip": generate_framed_ip(),
                 })
+
+    stream_groups = {"start": [], "interim": [], "stop": []}
 
     for idx, (name, apn, status_type, pg_id) in enumerate(stream_configs):
         pps_per_stream = pps_total * (weights[idx] / total_weight)
@@ -287,6 +309,9 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
                 identifier=rid,
                 session_id=sess_data["session_id"].encode(),
                 imsi=sess_data["imsi"],
+                msisdn=sess_data["msisdn"],
+                imei=sess_data["imei"],
+                sgsn_addr=sess_data["sgsn_addr"],
                 framed_ip=sess_data["framed_ip"],
                 input_octets=25000 if status_type == 3 else (50000 if status_type == 2 else 0),
                 output_octets=35000 if status_type == 3 else (70000 if status_type == 2 else 0),
@@ -296,19 +321,18 @@ def get_radius_streams(target_ip, src_ip, src_mac, dst_mac,
                 interim_interval=60,
             )
             pkt = base_pkt / Raw(load=payload)
-            streams.append(STLStream(
+            stream_groups[status_name.lower()].append(STLStream(
                 name=f"{name}_id{rid}",
                 packet=STLPktBuilder(pkt=pkt, vm=vm),
                 mode=STLTXCont(pps=pps_per_stream / 256),
                 flow_stats=STLFlowStats(pg_id=pg_id) if rid == 0 else None,
             ))
 
-        status_name = "Start" if status_type == 1 else ("Interim" if status_type == 3 else "Stop")
         print(f"    [{name:14s}]  APN={apn:14s}  "
               f"{status_name:8s}  "
               f"pg_id={pg_id}  {pps_per_stream:.0f} PPS  {len(pkt)}B")
 
-    return streams
+    return stream_groups
 
 
 def run_radius_load_test(args) -> int:
@@ -324,7 +348,7 @@ def run_radius_load_test(args) -> int:
         print(f"[✓] Port {args.port} acquired and reset")
 
         print("[*] Generating PCAP-realistic streams...")
-        streams = get_radius_streams(
+        stream_groups = get_radius_streams(
             target_ip=args.target,
             src_ip=args.src_ip,
             src_mac=args.src_mac,
@@ -336,43 +360,49 @@ def run_radius_load_test(args) -> int:
             use_ipv4=args.ipv4,
         )
 
-        client.remove_all_streams(ports=[args.port])
-        client.add_streams(streams, ports=[args.port])
-        print(f"[✓] {len(streams)} streams loaded\n")
+        phase_duration = max(1, args.duration // 3)
+        phases = ["start", "interim", "stop"]
+        
+        t_total = time.time()
+        for phase in phases:
+            client.remove_all_streams(ports=[args.port])
+            streams = stream_groups[phase]
+            client.add_streams(streams, ports=[args.port])
+            print(f"\n[✓] Phase '{phase.upper()}': {len(streams)} streams loaded")
 
-        print(f"[*] Sending to [{args.target}]:1813 via {args.dst_mac}")
-        print(f"[*] Starting {args.pps} PPS for {args.duration}s...\n")
+            print(f"[*] Sending to [{args.target}]:1813 via {args.dst_mac}")
+            print(f"[*] Starting {args.pps} PPS for {phase_duration}s...\n")
 
-        client.start(
-            ports=[args.port],
-            mult=f"{args.pps}pps",
-            duration=args.duration,
-            force=True,
-        )
-        print("[✓] Traffic started!\n")
+            client.start(
+                ports=[args.port],
+                mult=f"{args.pps}pps",
+                duration=phase_duration,
+                force=True,
+            )
+            print(f"[✓] Traffic started for phase '{phase}'!\n")
 
-        hdr = (f"{'Time':>7s} │ {'TX PPS':>9s} │ {'RX PPS':>9s} │ "
-               f"{'TX Total':>11s} │ {'RX Total':>11s} │ {'Drop%':>6s}")
-        sep = "─" * len(hdr)
-        print(sep)
-        print(hdr)
-        print(sep)
+            hdr = (f"{'Time':>7s} │ {'TX PPS':>9s} │ {'RX PPS':>9s} │ "
+                   f"{'TX Total':>11s} │ {'RX Total':>11s} │ {'Drop%':>6s}")
+            sep = "─" * len(hdr)
+            print(sep)
+            print(hdr)
+            print(sep)
 
-        t0 = time.time()
-        while client.is_traffic_active():
-            time.sleep(2)
-            s = client.get_stats().get(args.port, {})
-            tx = s.get("opackets", 0)
-            rx = s.get("ipackets", 0)
-            dp = (tx - rx) / tx * 100 if tx else 0
-            el = time.time() - t0
-            print(f"{el:6.0f}s │ {s.get('tx_pps', 0):9.0f} │ "
-                  f"{s.get('rx_pps', 0):9.0f} │ {tx:11,d} │ "
-                  f"{rx:11,d} │ {dp:5.1f}%")
+            while client.is_traffic_active():
+                time.sleep(2)
+                s = client.get_stats().get(args.port, {})
+                tx = s.get("opackets", 0)
+                rx = s.get("ipackets", 0)
+                dp = (tx - rx) / tx * 100 if tx else 0
+                el = time.time() - t_total
+                print(f"{el:6.0f}s │ {s.get('tx_pps', 0):9.0f} │ "
+                      f"{s.get('rx_pps', 0):9.0f} │ {tx:11,d} │ "
+                      f"{rx:11,d} │ {dp:5.1f}%")
 
+        print(f"\n[✓] TRex run completed successfully (Total time: {time.time() - t_total:.0f}s)")
         fs = client.get_stats()
         p = fs.get(args.port, {})
-        dur = time.time() - t0
+        dur = time.time() - t_total
         ttx = p.get("opackets", 0)
         trx = p.get("ipackets", 0)
 
