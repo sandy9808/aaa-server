@@ -355,6 +355,7 @@ grafana:
 dashboard:
   enabled: true
   image:
+    repository: devopsartifact.jio.com/docker-virtual-all/sandy007x/radius-dashboard-ui
     tag: "20260714-v11"
     pullPolicy: IfNotPresent
   service:
